@@ -1,5 +1,27 @@
 # P2 — Excel in-cell checkbox risk spike
 
+## 2026-11-26 — Compact five-column product export (current contract)
+
+- Latest approved contract: `Category A [ID A] | Model A | Category B [ID B] | Model B | Done`; Clash ID remains internal to the snapshot and is not exported. See [spec](../specs/clash-xlsx-compact-export.md) and [plan](clash-xlsx-compact-export.md).
+- Requested fills: A/B `#DCEAF7`, C/D `#FCE4CC`; headers A/B `#BDD7EE`, C/D `#F8CBAD`; neutral black-text Done header, white Done body, no row banding; widths 32/36/32/36/10.
+- Excel interaction and visual acceptance for this contract are **PENDING**. No claim is made that the new workbook has been opened or tested in Office. Sort/filter row identity must be checked using the recorded model + element pair, not an exported Clash ID.
+- The six-column implementation note below and all older checkbox spike evidence are historical evidence for earlier layouts only; they do not verify this contract. Retain the safety restrictions and do not launch Office/COM as part of documentation updates.
+
+### Current-contract acceptance checklist — not run
+
+- [ ] Export actual BimGo output and verify only `Category A [ID A] | Model A | Category B [ID B] | Model B | Done`; verify no Clash ID in visible/hidden workbook data and no change to scope/order.
+- [ ] Verify A/B `#DCEAF7`, C/D `#FCE4CC`; headers A/B `#BDD7EE`, C/D `#F8CBAD`; Done header neutral with black text, Done body white, no banding; widths 32/36/32/36/10.
+- [ ] In the supported Excel target, check open without repair, checkbox toggle, save/reopen, and table sort/filter. Record each row's model + element pair before/after; do not use Clash ID.
+- [ ] Record Excel edition/build, test scope, artifact and observed outcomes. Leave unchecked/pending if not directly tested; do not use COM or alter Office configuration for this documentation task.
+
+## Historical — Compact six-column product export (2026-11-26)
+
+- Superseded contract: `Clash ID | Category A [ID A] | Category B [ID B] | Model A | Model B | Done`.
+- Historical product writer placed unchecked checkbox-formatted Boolean cells in column F, retaining the existing feature-bag/style mapping. This does not verify the current column E contract. Structural regression tests are not interactive acceptance.
+- Read-only inspection of `C:\Program Files\Microsoft Office\Root\Office16\EXCEL.EXE` reports file/product version **16.0.20625.20108**. This does not establish an active Microsoft 365 license or checkbox feature availability.
+- **T04 / SC-08: NOT RUN, pending supervised desktop acceptance.** No BimGo UI export, Excel open/repair check, toggle, save/reopen or sort/filter interaction was performed in this implementation session. No Office COM activation, Office configuration change or deployment was performed.
+- To close the current item, use a workbook exported by BimGo, record scope and model + element pairs, then execute the manual checklist in the spec. Preserve earlier evidence and safety restrictions below.
+
 **Date:** 2026-11-19. **Result:** BCL-only encoding is feasible and structurally matched to a pinned upstream workbook. **Interactive Excel acceptance is NOT RUN; checkpoint A remains open.** No App/Core/existing tests, product dependencies, Office settings, existing workbooks or deployment were changed.
 
 **2026-11-20 follow-up:** conditional authorization for an isolated hidden Excel COM validation was received. A read-only activation preflight found startup add-ins whose initialization/modal behavior is unreviewed. Validation therefore **stopped before COM activation** under the user's safety condition. This is an environmental safety blocker, not an observed workbook/encoding failure. Details and reproducible evidence below.

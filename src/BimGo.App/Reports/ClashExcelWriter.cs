@@ -16,13 +16,11 @@ namespace BimGo.Reports
         private const string FEATURE_REL = "http://schemas.microsoft.com/office/2022/11/relationships/FeaturePropertyBag";
         private const string CHECKBOX_EXTENSION = "{C7286773-470A-42A8-94C5-96B5CB345126}";
         private static readonly XNamespace S = MAIN;
-        private static readonly string[] HEADERS = { "ClashId", "Test", "Group", "Status", "Assigned To", "Notes",
-            "Element A Id", "Model A", "Category A", "Family Type A", "Level A", "Element B Id", "Model B", "Category B",
-            "Family Type B", "Level B", "Grid", "X (m)", "Y (m)", "Z (m)", "Distance (m)", "Crossing", "Done" };
+        private static readonly string[] HEADERS = { "Category A [ID A]", "Model A", "Category B [ID B]", "Model B", "Done" };
 
         /// <summary>
         /// Writes a unique sibling temporary file, then atomically replaces the destination. Rejects empty reports,
-        /// nonfinite measurements and text over 32,767 UTF-16 units rather than silently truncating notes.
+        /// text over 32,767 UTF-16 units rather than silently truncating exported values.
         /// Cancellation before publication leaves the destination unchanged; cleanup only touches our own temp file.
         /// </summary>
         public static void Write(string path, ClashExcelSnapshot snapshot, CancellationToken cancellationToken = default)
@@ -93,18 +91,31 @@ namespace BimGo.Reports
             // Documented in review-excel-validation.md: Boolean cells + XF complement + ordered feature bags.
             Add(zip, "xl/styles.xml", XDocument.Parse($"""
                 <styleSheet xmlns="{MAIN}">
-                  <fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>
-                  <fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
+                  <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FF000000"/><sz val="11"/><name val="Calibri"/></font></fonts>
+                  <fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
+                    <fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/><bgColor indexed="64"/></patternFill></fill>
+                    <fill><patternFill patternType="solid"><fgColor rgb="FFBDD7EE"/><bgColor indexed="64"/></patternFill></fill>
+                    <fill><patternFill patternType="solid"><fgColor rgb="FFF8CBAD"/><bgColor indexed="64"/></patternFill></fill>
+                    <fill><patternFill patternType="solid"><fgColor rgb="FFDCEAF7"/><bgColor indexed="64"/></patternFill></fill>
+                    <fill><patternFill patternType="solid"><fgColor rgb="FFFCE4CC"/><bgColor indexed="64"/></patternFill></fill>
+                  </fills>
                   <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
                   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-                  <cellXfs count="2">
+                  <cellXfs count="7">
                     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-                    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"><extLst>
+                    <xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"><extLst>
                       <ext uri="{CHECKBOX_EXTENSION}" xmlns:xfpb="{BAG}"><xfpb:xfComplement i="0"/></ext>
                     </extLst></xf>
+                    <xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+                    <xf numFmtId="0" fontId="1" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+                    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+                    <xf numFmtId="0" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1"/>
+                    <xf numFmtId="0" fontId="0" fillId="6" borderId="0" xfId="0" applyFill="1"/>
                   </cellXfs>
                   <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
-                  <dxfs count="0"/><tableStyles count="0" defaultTableStyle="TableStyleMedium9" defaultPivotStyle="PivotStyleLight16"/>
+                  <dxfs count="0"/><tableStyles count="1" defaultTableStyle="BimGoNoStyle" defaultPivotStyle="PivotStyleLight16">
+                    <tableStyle name="BimGoNoStyle" pivot="0" count="0"/>
+                  </tableStyles>
                 </styleSheet>
                 """));
             Add(zip, "xl/featurePropertyBag/featurePropertyBag.xml", XDocument.Parse($"""
@@ -128,15 +139,15 @@ namespace BimGo.Reports
                     TextCell("A" + (i + 1), pair[0]), TextCell("B" + (i + 1), pair[1])))))));
             WriteClashes(zip, snapshot.Rows, token);
             Add(zip, "xl/worksheets/_rels/sheet2.xml.rels", Relationships(("rId1", OFFICE_REL + "/table", "../tables/table1.xml")));
-            string range = "A1:W" + (snapshot.Rows.Count + 1).ToString(CultureInfo.InvariantCulture);
+            string range = "A1:E" + (snapshot.Rows.Count + 1).ToString(CultureInfo.InvariantCulture);
             Add(zip, "xl/tables/table1.xml", new XDocument(new XElement(S + "table",
                 new XAttribute("id", "1"), new XAttribute("name", "ClashesTable"), new XAttribute("displayName", "ClashesTable"),
                 new XAttribute("ref", range), new XAttribute("totalsRowShown", "0"),
                 new XElement(S + "autoFilter", new XAttribute("ref", range)),
                 new XElement(S + "tableColumns", new XAttribute("count", HEADERS.Length), HEADERS.Select((h, i) =>
                     new XElement(S + "tableColumn", new XAttribute("id", i + 1), new XAttribute("name", h)))),
-                new XElement(S + "tableStyleInfo", new XAttribute("name", "TableStyleMedium9"), new XAttribute("showFirstColumn", "0"),
-                    new XAttribute("showLastColumn", "0"), new XAttribute("showRowStripes", "1"), new XAttribute("showColumnStripes", "0")))));
+                 new XElement(S + "tableStyleInfo", new XAttribute("name", "BimGoNoStyle"), new XAttribute("showFirstColumn", "0"),
+                     new XAttribute("showLastColumn", "0"), new XAttribute("showRowStripes", "0"), new XAttribute("showColumnStripes", "0")))));
         }
 
         private static void WriteClashes(ZipArchive zip, IReadOnlyList<ClashExcelRow> rows, CancellationToken token)
@@ -144,26 +155,25 @@ namespace BimGo.Reports
             using var stream = zip.CreateEntry("xl/worksheets/sheet2.xml", CompressionLevel.Optimal).Open();
             using var writer = XmlWriter.Create(stream, Settings());
             writer.WriteStartElement("worksheet", MAIN);
-            new XElement(S + "dimension", new XAttribute("ref", "A1:W" + (rows.Count + 1).ToString(CultureInfo.InvariantCulture))).WriteTo(writer);
+            new XElement(S + "dimension", new XAttribute("ref", "A1:E" + (rows.Count + 1).ToString(CultureInfo.InvariantCulture))).WriteTo(writer);
             new XElement(S + "sheetViews", new XElement(S + "sheetView", new XAttribute("workbookViewId", "0"), new XAttribute("tabSelected", "1"),
                 new XElement(S + "pane", new XAttribute("ySplit", "1"), new XAttribute("topLeftCell", "A2"), new XAttribute("activePane", "bottomLeft"), new XAttribute("state", "frozen")),
                 new XElement(S + "selection", new XAttribute("pane", "bottomLeft"), new XAttribute("activeCell", "A2"), new XAttribute("sqref", "A2")))).WriteTo(writer);
-            new XElement(S + "cols", new XElement(S + "col", new XAttribute("min", "1"), new XAttribute("max", "23"),
-                new XAttribute("width", "22"), new XAttribute("customWidth", "1"))).WriteTo(writer);
+            new XElement(S + "cols", new[] { 32, 36, 32, 36, 10 }.Select((width, i) =>
+                new XElement(S + "col", new XAttribute("min", i + 1), new XAttribute("max", i + 1),
+                    new XAttribute("width", width), new XAttribute("customWidth", "1")))).WriteTo(writer);
             writer.WriteStartElement("sheetData", MAIN);
-            new XElement(S + "row", new XAttribute("r", "1"), HEADERS.Select((h, i) => TextCell(((char)('A' + i)) + "1", h))).WriteTo(writer);
+            int[] headerStyles = { 2, 2, 3, 3, 4 };
+            new XElement(S + "row", new XAttribute("r", "1"), HEADERS.Select((h, i) => StyledTextCell(((char)('A' + i)) + "1", h, headerStyles[i]))).WriteTo(writer);
             for (int i = 0; i < rows.Count; i++)
             {
                 token.ThrowIfCancellationRequested();
                 ClashExcelRow r = rows[i] ?? throw new ArgumentException("A report contains a missing clash row.");
                 string n = (i + 2).ToString(CultureInfo.InvariantCulture);
-                string[] text = { r.ClashId, r.Test, r.Group, r.Status, r.AssignedTo, r.Notes,
-                    r.ElementAId == 0 ? string.Empty : r.ElementAId.ToString(CultureInfo.InvariantCulture), r.ModelA, r.CategoryA, r.FamilyTypeA, r.LevelA,
-                    r.ElementBId == 0 ? string.Empty : r.ElementBId.ToString(CultureInfo.InvariantCulture), r.ModelB, r.CategoryB, r.FamilyTypeB, r.LevelB, r.Grid };
+                string[] text = { CategoryAndId(r.CategoryA, r.ElementAId), r.ModelA, CategoryAndId(r.CategoryB, r.ElementBId), r.ModelB };
                 // IDs are text: Excel numbers lose integer precision beyond 15 digits.
-                new XElement(S + "row", new XAttribute("r", i + 2), text.Select((v, c) => TextCell(((char)('A' + c)) + n, v)),
-                    NumberCell("R" + n, r.X), NumberCell("S" + n, r.Y), NumberCell("T" + n, r.Z), NumberCell("U" + n, r.Distance),
-                    BooleanCell("V" + n, r.Crossing), BooleanCell("W" + n, false, checkbox: true)).WriteTo(writer);
+                new XElement(S + "row", new XAttribute("r", i + 2), text.Select((v, c) => StyledTextCell(((char)('A' + c)) + n, v, c < 2 ? 5 : 6)),
+                    BooleanCell("E" + n, false, checkbox: true)).WriteTo(writer);
             }
             writer.WriteEndElement();
             new XElement(S + "tableParts", new XAttribute("count", "1"),
@@ -174,10 +184,15 @@ namespace BimGo.Reports
         private static XElement TextCell(string address, string value) => new(S + "c", new XAttribute("r", address), new XAttribute("t", "inlineStr"),
             new XElement(S + "is", new XElement(S + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), EncodeText(value, address))));
 
-        private static XElement NumberCell(string address, double value)
+        private static XElement StyledTextCell(string address, string value, int style) => new(S + "c", new XAttribute("r", address),
+            new XAttribute("s", style), new XAttribute("t", "inlineStr"),
+            new XElement(S + "is", new XElement(S + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), EncodeText(value, address))));
+
+        private static string CategoryAndId(string category, long id)
         {
-            if (!double.IsFinite(value)) { throw new ArgumentException($"Excel cell {address} contains a nonfinite measurement."); }
-            return new XElement(S + "c", new XAttribute("r", address), new XElement(S + "v", value.ToString("R", CultureInfo.InvariantCulture)));
+            string idText = id == 0 ? string.Empty : id.ToString(CultureInfo.InvariantCulture);
+            if (string.IsNullOrEmpty(category)) { return idText.Length == 0 ? string.Empty : $"[{idText}]"; }
+            return idText.Length == 0 ? category : $"{category} [{idText}]";
         }
 
         private static XElement BooleanCell(string address, bool value, bool checkbox = false) => new(S + "c", new XAttribute("r", address),
@@ -186,7 +201,7 @@ namespace BimGo.Reports
         private static string EncodeText(string value, string address)
         {
             value ??= string.Empty;
-            if (value.Length > 32_767) { throw new ArgumentException($"Excel cell {address} exceeds 32,767 characters. Shorten the text (including Notes) or use another report format; nothing was saved."); }
+            if (value.Length > 32_767) { throw new ArgumentException($"Excel cell {address} exceeds 32,767 characters. Shorten the exported text or use another report format; nothing was saved."); }
             var encoded = new StringBuilder(value.Length);
             for (int i = 0; i < value.Length; i++)
             {

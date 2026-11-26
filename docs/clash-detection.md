@@ -34,9 +34,16 @@ reported as HTML, Navisworks-style XML, or an Excel workbook (.xlsx).
 
 Use **REPORT… → EXPORT REPORT (HTML / XML / EXCEL)… → FORMAT: EXCEL**. No environment variable is needed.
 Excel exports shown clashes, the selection, or the current test, with one row per clash and an unchecked Done checkbox.
-The checklist is for tracking work in Excel only; it does not update clash statuses in BimGo. Excel for Microsoft 365
-on Windows 11 is the target. Checkbox interaction, save/reopen and sort/filter acceptance in Excel remain pending;
-the report card shows a short notice when Excel is selected.
+The `Clashes` sheet has five columns, in this order: `Category A [ID A]`, `Model A`, `Category B [ID B]`, `Model B`,
+and `Done`. Category and element ID share one cell (for example, `Walls [123456]`), so they cannot be filtered
+independently. Clash IDs are kept internally for snapshot identity but are not exported. Model labels retain the existing
+source identity: linked items use the resolved link label with `[instance ID]`, falling back to the link ID when the label
+cannot be resolved. Item A's category and model columns use blue fills; item B's category and model columns use orange
+fills, consistently down each column with no alternating row stripes. Done remains white.
+
+Done is unchecked by default and is for tracking work in Excel only; it does not update clash statuses or data in BimGo.
+Excel for Microsoft 365 on Windows 11 is the target. Checkbox interaction, save/reopen and sort/filter acceptance in
+Excel remain pending; the report card shows a short notice when Excel is selected.
 
 To send results back into BimGo, use **REPORT… → EXPORT BIMGO REPORT (JSON)…** and have the recipient use
 **IMPORT BIMGO REPORT (JSON)…** with the corresponding model. JSON exchanges clash data, not model geometry;

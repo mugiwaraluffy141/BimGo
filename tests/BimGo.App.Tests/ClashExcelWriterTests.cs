@@ -34,7 +34,8 @@ namespace BimGo.Tests
         [TestMethod]
         public void PackageIncludesFullRowsMetadataTableFreezeAndOnlyInternalRelationships()
         {
-            ClashExcelWriter.Write(Destination, Snapshot(Row("second"), Row("first") with { Status = "New", Notes = "Different", Crossing = false }));
+            ClashExcelWriter.Write(Destination, Snapshot(Row("INTERNAL-CL-second") with { ModelA = "FirstHost.rvt", ModelB = "FirstLink.rvt" },
+                Row("INTERNAL-CL-first") with { Status = "New", Notes = "Different", Crossing = false, ModelA = "SecondHost.rvt", ModelB = "SecondLink.rvt" }));
             using var zip = ZipFile.OpenRead(Destination);
             Assert.AreEqual(10, zip.Entries.Count);
             foreach (var entry in zip.Entries)
@@ -46,34 +47,66 @@ namespace BimGo.Tests
             }
             var workbook = Part(zip, "xl/workbook.xml");
             CollectionAssert.AreEqual(new[] { "Metadata", "Clashes" }, workbook.Descendants(S + "sheet").Select(s => (string)s.Attribute("name")).ToArray());
+            Assert.AreEqual("1", (string)workbook.Descendants(S + "workbookView").Single().Attribute("activeTab"));
             var sheet = Part(zip, "xl/worksheets/sheet2.xml");
             Assert.AreEqual(3, sheet.Descendants(S + "row").Count());
-            Assert.IsTrue(sheet.Descendants(S + "row").All(r => r.Elements(S + "c").Count() == 23));
-            Assert.AreEqual("second", Text(sheet, "A2"));
-            Assert.AreEqual("first", Text(sheet, "A3"));
-            Assert.AreEqual("Ống gió", Text(sheet, "B2"));
-            Assert.AreEqual("Group 1", Text(sheet, "C2"));
-            Assert.AreEqual("Resolved", Text(sheet, "D2"));
-            Assert.AreEqual("Reviewer", Text(sheet, "E2"));
-            Assert.AreEqual("Notes", Text(sheet, "F2"));
-            Assert.AreEqual(long.MaxValue.ToString(CultureInfo.InvariantCulture), Text(sheet, "G2"));
-            Assert.AreEqual("Host.rvt", Text(sheet, "H2"));
-            Assert.AreEqual("Ducts", Text(sheet, "I2"));
-            Assert.AreEqual("Duct type", Text(sheet, "J2"));
-            Assert.AreEqual("Level 1", Text(sheet, "K2"));
-            Assert.AreEqual("", Text(sheet, "L2"));
-            Assert.AreEqual("Link.rvt", Text(sheet, "M2"));
-            foreach (string column in new[] { "N", "O", "P" }) { Assert.AreEqual("", Text(sheet, column + "2")); }
-            Assert.AreEqual("C-4", Text(sheet, "Q2"));
-            Assert.AreEqual("1", Cell(sheet, "V2").Element(S + "v").Value);
-            Assert.AreEqual("0", Cell(sheet, "V3").Element(S + "v").Value);
+            Assert.IsTrue(sheet.Descendants(S + "row").All(r => r.Elements(S + "c").Count() == 5));
+            Assert.AreEqual("Ducts [9223372036854775807]", Text(sheet, "A2"));
+            Assert.AreEqual("FirstHost.rvt", Text(sheet, "B2"));
+            Assert.AreEqual("", Text(sheet, "C2"));
+            Assert.AreEqual("FirstLink.rvt", Text(sheet, "D2"));
+            Assert.AreEqual("SecondHost.rvt", Text(sheet, "B3"));
+            Assert.AreEqual("SecondLink.rvt", Text(sheet, "D3"));
+            Assert.IsFalse(zip.Entries.Any(e => { using var stream = e.Open(); return new StreamReader(stream).ReadToEnd().Contains("INTERNAL-CL-", StringComparison.Ordinal); }));
+            CollectionAssert.AreEqual(new[] { "Category A [ID A]", "Model A", "Category B [ID B]", "Model B", "Done" },
+                sheet.Descendants(S + "row").First().Descendants(S + "t").Select(t => t.Value).ToArray());
+            Assert.AreEqual("A1:E3", (string)sheet.Root.Element(S + "dimension").Attribute("ref"));
             Assert.AreEqual("frozen", (string)sheet.Descendants(S + "pane").Single().Attribute("state"));
             Assert.AreEqual("A2", (string)sheet.Descendants(S + "pane").Single().Attribute("topLeftCell"));
             var table = Part(zip, "xl/tables/table1.xml");
-            Assert.AreEqual("A1:W3", (string)table.Root.Attribute("ref"));
-            Assert.AreEqual("A1:W3", (string)table.Root.Element(S + "autoFilter").Attribute("ref"));
+            Assert.AreEqual("A1:E3", (string)table.Root.Attribute("ref"));
+            Assert.AreEqual("A1:E3", (string)table.Root.Element(S + "autoFilter").Attribute("ref"));
+            Assert.AreEqual(5, table.Descendants(S + "tableColumn").Count());
+            Assert.AreEqual("5", (string)table.Descendants(S + "tableColumns").Single().Attribute("count"));
             CollectionAssert.AreEqual(sheet.Descendants(S + "row").First().Descendants(S + "t").Select(t => t.Value).ToArray(),
                 table.Descendants(S + "tableColumn").Select(c => (string)c.Attribute("name")).ToArray());
+            Assert.IsFalse(sheet.Descendants(S + "col").Any(c => (string)c.Attribute("hidden") == "1"));
+            var expectedCellRefs = Enumerable.Range(1, 3).SelectMany(row => Enumerable.Range(0, 5).Select(col => $"{(char)('A' + col)}{row}"));
+            CollectionAssert.AreEqual(expectedCellRefs.ToArray(), sheet.Descendants(S + "row").SelectMany(r => r.Elements(S + "c"))
+                .Select(c => (string)c.Attribute("r")).ToArray());
+            var styles = Part(zip, "xl/styles.xml").Root;
+            var fills = styles.Element(S + "fills").Elements(S + "fill").ToArray();
+            string FillColor(int id) => (string)fills[id].Descendants(S + "fgColor").Single().Attribute("rgb");
+            var xfs = styles.Element(S + "cellXfs").Elements(S + "xf").ToArray();
+            CollectionAssert.AreEqual(new[] { "FFBDD7EE", "FFBDD7EE", "FFF8CBAD", "FFF8CBAD", "FFFFFFFF" },
+                Enumerable.Range(0, 5).Select(i => (string)Cell(sheet, ((char)('A' + i)) + "1").Attribute("s"))
+                    .Select(id => FillColor((int)xfs[int.Parse(id)].Attribute("fillId"))).ToArray());
+            Assert.IsTrue(Enumerable.Range(0, 5).All(i =>
+            {
+                int fontId = (int)xfs[int.Parse((string)Cell(sheet, ((char)('A' + i)) + "1").Attribute("s"))].Attribute("fontId");
+                var font = styles.Element(S + "fonts").Elements(S + "font").ElementAt(fontId);
+                return font.Element(S + "b") != null && (string)font.Element(S + "color").Attribute("rgb") == "FF000000";
+            }));
+            foreach (int row in new[] { 2, 3 })
+            {
+                Assert.AreEqual("FFDCEAF7", FillColor((int)xfs[int.Parse((string)Cell(sheet, "A" + row).Attribute("s"))].Attribute("fillId")));
+                Assert.AreEqual("FFDCEAF7", FillColor((int)xfs[int.Parse((string)Cell(sheet, "B" + row).Attribute("s"))].Attribute("fillId")));
+                Assert.AreEqual("FFFCE4CC", FillColor((int)xfs[int.Parse((string)Cell(sheet, "C" + row).Attribute("s"))].Attribute("fillId")));
+                Assert.AreEqual("FFFCE4CC", FillColor((int)xfs[int.Parse((string)Cell(sheet, "D" + row).Attribute("s"))].Attribute("fillId")));
+                Assert.AreEqual("FFFFFFFF", FillColor((int)xfs[int.Parse((string)Cell(sheet, "E" + row).Attribute("s"))].Attribute("fillId")));
+            }
+            var tableStyles = styles.Descendants(S + "tableStyles").Single();
+            var styleInfo = table.Descendants(S + "tableStyleInfo").Single();
+            var noStyle = tableStyles.Elements(S + "tableStyle").Single();
+            Assert.AreEqual("BimGoNoStyle", (string)tableStyles.Attribute("defaultTableStyle"));
+            Assert.AreEqual("BimGoNoStyle", (string)styleInfo.Attribute("name"));
+            Assert.AreEqual((string)tableStyles.Attribute("defaultTableStyle"), (string)noStyle.Attribute("name"));
+            Assert.AreEqual("0", (string)table.Descendants(S + "tableStyleInfo").Single().Attribute("showRowStripes"));
+            Assert.AreEqual("0", (string)styleInfo.Attribute("showColumnStripes"));
+            Assert.AreEqual("0", (string)noStyle.Attribute("count"));
+            Assert.AreEqual(0, noStyle.Elements().Count());
+            Assert.AreEqual("1", (string)xfs[1].Attribute("applyFill"));
+            Assert.AreEqual("FFFFFFFF", FillColor((int)xfs[1].Attribute("fillId")));
             var metadata = Part(zip, "xl/worksheets/sheet1.xml");
             Assert.AreEqual("Model & <title>", Text(metadata, "B1"));
             Assert.AreEqual("Selection", Text(metadata, "B2"));
@@ -88,7 +121,7 @@ namespace BimGo.Tests
             ClashExcelWriter.Write(Destination, Snapshot(Row(), Row("2")));
             using var zip = ZipFile.OpenRead(Destination);
             var sheet = Part(zip, "xl/worksheets/sheet2.xml");
-            foreach (string address in new[] { "W2", "W3" })
+            foreach (string address in new[] { "E2", "E3" })
             {
                 var c = Cell(sheet, address);
                 Assert.AreEqual("b", (string)c.Attribute("t"));
@@ -116,12 +149,12 @@ namespace BimGo.Tests
         {
             string[] samples = { "=SUM(1,2)", "+1", "-2", "@name", "https://example.invalid", "  Tiếng Việt <&> \" 😀\t\r\n ",
                 "\0\u0001\u000b\u001f\ufffe\uffff\ud800", "_x0000_ _xABcd_ _x005F_x0041_ _x0041_ _xzzzz_" };
-            ClashExcelWriter.Write(Destination, Snapshot(samples.Select((s, i) => Row(i.ToString(CultureInfo.InvariantCulture)) with { Notes = s }).ToArray()));
+            ClashExcelWriter.Write(Destination, Snapshot(samples.Select((s, i) => Row(i.ToString(CultureInfo.InvariantCulture)) with { ModelA = s }).ToArray()));
             using var zip = ZipFile.OpenRead(Destination);
             var sheet = Part(zip, "xl/worksheets/sheet2.xml");
             for (int i = 0; i < samples.Length; i++)
             {
-                var cell = Cell(sheet, "F" + (i + 2));
+                var cell = Cell(sheet, "B" + (i + 2));
                 Assert.AreEqual("inlineStr", (string)cell.Attribute("t"));
                 var text = cell.Descendants(S + "t").Single();
                 Assert.AreEqual("preserve", (string)text.Attribute(XNamespace.Xml + "space"));
@@ -132,35 +165,98 @@ namespace BimGo.Tests
         }
 
         [TestMethod]
-        public void MeasurementsAreFiniteInvariantNumericCellsEvenUnderCommaDecimalCulture()
+        public void EveryExportedColumnIsLiteralAndUnicodeControlTextRoundTrips()
+        {
+            string[] samples = { "=SUM(1,2)", "+1", "-2", "@name", "  Tiếng Việt <&> 😀\t\r\n\0\u0001 _x0041_" };
+            var rows = samples.Select((s, i) => Row(i.ToString(CultureInfo.InvariantCulture)) with
+            {
+                ClashId = "OMITTED_CLASH_ID_SENTINEL",
+                CategoryA = s,
+                ElementAId = 0,
+                CategoryB = s,
+                ElementBId = 0,
+                ModelA = s,
+                ModelB = s
+            }).ToArray();
+            ClashExcelWriter.Write(Destination, Snapshot(rows));
+            using var zip = ZipFile.OpenRead(Destination);
+            var sheet = Part(zip, "xl/worksheets/sheet2.xml");
+            for (int i = 0; i < samples.Length; i++)
+            {
+                foreach (string address in new[] { "A", "B", "C", "D" }.Select(c => c + (i + 2)))
+                {
+                    var cell = Cell(sheet, address);
+                    Assert.AreEqual("inlineStr", (string)cell.Attribute("t"), address);
+                    string encoded = cell.Descendants(S + "t").Single().Value;
+                    string decoded = Regex.Replace(encoded, "_x([0-9A-Fa-f]{4})_", m => ((char)int.Parse(m.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToString());
+                    Assert.AreEqual(samples[i], decoded, address);
+                }
+            }
+            Assert.IsFalse(zip.Entries.SelectMany(e => { using var stream = e.Open(); return XDocument.Load(stream).Descendants(); })
+                .Any(e => e.Name.LocalName is "f" or "hyperlink"));
+            Assert.IsFalse(Part(zip, "xl/worksheets/_rels/sheet2.xml.rels").Descendants().Attributes("TargetMode").Any());
+            Assert.IsFalse(zip.Entries.Any(e => { using var stream = e.Open(); return new StreamReader(stream).ReadToEnd().Contains("OMITTED_CLASH_ID_SENTINEL", StringComparison.Ordinal); }));
+        }
+
+        [TestMethod]
+        public void ExportedIdsRemainInvariantTextUnderCommaDecimalCulture()
         {
             var previous = CultureInfo.CurrentCulture;
             try
             {
                 CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("vi-VN");
-                ClashExcelWriter.Write(Destination, Snapshot(Row()));
+                ClashExcelWriter.Write(Destination, Snapshot(Row() with { CategoryB = "Link category", ElementBId = long.MaxValue }));
                 using var zip = ZipFile.OpenRead(Destination);
                 var sheet = Part(zip, "xl/worksheets/sheet2.xml");
-                foreach (var pair in new[] { ("R2", "1.25"), ("S2", "-2.5"), ("T2", "3"), ("U2", "0.025") })
-                {
-                    Assert.IsNull(Cell(sheet, pair.Item1).Attribute("t"));
-                    Assert.AreEqual(pair.Item2, Cell(sheet, pair.Item1).Element(S + "v").Value);
-                }
+                Assert.AreEqual("Ducts [9223372036854775807]", Text(sheet, "A2"));
+                Assert.AreEqual("Link category [9223372036854775807]", Text(sheet, "C2"));
+                Assert.AreEqual("inlineStr", (string)Cell(sheet, "A2").Attribute("t"));
             }
             finally { CultureInfo.CurrentCulture = previous; }
         }
 
         [TestMethod]
-        public void LongNotesAndNonfiniteNumbersFailWithoutOverwritingOrLeavingOurTemp()
+        public void CategoryAndIdUseAllMissingValueRulesForBothSides()
+        {
+            var rows = new[]
+            {
+                Row("both") with { CategoryA = "Walls", ElementAId = 123456, CategoryB = "Pipes", ElementBId = 789012 },
+                Row("category") with { CategoryA = "Walls", ElementAId = 0, CategoryB = "Pipes", ElementBId = 0 },
+                Row("id") with { CategoryA = null, ElementAId = 123456, CategoryB = null, ElementBId = 789012 },
+                Row("neither") with { CategoryA = null, ElementAId = 0, CategoryB = null, ElementBId = 0 },
+                Row("empty") with { CategoryA = "", ElementAId = 0, CategoryB = "", ElementBId = 0 },
+                Row("empty-id") with { CategoryA = "", ElementAId = 123456, CategoryB = "", ElementBId = 789012 }
+            };
+            ClashExcelWriter.Write(Destination, Snapshot(rows));
+            using var zip = ZipFile.OpenRead(Destination);
+            var sheet = Part(zip, "xl/worksheets/sheet2.xml");
+            CollectionAssert.AreEqual(new[] { "Walls [123456]", "Walls", "[123456]", "", "", "[123456]" },
+                 Enumerable.Range(2, rows.Length).Select(i => Text(sheet, "A" + i)).ToArray());
+            CollectionAssert.AreEqual(new[] { "Pipes [789012]", "Pipes", "[789012]", "", "", "[789012]" },
+                 Enumerable.Range(2, rows.Length).Select(i => Text(sheet, "C" + i)).ToArray());
+        }
+
+        [TestMethod]
+        public void OverlongExportedTextFailsButOmittedNotesAndMeasurementsDoNotBlockExport()
         {
             byte[] original = { 1, 3, 5, 7 };
             File.WriteAllBytes(Destination, original);
-            foreach (var row in new[] { Row() with { Notes = new string('n', 32_768) }, Row() with { X = double.NaN },
-                Row() with { Y = double.PositiveInfinity }, Row() with { Z = double.NegativeInfinity }, Row() with { Distance = double.NaN } })
+            Assert.ThrowsExactly<ArgumentException>(() => ClashExcelWriter.Write(Destination, Snapshot(Row() with { ModelA = new string('n', 32_768) })));
+            CollectionAssert.AreEqual(original, File.ReadAllBytes(Destination));
+            Assert.AreEqual(1, Directory.GetFiles(_directory).Length);
+            var omitted = Row() with { Notes = "NOT_EXPORTED_NOTES_SENTINEL" + new string('n', 32_768),
+                X = double.NaN, Y = double.PositiveInfinity, Z = double.NegativeInfinity, Distance = double.NaN,
+                Test = "NOT_EXPORTED_TEST_SENTINEL", Group = "NOT_EXPORTED_GROUP_SENTINEL", FamilyTypeA = "NOT_EXPORTED_FAMILY_SENTINEL",
+                LevelA = "NOT_EXPORTED_LEVEL_SENTINEL", Grid = "NOT_EXPORTED_GRID_SENTINEL", Crossing = true };
+            ClashExcelWriter.Write(Destination, Snapshot(omitted));
+            using var compact = ZipFile.OpenRead(Destination);
+            foreach (var entry in compact.Entries.Where(e => e.FullName.EndsWith(".xml", StringComparison.Ordinal)))
             {
-                Assert.ThrowsExactly<ArgumentException>(() => ClashExcelWriter.Write(Destination, Snapshot(row)));
-                CollectionAssert.AreEqual(original, File.ReadAllBytes(Destination));
-                Assert.AreEqual(1, Directory.GetFiles(_directory).Length);
+                using var stream = entry.Open();
+                string xml = new StreamReader(stream).ReadToEnd();
+                foreach (string sentinel in new[] { "NOT_EXPORTED_NOTES_SENTINEL", "NOT_EXPORTED_TEST_SENTINEL", "NOT_EXPORTED_GROUP_SENTINEL",
+                    "NOT_EXPORTED_FAMILY_SENTINEL", "NOT_EXPORTED_LEVEL_SENTINEL", "NOT_EXPORTED_GRID_SENTINEL" })
+                    Assert.IsFalse(xml.Contains(sentinel, StringComparison.Ordinal), sentinel);
             }
         }
 
@@ -168,11 +264,47 @@ namespace BimGo.Tests
         public void MaximumLengthTextIsNotTruncatedAndExistingDestinationIsReplaced()
         {
             File.WriteAllText(Destination, "previous report");
-            string notes = new string('n', 32_765) + "😀";
-            ClashExcelWriter.Write(Destination, Snapshot(Row() with { Notes = notes }));
+            string text = new string('n', 32_765) + "😀";
+            ClashExcelWriter.Write(Destination, Snapshot(Row() with { ModelA = text }));
             using var zip = ZipFile.OpenRead(Destination);
-            Assert.AreEqual(notes, Text(Part(zip, "xl/worksheets/sheet2.xml"), "F2"));
+            Assert.AreEqual(text, Text(Part(zip, "xl/worksheets/sheet2.xml"), "B2"));
             Assert.AreEqual(1, Directory.GetFiles(_directory).Length);
+        }
+
+        [TestMethod]
+        public void AssembledCategoryAndIdAtCellLimitSucceedsAndOneOverPreservesDestination()
+        {
+            byte[] original = { 4, 2, 0 };
+            File.WriteAllBytes(Destination, original);
+            string maxCategory = new string('c', 32_745);
+            ClashExcelWriter.Write(Destination, Snapshot(Row() with { CategoryA = maxCategory, ElementAId = long.MaxValue }));
+            using (var zip = ZipFile.OpenRead(Destination))
+                Assert.AreEqual(maxCategory + " [9223372036854775807]", Text(Part(zip, "xl/worksheets/sheet2.xml"), "A2"));
+
+            File.WriteAllBytes(Destination, original);
+            Assert.ThrowsExactly<ArgumentException>(() => ClashExcelWriter.Write(Destination,
+                Snapshot(Row() with { CategoryB = maxCategory + "x", ElementBId = long.MaxValue })));
+            CollectionAssert.AreEqual(original, File.ReadAllBytes(Destination));
+            Assert.AreEqual(1, Directory.GetFiles(_directory).Length);
+        }
+
+        [TestMethod]
+        public void RowLimitIsRejectedBeforeAccessAndPreservesDestination()
+        {
+            byte[] original = { 6, 7, 8 };
+            File.WriteAllBytes(Destination, original);
+            var snapshot = Snapshot() with { Rows = new OversizedRows() };
+            Assert.ThrowsExactly<ArgumentException>(() => ClashExcelWriter.Write(Destination, snapshot));
+            CollectionAssert.AreEqual(original, File.ReadAllBytes(Destination));
+            Assert.AreEqual(1, Directory.GetFiles(_directory).Length);
+        }
+
+        private sealed class OversizedRows : IReadOnlyList<ClashExcelRow>
+        {
+            public int Count => 1_048_576;
+            public ClashExcelRow this[int index] => throw new AssertFailedException("Rows should be rejected before access.");
+            public IEnumerator<ClashExcelRow> GetEnumerator() => throw new AssertFailedException("Rows should be rejected before enumeration.");
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
         [TestMethod]
@@ -240,12 +372,14 @@ namespace BimGo.Tests
         [TestMethod]
         public void NullOptionalTextIsBlankAndOverlongMetadataIsRejectedWithoutPublication()
         {
-            var row = Row() with { Notes = null, Test = null, Group = null, AssignedTo = null, Grid = null, ModelA = null };
+            var row = Row() with { CategoryA = null, ElementAId = 0, CategoryB = "Pipes", ElementBId = 0, ModelA = null };
             ClashExcelWriter.Write(Destination, Snapshot(row));
             using (var zip = ZipFile.OpenRead(Destination))
             {
                 var sheet = Part(zip, "xl/worksheets/sheet2.xml");
-                foreach (string column in new[] { "B", "C", "E", "F", "H", "Q" }) { Assert.AreEqual("", Text(sheet, column + "2")); }
+                Assert.AreEqual("", Text(sheet, "A2"));
+                Assert.AreEqual("Pipes", Text(sheet, "C2"));
+                Assert.AreEqual("", Text(sheet, "B2"));
             }
             byte[] original = File.ReadAllBytes(Destination);
             Assert.ThrowsExactly<ArgumentException>(() => ClashExcelWriter.Write(Destination, Snapshot(row) with { Scope = new string('s', 32_768) }));
@@ -264,14 +398,28 @@ namespace BimGo.Tests
         [TestMethod]
         public void TenThousandRowsKeepIdsAndDoneInsideTheFullTable()
         {
-            var rows = Enumerable.Range(1, 10_000).Select(i => Row("CL-" + i.ToString("D5", CultureInfo.InvariantCulture))).ToArray();
+            var rows = Enumerable.Range(1, 10_000).Select(i => Row("INTERNAL-CL-" + i.ToString("D5", CultureInfo.InvariantCulture)) with
+            {
+                ModelA = "Host-" + i.ToString("D5", CultureInfo.InvariantCulture),
+                ModelB = "Link-" + i.ToString("D5", CultureInfo.InvariantCulture)
+            }).ToArray();
             ClashExcelWriter.Write(Destination, Snapshot(rows));
             using var zip = ZipFile.OpenRead(Destination);
             var sheet = Part(zip, "xl/worksheets/sheet2.xml");
             Assert.AreEqual(10_001, sheet.Descendants(S + "row").Count());
-            Assert.AreEqual("A1:W10001", (string)Part(zip, "xl/tables/table1.xml").Root.Attribute("ref"));
-            CollectionAssert.AreEqual(rows.Select(r => r.ClashId).ToArray(), sheet.Descendants(S + "row").Skip(1)
-                .Select(r => r.Elements(S + "c").First().Descendants(S + "t").Single().Value).ToArray());
+            Assert.AreEqual("A1:E10001", (string)sheet.Root.Element(S + "dimension").Attribute("ref"));
+            Assert.AreEqual("A1:E10001", (string)Part(zip, "xl/tables/table1.xml").Root.Attribute("ref"));
+            Assert.AreEqual("A1:E10001", (string)Part(zip, "xl/tables/table1.xml").Root.Element(S + "autoFilter").Attribute("ref"));
+            CollectionAssert.AreEqual(new[] { "32", "36", "32", "36", "10" },
+                sheet.Descendants(S + "col").Select(c => (string)c.Attribute("width")).ToArray());
+            var expectedCellRefs = Enumerable.Range(1, 10_001).SelectMany(row => Enumerable.Range(0, 5).Select(col => $"{(char)('A' + col)}{row}"));
+            CollectionAssert.AreEqual(expectedCellRefs.ToArray(), sheet.Descendants(S + "row").SelectMany(r => r.Elements(S + "c"))
+                .Select(c => (string)c.Attribute("r")).ToArray());
+            CollectionAssert.AreEqual(rows.Select(r => r.ModelA).ToArray(), sheet.Descendants(S + "row").Skip(1)
+                .Select(r => r.Elements(S + "c").ElementAt(1).Descendants(S + "t").Single().Value).ToArray());
+            CollectionAssert.AreEqual(rows.Select(r => r.ModelB).ToArray(), sheet.Descendants(S + "row").Skip(1)
+                .Select(r => r.Elements(S + "c").ElementAt(3).Descendants(S + "t").Single().Value).ToArray());
+            Assert.IsFalse(zip.Entries.Any(e => { using var stream = e.Open(); return new StreamReader(stream).ReadToEnd().Contains("INTERNAL-CL-", StringComparison.Ordinal); }));
             Assert.IsTrue(sheet.Descendants(S + "row").Skip(1).All(r =>
             {
                 var done = r.Elements(S + "c").Last();
