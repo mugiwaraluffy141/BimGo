@@ -15,8 +15,8 @@ namespace BimGo.Game.Guns
     /// </summary>
     internal sealed class ScanGun : Gun
     {
-        private int _hover = -1, _hoverDynamic;
-        private int _locked = -1, _lockedDynamic;
+        private int _hover = -1;
+        private int _locked = -1;
         private Vector3 _lockPoint;
 
         public ScanGun(GameSession session) : base(session) { }
@@ -35,7 +35,7 @@ namespace BimGo.Game.Guns
         private string _existingLabel;
         private readonly List<(Rectangle Bounds, string Label, string Value)> _valueRows = new(10);
         private readonly ContextClickTracker _valueContextClick = new();
-        private int _valueElement = -1, _valueDynamic;
+        private int _valueElement = -1;
         private int _valueWindowWidth, _valueWindowHeight;
 
         public override float PanelHeight => 169f + (IsLinkedTarget ? 19f : 0f) + 19f * Math.Min(Session.Scene.Parameters.CountFor(Target), MAX_PARAMETER_ROWS);
@@ -47,16 +47,12 @@ namespace BimGo.Game.Guns
         private int Target => _locked >= 0 ? _locked : _hover;
 
         public override int HighlightElement => _locked >= 0 ? _locked : _hover;
-        public override int HighlightDynamic => _locked >= 0 ? _lockedDynamic : _hoverDynamic;
         public override float HighlightStrength => _locked >= 0 ? 0.42f : 0.22f;
 
         public override void Update(float dt, in AimInfo aim)
         {
             _hover = aim.HasHit ? aim.Hit.Element : -1;
-            _hoverDynamic = aim.HasHit ? aim.Hit.DynamicId : 0;
-
-            // Drop a lock whose target was demolished / deleted
-            if (_locked >= 0 && !Session.IsTargetPresent(_locked, _lockedDynamic)) { _locked = -1; _lockedDynamic = 0; }
+            if (_locked >= 0 && !Session.IsTargetPresent(_locked)) { _locked = -1; }
         }
 
         /// <summary>The panel's "R  REVIT" tag (rebuilt when the key changes).</summary>
@@ -68,12 +64,12 @@ namespace BimGo.Game.Guns
             if (RouteValueContext(input)) { return; }
             if (input.Pressed(InputAction.ScanCopyInfo) && Target >= 0)
             {
-                Session.CopyScanInformation(input, Target, _locked >= 0 ? _lockedDynamic : _hoverDynamic);
+                Session.CopyScanInformation(input, Target);
             }
 
             if (input.Pressed(InputAction.ScanSelectInRevit) && Target >= 0)
             {
-                Session.ShowInRevit(Target, _locked >= 0 ? _lockedDynamic : _hoverDynamic);
+                Session.ShowInRevit(Target);
             }
 
             // I: hide the target in the walkthrough only; Shift+I: isolate its category (again: restore)
@@ -81,23 +77,20 @@ namespace BimGo.Game.Guns
             else if (input.Pressed(InputAction.ScanHide) && Target >= 0)
             {
                 int target = Target;
-                int dynamicId = _locked >= 0 ? _lockedDynamic : _hoverDynamic;
-                if (_locked >= 0 && dynamicId == 0) { _locked = -1; }
-                Session.HideElement(target, dynamicId);
+                if (_locked >= 0) { _locked = -1; }
+                Session.HideElement(target);
             }
         }
 
         public override void OnDeselect()
         {
             _hover = -1;
-            _hoverDynamic = 0;
         }
 
         public override void OnPrimary(in AimInfo aim)
         {
             if (!aim.HasHit) { return; }
             _locked = aim.Hit.Element;
-            _lockedDynamic = aim.Hit.DynamicId;
             _lockPoint = aim.Hit.Point;
             Session.Sound.Play(SoundId.ScanLock);
         }
@@ -148,10 +141,8 @@ namespace BimGo.Game.Guns
             ElementRecord record = Session.Scene.Elements[target];
             _valueRows.Clear();
             _valueElement = target;
-            _valueDynamic = _locked >= 0 ? _lockedDynamic : _hoverDynamic;
             _valueWindowWidth = Session.WindowWidth;
             _valueWindowHeight = Session.WindowHeight;
-            Physics.DynamicInstance instance = Session.Dynamics.Find(_locked >= 0 ? _lockedDynamic : _hoverDynamic);
             ui.TextWrapped(f.Bold, x, y, width, record.Name, UiTheme.TEXT, maxLines: 1);
             y += S(24);
 
@@ -159,11 +150,7 @@ namespace BimGo.Game.Guns
             if (Session.Scene.LinkOf(record) is LinkInfo link) { Row(ui, f, x, ref y, labelWidth, "Model", "Link · " + link.Label); }
             Row(ui, f, x, ref y, labelWidth, "Category", record.CategoryName);
             Row(ui, f, x, ref y, labelWidth, "Family", record.FamilyType);
-            if (instance == null) { Session.Text.Clear().Append(record.ElementId); }
-            else if (instance.RevitId > 0) { Session.Text.Clear().Append(instance.RevitId).Append(instance.IsClone ? " (clone)" : " (moved)"); }
-            else if (!instance.Committed) { Session.Text.Clear().Append("clone (not committed)"); }
-            else if (Session.EditsGoToRevit) { Session.Text.Clear().Append("creating in Revit…"); }
-            else { Session.Text.Clear().Append("clone #").Append(instance.CloneKey); }
+            Session.Text.Clear().Append(record.ElementId);
             ui.Text(f.Body, x, y, "Element ID", UiTheme.TEXT_MUTED);
             ui.Text(f.Mono, x + labelWidth, y + S(1), Session.Text.Span, UiTheme.TEXT);
             RegisterValue(x, y, width, "Element ID", Session.Text.Span.ToString());
@@ -171,8 +158,7 @@ namespace BimGo.Game.Guns
             Row(ui, f, x, ref y, labelWidth, "Level", record.LevelName);
             string group = CategoryCatalog.GROUP_NAMES[(int)CategoryCatalog.All[record.CategoryIndex].Group];
             Row(ui, f, x, ref y, labelWidth, "Group", record.IsProxy ? group + " (proxy)" : group);
-            Row(ui, f, x, ref y, labelWidth, "Phase", instance != null && instance.IsClone ? "New work (clone)"
-                : record.IsLinked && record.Phase == PhaseRole.Existing ? "Existing" : PhaseText(record.Phase));
+            Row(ui, f, x, ref y, labelWidth, "Phase", record.IsLinked && record.Phase == PhaseRole.Existing ? "Existing" : PhaseText(record.Phase));
 
             // Extra parameters (if any were extracted)
             ParameterTable parameters = Session.Scene.Parameters;
@@ -214,7 +200,7 @@ namespace BimGo.Game.Guns
         private bool RouteValueContext(InputState input)
         {
             if (!Session.IsScanValueContextVisible(_valueWindowWidth, _valueWindowHeight)
-                || Target < 0 || Target != _valueElement || (_locked >= 0 ? _lockedDynamic : _hoverDynamic) != _valueDynamic)
+                || Target < 0 || Target != _valueElement)
             { _valueContextClick.Reset(); return false; }
             string TargetAt(int x, int y)
             {

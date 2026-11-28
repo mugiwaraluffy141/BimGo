@@ -63,11 +63,8 @@ namespace BimGo.Game
             record.ColourProfile = ProfileShowing ? _appearance.Active : string.Empty;
         }
 
-        /// <summary>
-        /// Polish round P-C: a bookmark's colour profile (null: leave it; "": off; an id: that profile on). Recorded (saved
-        /// with the model) unless <paramref name="quiet"/> (the tour, which puts it back at the end).
-        /// </summary>
-        private void ApplyBookmarkProfile(string id, bool quiet)
+        /// <summary>A bookmark's colour profile (null: leave it; "": off; an id: that profile on).</summary>
+        private void ApplyBookmarkProfile(string id)
         {
             if (id == null) { return; }
             bool on = id.Length > 0 && _appearance.Find(id) != null;
@@ -76,8 +73,7 @@ namespace BimGo.Game
             _appearance.Active = active;
             _appearance.On = on;
             _profileFailure = null;
-            if (quiet) { _profileDirty = true; }
-            else { ProfilesChanged(); }
+            ProfilesChanged();
         }
 
         #endregion
@@ -144,10 +140,10 @@ namespace BimGo.Game
             if (record == null || _player == null) { return; }
             if (record.Sun != null) { ApplySunTime(record.Sun); }
             if (record.Section != null) { ApplySection(record.Section, announce: false); }
-            if (record.Visibility != null) { ApplyVisibility(record.Visibility, record: true); }
+            if (record.Visibility != null) { ApplyVisibility(record.Visibility); }
             if (record.EyeHeight is float eye) { ApplyEyeHeight(eye); }
             if (record.Flying != _player.Flying) { _player.ToggleFly(); }
-            ApplyBookmarkProfile(record.ColourProfile, quiet: false); // P-C
+            ApplyBookmarkProfile(record.ColourProfile); // P-C
             _player.TeleportTo(record.Local, record.Yaw, Math.Clamp(record.Pitch, -1.5f, 1.5f));
             _player.Controller.HoldCrouch = record.Crouched && !record.Flying; // P-C: arrive crouched (crouch or jump stands)
             Sound.Play(SoundId.Teleport);
@@ -170,9 +166,7 @@ namespace BimGo.Game
             _bookmarksNotice = null;
         }
 
-        /// <summary>
-        /// One level back: the list closes (Round K-A: the tour settings moved to MEDIA → TOUR).
-        /// </summary>
+        /// <summary>One level back: the list closes.</summary>
         /// <returns>True if it was open.</returns>
         private bool CloseBookmarks()
         {
@@ -181,7 +175,7 @@ namespace BimGo.Game
             return true;
         }
 
-        /// <summary>Closes the list (a tour starting, CLOSE).</summary>
+        /// <summary>Closes the list.</summary>
         private void CloseBookmarksPanel()
         {
             if (!_bookmarksOpen) { return; }

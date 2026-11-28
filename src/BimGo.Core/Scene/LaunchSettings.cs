@@ -32,21 +32,6 @@ namespace BimGo.Scene
     }
 
     /// <summary>
-    /// The walkthrough video's frame size (tour round, build A2).
-    /// </summary>
-    public enum VideoSize
-    {
-        /// <summary>The window's size (rounded down to even numbers).</summary>
-        Window = 0,
-
-        /// <summary>1920 × 1080 (the default).</summary>
-        FullHd = 1,
-
-        /// <summary>3840 × 2160.</summary>
-        Uhd4K = 2
-    }
-
-    /// <summary>
     /// How lighting fixtures show in the walkthrough.
     /// </summary>
     public enum ArtificialLightMode
@@ -131,20 +116,6 @@ namespace BimGo.Scene
         /// name contains one of <see cref="HelperSubcategoryKeywords"/> (clearance zones, spray cones…). On by default.
         /// </summary>
         public bool SkipHelperGeometry { get; set; } = true;
-
-        /// <summary>
-        /// Go (live sessions) also extracts a family library (off by default): the loadable family types loaded in
-        /// the model, in the ticked FFE / services categories, with Revit's preview images and, for level-based
-        /// types, their geometry (from temporary instances in a transaction that is rolled back), so the walkthrough's
-        /// Place gun can place new instances. Export .bimgo never includes it.
-        /// </summary>
-        public bool FamilyLibrary { get; set; }
-
-        /// <summary>Most family types the library offers (the rest are left out, logged).</summary>
-        public int FamilyLibraryMax { get; set; } = 200;
-
-        /// <summary>Upper bound of <see cref="FamilyLibraryMax"/>.</summary>
-        public const int MAX_FAMILY_LIBRARY = 1000;
 
         /// <summary>Subcategory name fragments (case-insensitive) treated as helper geometry.</summary>
         public List<string> HelperSubcategoryKeywords { get; set; } = DefaultHelperKeywords();
@@ -258,7 +229,7 @@ namespace BimGo.Scene
 
         /// <summary>
         /// Round X-C1: light every fixture in view in the live view too (the nearest 32 keep their shadows, the rest are
-        /// unshadowed; slower with many fixtures). Photos, videos and batch stills always light every fixture. Off by default.
+        /// unshadowed; slower with many fixtures). Thumbnails and clash pictures always light every fixture. Off by default.
         /// </summary>
         public bool AllLightsLive { get; set; }
 
@@ -372,7 +343,7 @@ namespace BimGo.Scene
         /// <summary>Round X-D0: the default frame rate limit (quieter laptop fans).</summary>
         public const int DEFAULT_FRAME_RATE_LIMIT = 30;
 
-        /// <summary>Round X-D0: frames per second the walkthrough waits for (0 = no limit; not while recording a video or batch stills).</summary>
+        /// <summary>Round X-D0: frames per second the walkthrough waits for (0 = no limit).</summary>
         public int FrameRateLimit { get; set; } = DEFAULT_FRAME_RATE_LIMIT;
 
         /// <summary>
@@ -406,7 +377,7 @@ namespace BimGo.Scene
 
         /// <summary>
         /// Round Y-D2: artificial light quality in the live view: 0 low (8 shadowed lights, 1 shadow tap), 1 medium (16, the
-        /// strongest 8 soft; the default), 2 high (32, all soft: as before). Photos and videos always use high.
+        /// strongest 8 soft; the default), 2 high (32, all soft: as before). Stills always use high.
         /// </summary>
         public int LightQuality { get; set; } = 1;
 
@@ -415,39 +386,6 @@ namespace BimGo.Scene
 
         /// <summary>Maximum riser the player steps up without jumping (mm).</summary>
         public float MaxStepHeightMm { get; set; } = 200f;
-
-        /// <summary>Walkthrough video frame size (tour round, build A2).</summary>
-        public VideoSize VideoSize { get; set; } = VideoSize.FullHd;
-
-        /// <summary>Walkthrough video frames per second: 30 or 60.</summary>
-        public int VideoFps { get; set; } = 30;
-
-        /// <summary>Round X-A: the sun time-lapse runs over a custom range (false: sunrise → sunset).</summary>
-        public bool TimeLapseCustom { get; set; }
-
-        /// <summary>Round X-A: the custom range's start and end (clock minutes; an end at or before the start is the next day).</summary>
-        public int TimeLapseFrom { get; set; } = 6 * 60;
-
-        /// <summary>See <see cref="TimeLapseFrom"/>.</summary>
-        public int TimeLapseTo { get; set; } = 20 * 60;
-
-        /// <summary>Round X-A: minutes before sunrise and after sunset (0–120).</summary>
-        public int TimeLapseMargin { get; set; } = 30;
-
-        /// <summary>Round X-A: the time-lapse clip's length (s, 5–120).</summary>
-        public int TimeLapseSeconds { get; set; } = 20;
-
-        /// <summary>Round X-A: the date and time burned into the time-lapse.</summary>
-        public bool TimeLapseStamp { get; set; }
-
-        /// <summary>Round X-A: batch stills' time list ("9:00 12:00 15:00", dates as 21/6 before their times).</summary>
-        public string BatchTimes { get; set; } = BatchStills.DEFAULT_TIMES;
-
-        /// <summary>Round X-A: batch stills of the tour's stops only (false: every bookmark).</summary>
-        public bool BatchTourStops { get; set; }
-
-        /// <summary>Round X-A: the date and time burned into batch stills.</summary>
-        public bool BatchStamp { get; set; }
 
         /// <summary>Units for lengths and areas on screen (review tools round): metric or imperial (per machine).</summary>
         public UnitSystem DisplayUnits { get; set; } = UnitSystem.Metric;
@@ -524,9 +462,6 @@ namespace BimGo.Scene
         /// <summary>Most entries kept (guards against a damaged file; there are fewer actions than this).</summary>
         public const int MAX_KEY_BINDING_ENTRIES = 400;
 
-        /// <summary>Gamepad bindings changed from the defaults (build B): action id → chord ("PadLB+PadUp"; "" = none).</summary>
-        public Dictionary<string, string> PadBindings { get; set; } = new(StringComparer.Ordinal);
-
         /// <summary>
         /// Polish round P-B: the controls defaults version (<see cref="InputCatalog.DEFAULTS_VERSION"/>) the user has seen.
         /// Older than the app's: a one-time toast and NEW / CHANGED tags in CONTROLS. A new install starts at the current
@@ -545,39 +480,6 @@ namespace BimGo.Scene
         [System.Text.Json.Serialization.JsonIgnore]
         public static bool SafeStart { get; set; }
 
-        /// <summary>Gamepad look speed (build B; 1 = about 170° a second at full tilt).</summary>
-        public float PadLookSensitivity { get; set; } = 1f;
-
-        /// <summary>Gamepad: invert the look stick's up / down.</summary>
-        public bool PadInvertY { get; set; }
-
-        /// <summary>Gamepad stick dead zone (share of full tilt ignored around the centre).</summary>
-        public float PadDeadZone { get; set; } = DEFAULT_PAD_DEAD_ZONE;
-
-        /// <summary>Gamepad trigger threshold (share of the travel before a trigger counts as pressed).</summary>
-        public float PadTriggerThreshold { get; set; } = DEFAULT_PAD_TRIGGER;
-
-        /// <summary>
-        /// A generic (non-XInput) controller's button map (build B2-C, CONTROLS → MAP BUTTONS): gamepad code name ("PadA")
-        /// → its input ("B1", "POVU", "Y-"). Empty: the Xbox-style guess.
-        /// </summary>
-        public Dictionary<string, string> GenericPadMap { get; set; } = new(StringComparer.Ordinal);
-
-        /// <summary>The name of the generic controller the map was recorded with (for the CONTROLS status line).</summary>
-        public string GenericPadName { get; set; } = string.Empty;
-
-        public const float DEFAULT_PAD_DEAD_ZONE = 0.24f;
-        public const float DEFAULT_PAD_TRIGGER = 0.15f;
-
-        /// <summary>Gizmo / Clone: move and rotate in fixed increments (G toggles in the walkthrough).</summary>
-        public bool GizmoSnap { get; set; }
-
-        /// <summary>Gizmo / Clone snap: move increment (mm), one of <see cref="SNAP_MOVE_STEPS_MM"/>.</summary>
-        public float SnapMoveMm { get; set; } = 50f;
-
-        /// <summary>Gizmo / Clone snap: rotation increment (degrees), one of <see cref="SNAP_ANGLE_STEPS_DEG"/>.</summary>
-        public float SnapAngleDeg { get; set; } = 15f;
-
         /// <summary>
         /// Extra parameter names to extract per element (instance first, then type). Shown by the Scan gun and
         /// stored in .bimgo files. Empty by default.
@@ -586,14 +488,14 @@ namespace BimGo.Scene
 
         /// <summary>
         /// The "existing" phase by name: what is there before the works. Only elements that exist in this phase (and
-        /// still stand in <see cref="NewPhase"/>) can be demolished. Empty = the phase before the new phase.
+        /// still stand in <see cref="NewPhase"/>). Empty = the phase before the new phase.
         /// Names (not ids) are stored because the settings are shared by every model.
         /// </summary>
         public string ExistingPhase { get; set; } = string.Empty;
 
         /// <summary>
-        /// The "new" phase by name: the walkthrough shows the model as it stands in this phase, demolition sets
-        /// Phase Demolished to it and clones are created in it. Empty = the launch view's phase, else the last phase.
+        /// The "new" phase by name: the walkthrough shows the model as it stands in this phase. Empty = the launch
+        /// view's phase, else the last phase.
         /// </summary>
         public string NewPhase { get; set; } = string.Empty;
 
@@ -681,25 +583,6 @@ namespace BimGo.Scene
 
         /// <summary>The coordinates BCF viewpoints are written in and read with (BCF round; default shared).</summary>
         public Format.BcfCoordinates BcfCoordinates { get; set; } = Format.BcfCoordinates.Shared;
-
-        /// <summary>Move increments offered for gizmo snapping (mm).</summary>
-        public static readonly float[] SNAP_MOVE_STEPS_MM = { 5f, 10f, 25f, 50f, 100f, 250f, 500f, 1000f };
-
-        /// <summary>Rotation increments offered for gizmo snapping (degrees).</summary>
-        public static readonly float[] SNAP_ANGLE_STEPS_DEG = { 1f, 5f, 10f, 15f, 30f, 45f, 90f };
-
-        /// <summary>
-        /// The preset nearest to a value (keeps hand-edited settings on the offered steps).
-        /// </summary>
-        public static float NearestStep(float[] steps, float value)
-        {
-            float best = steps[0];
-            foreach (float step in steps)
-            {
-                if (MathF.Abs(step - value) < MathF.Abs(best - value)) { best = step; }
-            }
-            return best;
-        }
 
         /// <summary>Upper bound on extra parameters (keeps the Scan panel and file size sensible).</summary>
         public const int MAX_EXTRA_PARAMETERS = 24;
@@ -833,7 +716,6 @@ namespace BimGo.Scene
             ReflectionStrength = BimGo.NumericCompat.IsFinite(ReflectionStrength) ? BimGo.NumericCompat.Clamp(ReflectionStrength, 0.5f, 2f) : 1f;
             ProbeResolution = ProbeResolution >= 192 ? 256 : 128;
             ScreenReflections = BimGo.NumericCompat.Clamp(ScreenReflections, 0, 3); // X-C1
-            FamilyLibraryMax = BimGo.NumericCompat.Clamp(FamilyLibraryMax <= 0 ? 200 : FamilyLibraryMax, 10, MAX_FAMILY_LIBRARY);
             EmissiveKeywords = (EmissiveKeywords ?? DefaultEmissiveKeywords())
                 .Where(k => !string.IsNullOrWhiteSpace(k))
                 .Select(k => k.Trim())
@@ -858,50 +740,15 @@ namespace BimGo.Scene
             FieldOfView = BimGo.NumericCompat.Clamp(FieldOfView, 60f, 120f);
             MaxStepHeightMm = BimGo.NumericCompat.Clamp(MaxStepHeightMm, 50f, 450f);
             if (!Enum.IsDefined(EyePreset.GetType(), EyePreset)) { EyePreset = EyePreset.Standing; }
-            if (!Enum.IsDefined(VideoSize.GetType(), VideoSize)) { VideoSize = VideoSize.FullHd; }
             if (!Enum.IsDefined(DisplayUnits.GetType(), DisplayUnits)) { DisplayUnits = UnitSystem.Metric; }
-            VideoFps = VideoFps >= 45 ? 60 : 30;
-            TimeLapseFrom = BimGo.NumericCompat.Clamp(TimeLapseFrom, 0, 1439);
-            TimeLapseTo = BimGo.NumericCompat.Clamp(TimeLapseTo, 0, 1439);
-            TimeLapseMargin = BimGo.NumericCompat.Clamp(TimeLapseMargin, 0, TimeLapsePlan.MAX_MARGIN);
-            TimeLapseSeconds = BimGo.NumericCompat.Clamp(TimeLapseSeconds, TimeLapsePlan.MIN_SECONDS, TimeLapsePlan.MAX_SECONDS);
-            BatchTimes = string.IsNullOrWhiteSpace(BatchTimes) ? BatchStills.DEFAULT_TIMES : BatchTimes.Trim();
-            if (BatchTimes.Length > 200) { BatchTimes = BatchTimes[..200]; }
             EyeHeightStanding = CleanEye(EyeHeightStanding, DEFAULT_EYE_STANDING);
             EyeHeightSeated = CleanEye(EyeHeightSeated, DEFAULT_EYE_SEATED);
             EyeHeightChild = CleanEye(EyeHeightChild, DEFAULT_EYE_CHILD);
-            SnapMoveMm = NearestStep(SNAP_MOVE_STEPS_MM, SnapMoveMm);
-            SnapAngleDeg = NearestStep(SNAP_ANGLE_STEPS_DEG, SnapAngleDeg);
 
             KeyBindings = CleanKeyBindings(KeyBindings);
-            var pad = new Dictionary<string, string>(StringComparer.Ordinal);
-            if (PadBindings != null)
-            {
-                foreach (KeyValuePair<string, string> pair in PadBindings)
-                {
-                    if (pad.Count >= MAX_KEY_BINDING_ENTRIES) { break; }
-                    if (string.IsNullOrWhiteSpace(pair.Key)) { continue; }
-                    pad.TryAdd(pair.Key.Trim(), pair.Value?.Trim() ?? string.Empty);
-                }
-            }
-            PadBindings = pad;
             ControlsDefaultsVersion = Math.Max(0, ControlsDefaultsVersion);
             OcclusionMode = BimGo.NumericCompat.Clamp(OcclusionMode, 0, 2); // Y-D1 r2
             LightQuality = BimGo.NumericCompat.Clamp(LightQuality, 0, 2); // Y-D2
-            var generic = new Dictionary<string, string>(StringComparer.Ordinal);
-            if (GenericPadMap != null)
-            {
-                foreach (KeyValuePair<string, string> pair in GenericPadMap)
-                {
-                    if (generic.Count >= 64) { break; }
-                    if (!string.IsNullOrWhiteSpace(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value)) { generic.TryAdd(pair.Key.Trim(), pair.Value.Trim()); }
-                }
-            }
-            GenericPadMap = generic;
-            GenericPadName = GenericPadName?.Trim() ?? string.Empty;
-            PadLookSensitivity = BimGo.NumericCompat.IsFinite(PadLookSensitivity) ? BimGo.NumericCompat.Clamp(PadLookSensitivity, 0.2f, 3f) : 1f;
-            PadDeadZone = BimGo.NumericCompat.IsFinite(PadDeadZone) ? BimGo.NumericCompat.Clamp(PadDeadZone, 0.05f, 0.6f) : DEFAULT_PAD_DEAD_ZONE;
-            PadTriggerThreshold = BimGo.NumericCompat.IsFinite(PadTriggerThreshold) ? BimGo.NumericCompat.Clamp(PadTriggerThreshold, 0.05f, 0.9f) : DEFAULT_PAD_TRIGGER;
             LastOptionsTab = BimGo.NumericCompat.Clamp(LastOptionsTab, 0, 6);
 
             // Last: the profile is whatever the (clamped) values match, so a hand-edited or older file reads true
@@ -923,6 +770,7 @@ namespace BimGo.Scene
                 if (clean.Count >= MAX_KEY_BINDING_ENTRIES) { break; }
                 if (string.IsNullOrWhiteSpace(pair.Key) || pair.Value == null) { continue; }
                 string id = pair.Key.Trim();
+                if (InputCatalog.Get(InputCatalog.FromId(id)) == null) { continue; }
                 if (clean.ContainsKey(id)) { continue; }
                 clean[id] = pair.Value.Take(KeyMap.MAX_SLOTS).Select(k => k?.Trim() ?? string.Empty).ToList();
             }

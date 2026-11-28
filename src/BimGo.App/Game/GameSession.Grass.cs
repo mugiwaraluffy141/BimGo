@@ -28,7 +28,7 @@ namespace BimGo.Game
         private GrassField _grassField = GrassField.Empty;
         private string _grassError;
 
-        // Polish round P-C: the field follows hidden elements and moved / cloned / placed copies. The scene key it was
+        // The field follows local hidden elements. The scene key it was
         // built for and the one being built; a changed key waits until it has settled (a drag is one change)
         private long _grassBuiltScene, _grassTaskScene, _grassSeenScene;
         private float _grassSceneChangedAt = -1f;
@@ -103,7 +103,7 @@ namespace BimGo.Game
             if (!GrassWanted) { return; }
             string key = CurrentGrassKey();
 
-            // P-C: the scene (visibility, moved / cloned copies) settles before a rebuild; a gun holding an element waits
+            // Let visibility changes settle before rebuilding.
             long sceneKey = ShadowSceneKey();
             if (sceneKey != _grassSeenScene)
             {
@@ -125,36 +125,24 @@ namespace BimGo.Game
             List<string> keywords = new(_grassKeywords);
             SceneData scene = Scene;
             bool[] visible = GrassVisibility();
-            List<(int Element, System.Numerics.Matrix4x4 Model)> instances = GrassInstances();
             _grassCancel = new CancellationTokenSource();
             CancellationToken token = _grassCancel.Token;
             _grassTaskFor = key;
             _grassTaskScene = sceneKey;
             _grassSceneChangedAt = -1f;
-            _grassTask = Task.Run(() => GrassField.Build(scene, keywords, token, visible, instances), token);
+            _grassTask = Task.Run(() => GrassField.Build(scene, keywords, token, visible), token);
         }
 
-        /// <summary>P-C: per element, shown in the walkthrough now (category, link, hidden, demolished, moved, profile).</summary>
+        /// <summary>Per element, shown in the walkthrough now (category, link, local hide, profile).</summary>
         private bool[] GrassVisibility()
         {
             ElementRecord[] elements = Scene.Elements;
             var visible = new bool[elements.Length];
             for (int e = 0; e < elements.Length; e++)
             {
-                visible[e] = !_hidden[e] && !_userHidden[e] && !ProfileHides(e) && _groupVisible[SceneBatches.GroupOf(elements[e])];
+                visible[e] = !_userHidden[e] && !ProfileHides(e) && _groupVisible[SceneBatches.GroupOf(elements[e])];
             }
             return visible;
-        }
-
-        /// <summary>P-C: the active moved / cloned / placed copies (source element, transform).</summary>
-        private List<(int Element, System.Numerics.Matrix4x4 Model)> GrassInstances()
-        {
-            var instances = new List<(int, System.Numerics.Matrix4x4)>();
-            foreach (Physics.DynamicInstance instance in Dynamics.Instances)
-            {
-                if (Dynamics.IsActive(instance)) { instances.Add((instance.Element, instance.Model)); }
-            }
-            return instances;
         }
 
         /// <summary>The keywords as one string (what a field was built for).</summary>

@@ -1,4 +1,3 @@
-using BimGo.Edits;
 using BimGo.Scene;
 
 // The class belongs to the Format namespace
@@ -6,7 +5,7 @@ namespace BimGo.Format
 {
     /// <summary>
     /// Everything a .bimgo file holds, in memory: the immutable scene snapshot plus the parts that change while the
-    /// file is open (comments and the edit journal) and the manifest metadata carried from save to save.
+    /// file is open (comments, bookmarks and other review data) and manifest metadata carried from save to save.
     /// </summary>
     public sealed class BimGoDocument
     {
@@ -16,20 +15,8 @@ namespace BimGo.Format
         /// <summary>The comments (may be empty, never null).</summary>
         public CommentDocument Comments { get; init; } = new();
 
-        /// <summary>The ordered edits (may be empty, never null).</summary>
-        public EditJournal Journal { get; init; } = new();
-
         /// <summary>Saved viewpoints (may be empty, never null).</summary>
         public BookmarkDocument Bookmarks { get; init; } = new();
-
-        /// <summary>Round K: the camera paths (paths.json), or null when there are none. Optional: older readers ignore it.</summary>
-        public CameraPathDocument Paths { get; set; }
-
-        /// <summary>Round X-B: billboards (entourage.json), or null when there are none. Optional: older readers ignore it.</summary>
-        public EntourageDocument Entourage { get; set; }
-
-        /// <summary>Round X-B: the imported billboard pictures by file name (PNG bytes), or null.</summary>
-        public Dictionary<string, byte[]> EntourageImages { get; set; }
 
         /// <summary>Round X-D1: per fixture type light profiles and imported .ies files (light-profiles.json), or null. Optional: older readers ignore it.</summary>
         public LightProfileDocument LightProfiles { get; set; }

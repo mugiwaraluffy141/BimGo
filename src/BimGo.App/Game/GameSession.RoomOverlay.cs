@@ -311,7 +311,7 @@ namespace BimGo.Game
             return plan * plan + dz * dz <= limit2;
         }
 
-        /// <summary>True when something opaque stands between the eye and a point (static scene and moved elements).</summary>
+        /// <summary>True when something opaque stands between the eye and a point.</summary>
         private bool RoomTagHidden(Vector3 eye, Vector3 point)
         {
             Vector3 d = point - eye;
@@ -320,7 +320,7 @@ namespace BimGo.Game
             d /= distance;
             float reach = distance - 0.15f;
             if (_bvh.Raycast(eye, d, reach, _pickMask, out RayHit _, opaqueOnly: true)) { return true; }
-            return Dynamics != null && Dynamics.Raycast(eye, d, reach, out RayHit _, null, opaqueOnly: true);
+            return false;
         }
 
         #endregion

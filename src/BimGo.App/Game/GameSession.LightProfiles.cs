@@ -20,9 +20,9 @@ namespace BimGo.Game
     /// IMPORT .IES… reads a file and assigns it; RESET goes back to the default. Round Y-C2: each row draws its
     /// profile's polar plot, counts the fixtures set individually and RESET ALL clears them.</item>
     /// <item>Round Y-C2: a single fixture can have its own choice (aim, Ctrl+K: the fixture dock),
-    /// which wins over its type's; clones follow their original.</item>
+    /// which wins over its type's.</item>
     /// <item>Choices and imported files are kept in <c>light-profiles.json</c> (the model folder, or inside a .bimgo),
-    /// like the entourage rules, so the next Go / F5 / Export keeps them.</item>
+    /// so the next Go / F5 / Export keeps them.</item>
     /// <item>The renderer holds up to <see cref="LightProfiles.MAX_GPU_PROFILES"/> different profiles at once; past that,
     /// the remaining types fall back to the lobe (said in the tab).</item>
     /// <item>A profile only changes where a fixture's light goes, never how much (Revit's lumens; a fixture whose lumens
@@ -269,14 +269,6 @@ namespace BimGo.Game
         /// <summary>X-D1: a light's code at its extracted orientation (its downward share when it has no profile).</summary>
         private float LightCodeOf(int light) => light < _lightCode.Length ? _lightCode[light] : Scene.Lighting.Lights[light].Downward;
 
-        /// <summary>X-D1: a light's code turned with a moved or cloned fixture.</summary>
-        private float LightCodeOf(int light, in Matrix4x4 model)
-        {
-            if (light >= _lightSlot.Length || _lightSlot[light] < 0) { return LightCodeOf(light); }
-            LightSource source = Scene.Lighting.Lights[light];
-            return LightProfiles.Encode(_lightSlot[light], Vector3.TransformNormal(source.Aim, model), Vector3.TransformNormal(source.Across, model));
-        }
-
         #endregion
 
         #region LIGHTS tab
@@ -417,7 +409,7 @@ namespace BimGo.Game
                 $"Aim at a fixture and press {Key(InputAction.FixtureProfile)} to give just that one its own profile. The plots: C 0–180 in blue, C 90–270 in grey, straight down at the bottom, normalised to the peak.",
                 UiTheme.TEXT_FAINT, maxLines: 4) + S(6);
             y += _ui.TextWrapped(f.Small, ix, y, iw,
-                "An IES file's C 0° runs along the family's X axis; a wall washer's C 0° should face the wall. Photos and videos light every fixture in view.",
+                "An IES file's C 0° runs along the family's X axis; a wall washer's C 0° should face the wall. Thumbnails and clash pictures light every fixture in view.",
                 UiTheme.TEXT_FAINT, maxLines: 4);
             return y;
         }

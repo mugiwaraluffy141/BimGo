@@ -728,11 +728,10 @@ namespace BimGo.Game
             _clashGroupCurrent = null;
             _clashGroupPicks.Clear();
             _clashMultiA.Clear(); _clashMultiB.Clear(); _clashMultiBoth.Clear();
-            _clashMultiDynamicA.Clear(); _clashMultiDynamicB.Clear(); _clashMultiDynamicBoth.Clear();
             if (_clashCurrent != null)
             {
-                ResolveClashElement(_clashCurrent.A, out _clashElementA, out _clashDynamicA);
-                ResolveClashElement(_clashCurrent.B, out _clashElementB, out _clashDynamicB);
+                ResolveClashElement(_clashCurrent.A, out _clashElementA);
+                ResolveClashElement(_clashCurrent.B, out _clashElementB);
             }
             if (_clashSelected.Count > 1) { ResolveSelectedClashes(out _, out _, out _); }
             _clashToolLabelCount = -1;

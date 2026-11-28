@@ -40,7 +40,7 @@ namespace BimGo.Format
         public SunTime Copy() => new() { Month = Month, Day = Day, Minutes = Minutes, DaylightSaving = DaylightSaving };
 
         /// <summary>
-        /// The start time for a model: the launch view's sun-study start (<see cref="SiteInfo.SunStart"/>), else
+        /// The start time for a model: the launch view's saved sun start (<see cref="SiteInfo.SunStart"/>), else
         /// today at 12:00.
         /// </summary>
         public static SunTime StartFor(SiteInfo site)
@@ -52,52 +52,6 @@ namespace BimGo.Format
             }
             DateTime today = DateTime.Today;
             return new SunTime { Month = today.Month, Day = today.Day, Minutes = 12 * 60 };
-        }
-    }
-
-    /// <summary>
-    /// Round K-C: a sun time part way between two others (the tour and camera paths animate the sun with it). The date
-    /// moves the short way round the year (December → January goes through New Year, not back through the whole year);
-    /// the clock time moves straight from one to the other; daylight saving switches halfway.
-    /// </summary>
-    public static class SunBlend
-    {
-        /// <summary>
-        /// Fills <paramref name="into"/> with the time <paramref name="t"/> of the way from <paramref name="a"/> to
-        /// <paramref name="b"/>. Allocation-free.
-        /// </summary>
-        /// <param name="a">From.</param>
-        /// <param name="b">To.</param>
-        /// <param name="t">0 (a) – 1 (b); clamped.</param>
-        /// <param name="year">The year (leap days).</param>
-        /// <param name="into">Receives the month, day, whole minutes and daylight saving.</param>
-        /// <returns>The clock time in fractional minutes (0 – 1439.99), so the sun can move smoothly.</returns>
-        public static double Between(SunTime a, SunTime b, float t, int year, SunTime into)
-        {
-            t = BimGo.NumericCompat.IsFinite(t) ? BimGo.NumericCompat.Clamp(t, 0f, 1f) : 0f;
-            year = BimGo.NumericCompat.Clamp(year, 1, 9998);
-            int days = DateTime.IsLeapYear(year) ? 366 : 365;
-            int dayA = DayOfYear(year, a), dayB = DayOfYear(year, b);
-            int span = dayB - dayA;
-            if (span > days / 2) { span -= days; }
-            else if (span < -(days / 2)) { span += days; }
-            int day = (int)MathF.Round(dayA + span * t);
-            day = ((day - 1) % days + days) % days + 1;
-            DateTime date = new DateTime(year, 1, 1).AddDays(day - 1);
-            into.Month = date.Month;
-            into.Day = date.Day;
-            int minutesA = BimGo.NumericCompat.Clamp(a.Minutes, 0, 1439), minutesB = BimGo.NumericCompat.Clamp(b.Minutes, 0, 1439);
-            double minutes = BimGo.NumericCompat.Clamp(minutesA + (minutesB - minutesA) * (double)t, 0.0, 1439.99);
-            into.Minutes = BimGo.NumericCompat.Clamp((int)minutes, 0, 1439);
-            into.DaylightSaving = t < 0.5f ? a.DaylightSaving : b.DaylightSaving;
-            return minutes;
-        }
-
-        /// <summary>A sun time's day of the year (1–366) in <paramref name="year"/> (the day clamped to its month).</summary>
-        public static int DayOfYear(int year, SunTime time)
-        {
-            int month = BimGo.NumericCompat.Clamp(time.Month, 1, 12);
-            return new DateTime(year, month, BimGo.NumericCompat.Clamp(time.Day, 1, DateTime.DaysInMonth(year, month))).DayOfYear;
         }
     }
 
@@ -207,7 +161,7 @@ namespace BimGo.Format
         /// <summary>Round W-C: photosensitive comfort: each strike is one slow glow instead of flickers.</summary>
         public bool ReduceFlashing { get; set; }
 
-        /// <summary>Round W-C: drops (rain) and melting flakes (snow) on the lens now and then, outdoors (never in photos or videos).</summary>
+        /// <summary>Round W-C: drops (rain) and melting flakes (snow) on the lens now and then, outdoors (never in stills).</summary>
         public bool LensDrops { get; set; } = true;
 
         /// <summary>Round W-C: the rain's hiss (quieter under a roof) and thunder.</summary>

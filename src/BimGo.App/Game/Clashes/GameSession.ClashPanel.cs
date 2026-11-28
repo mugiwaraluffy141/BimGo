@@ -389,7 +389,6 @@ namespace BimGo.Game
             if (_clashCurrent == null || _clashDocument.Clashes.Contains(_clashCurrent)) { return; }
             _clashCurrent = null;
             _clashElementA = _clashElementB = -1;
-            _clashDynamicA = _clashDynamicB = null;
         }
 
         #endregion

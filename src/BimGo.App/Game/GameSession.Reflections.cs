@@ -41,7 +41,7 @@ namespace BimGo.Game
             // Kept while probes are chosen (switching colour modes doesn't re-place them); baked only while shown
             bool wanted = (_reflections && _reflectProbes) || _reflectDebug == 2;
             bool shown = wanted && _realistic && !_whitecard;
-            string error = _renderer.UpdateReflectionProbes(wanted, shown, _probeHigh ? 256 : 128, Camera.Position, ProbeTemplate(), _groupVisible, Dynamics, _groundZ);
+            string error = _renderer.UpdateReflectionProbes(wanted, shown, _probeHigh ? 256 : 128, Camera.Position, ProbeTemplate(), _groupVisible, _groundZ);
             if (error != null)
             {
                 _reflectProbes = false;
@@ -81,7 +81,7 @@ namespace BimGo.Game
             }
         }
 
-        /// <summary>What a probe capture draws with (Round X-A: shared with the time-lapse's re-bake).</summary>
+        /// <summary>What a probe capture draws with (Round X-A).</summary>
         private SceneDrawParams ProbeTemplate() => new()
         {
             Whitecard = _whitecard,
@@ -95,7 +95,7 @@ namespace BimGo.Game
         };
 
         /// <summary>
-        /// Everything a probe capture depends on: the model (hidden / moved / cloned elements, category toggles), the
+        /// Everything a probe capture depends on: the model (local hidden elements, category toggles), the
         /// sun and sky, the artificial lights, the colour mode and Revit tint.
         /// </summary>
         private long ProbeSceneKey()
@@ -163,7 +163,7 @@ namespace BimGo.Game
 
             // Round X-C1: sharp reflections: mirrored views of the nearest glass / mirror walls, and what is on screen in
             // floors and water (the probes fill in elsewhere)
-            _ui.Text(f.Body, x, y, "Sharp reflections (photos, videos)", _reflections ? UiTheme.TEXT : UiTheme.TEXT_MUTED);
+            _ui.Text(f.Body, x, y, "Sharp reflections (thumbnails, clash pictures)", _reflections ? UiTheme.TEXT : UiTheme.TEXT_MUTED);
             int ssr = Segmented(f, input, x, y + S(22), w, SSR_OPTIONS, _ssrQuality);
             if (ssr != _ssrQuality)
             {
@@ -207,7 +207,7 @@ namespace BimGo.Game
             y += S(44);
 
             _ui.TextWrapped(f.Body, x, y, w,
-                "Probes capture each room once and re-bake a moment after the sun, lights or model change. HQ uses 256 px captures (4× the memory). Sharp reflections (photos, videos, batch stills and photo mode's preview): the biggest glass and mirror walls in view are drawn again from the mirrored camera (Low: 2 at half resolution, Medium: 4, High: 8 at full) and floors and water show what is on screen; the probes fill in the rest, and the live view.",
+                "Probes capture each room once and re-bake a moment after the sun, lights or model change. HQ uses 256 px captures (4× the memory). Sharp reflections (thumbnails and clash pictures): the biggest glass and mirror walls in view are drawn again from the mirrored camera (Low: 2 at half resolution, Medium: 4, High: 8 at full) and floors and water show what is on screen; the probes fill in the rest, and the live view.",
                 UiTheme.TEXT_FAINT, maxLines: 8);
         }
     }

@@ -171,7 +171,6 @@ namespace BimGo.Game
             ClashRecord current = _clashCurrent;
             bool multiSuspended = _clashMultiSuspended;
             int elementA = _clashElementA, elementB = _clashElementB;
-            DynamicInstance dynamicA = _clashDynamicA, dynamicB = _clashDynamicB;
             SectionCut section = _section.Clone();
             Vector3 position = Camera.Position;
             float yaw = Camera.Yaw, pitch = Camera.Pitch;
@@ -182,8 +181,8 @@ namespace BimGo.Game
                 {
                     _clashMultiSuspended = true; // one clash's picture, not the selection
                     _clashCurrent = clash;
-                    ResolveClashElement(clash.A, out _clashElementA, out _clashDynamicA);
-                    ResolveClashElement(clash.B, out _clashElementB, out _clashDynamicB);
+                    ResolveClashElement(clash.A, out _clashElementA);
+                    ResolveClashElement(clash.B, out _clashElementB);
                     frame = FrameClash(clash, _player.Yaw, out _, out SectionCut box);
                     cut = _clashBoxOn ? box : new SectionCut();
                     SetSectionQuiet(cut);
@@ -222,8 +221,6 @@ namespace BimGo.Game
                 _clashCurrent = current;
                 _clashElementA = elementA;
                 _clashElementB = elementB;
-                _clashDynamicA = dynamicA;
-                _clashDynamicB = dynamicB;
                 if (framed) { SetSectionQuiet(section); }
                 Camera.Position = position;
                 Camera.Yaw = yaw;
@@ -537,7 +534,7 @@ namespace BimGo.Game
             {
                 Vector3 origin = Scene.OriginOffset;
                 var point = new Vector3((float)(clash.X - origin.X), (float)(clash.Y - origin.Y), (float)(clash.Z - origin.Z));
-                bool hostA = string.IsNullOrEmpty(clash.A.Link) && clash.A.CloneKey == 0;
+                bool hostA = string.IsNullOrEmpty(clash.A.Link);
                 record = Comments.Add(point, ClashCommentText(clash, test), hostA ? clash.A.ElementId : -1, ClashLevel(clash),
                     hostA ? clash.A.UniqueId : null, save: false);
                 record.ClashId = clash.Id;

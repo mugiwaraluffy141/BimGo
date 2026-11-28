@@ -13,8 +13,8 @@ namespace BimGo.Game
     /// <summary>
     /// Grids round B: grid intersections ("nodes") on the shown levels: ring dots, a hover label ("A-1 : Level 2" and its
     /// coordinates in the readout's system), a click to go there (walking with the grids panel's free cursor: stand
-    /// there; clash mode: fly to look at it), the Teleport gun blinking to an aimed node and the Measure gun snapping to
-    /// one; grids on the minimap; and the clash grid location ("Near C-4 : Level 2") for the clash card, reports, AUTO
+    /// there; clash mode: fly to look at it), the Measure gun snapping to a node; grids on the minimap; and the clash grid
+    /// location ("Near C-4 : Level 2") for the clash card, reports, AUTO
     /// GROUP by grid and (optionally) clash comments.
     /// </summary>
     internal sealed partial class GameSession
@@ -217,7 +217,7 @@ namespace BimGo.Game
         /// <summary>
         /// Once a frame (with the aim): the node nearest the pointer,
         /// within a few pixels, on the shown levels and within the bubble distance. Then the Measure gun's snap. Nothing
-        /// while the UI is hidden, paused or in photo mode, or over a panel.
+        /// while the UI is hidden or paused, or over a panel.
         /// </summary>
         private void UpdateGridHover()
         {
@@ -263,21 +263,7 @@ namespace BimGo.Game
                 _aim.Hit.Normal = Vector3.UnitZ;
                 _aim.Hit.Distance = Vector3.Distance(Camera.Position, point);
                 _aim.Hit.Element = -1;
-                _aim.Hit.DynamicId = 0;
             }
-        }
-
-        /// <summary>
-        /// The Teleport gun's target when it aims at a node: a free standing spot at (or just beside) the node on its
-        /// level. False when no node is aimed at or nowhere near it has room.
-        /// </summary>
-        public bool GridNodeTeleportTarget(out Vector3 feet, out float distance)
-        {
-            feet = default;
-            distance = 0f;
-            if (!_gridHoverValid || !_window.IsCaptured) { return false; }
-            distance = Vector3.Distance(Camera.Position, _gridHoverWorld);
-            return FreeFeetNear(_gridNodes[_gridHoverNode].Point, Scene.Levels[_gridHoverLevel].Elevation, out feet);
         }
 
         /// <summary>

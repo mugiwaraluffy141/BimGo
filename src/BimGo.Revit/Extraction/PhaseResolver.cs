@@ -155,45 +155,6 @@ namespace BimGo.Extraction
         }
 
         /// <summary>
-        /// A short reason the element can't be demolished in the new phase, or null if it can.
-        /// </summary>
-        /// <param name="element">The element.</param>
-        /// <param name="phases">The session phases.</param>
-        /// <param name="alreadyDone">True if it is already demolished (in the new phase or earlier).</param>
-        public static string DemolishBlockReason(Element element, PhasePair phases, out bool alreadyDone)
-        {
-            alreadyDone = false;
-            if (phases?.New == null) { return "The model has no phases to demolish in"; }
-
-            ElementOnPhaseStatus inNew = StatusIn(element, phases.NewId);
-            switch (inNew)
-            {
-                case ElementOnPhaseStatus.Demolished:
-                case ElementOnPhaseStatus.Past:
-                    alreadyDone = true;
-                    return $"Already demolished by {phases.New.Name}";
-
-                case ElementOnPhaseStatus.New:
-                case ElementOnPhaseStatus.Temporary:
-                    return $"New work in {phases.New.Name}: delete it instead";
-
-                case ElementOnPhaseStatus.Future:
-                    return $"Not built yet in {phases.New.Name}";
-
-                case ElementOnPhaseStatus.None:
-                    return "This element has no phases: delete it instead";
-            }
-
-            if (RoleOf(element, phases) != PhaseRole.Existing)
-            {
-                return phases.Existing == null
-                    ? $"There is no phase before {phases.New.Name} for it to exist in"
-                    : $"Built after {phases.Existing.Name}: not existing";
-            }
-            return null;
-        }
-
-        /// <summary>
         /// The element's status in a phase (None if the element has no phases or Revit can't tell).
         /// </summary>
         public static ElementOnPhaseStatus StatusIn(Element element, ElementId phaseId)

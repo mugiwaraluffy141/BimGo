@@ -17,8 +17,6 @@ namespace BimGo.Game
     /// <list type="bullet">
     /// <item>The choice is kept per fixture in <c>light-profiles.json</c> by UniqueId (after the link instance's in a link),
     /// so the next Go / F5 / Export keeps it.</item>
-    /// <item>A clone follows its original (its lights are the original's): aiming at a clone opens the original's dock,
-    /// and a change there changes both. After F5 a committed clone is a fixture of its own (its type's profile).</item>
     /// <item>Aiming just beside a small fixture (a downlight flush with the ceiling) takes the nearest fixture within
     /// <see cref="FIXTURE_NEAR"/>.</item>
     /// </list>
@@ -32,8 +30,6 @@ namespace BimGo.Game
 
         private bool _fixtureDockOpen;
         private int _fixtureElement = -1;   // the fixture (an element with lights)
-        private int _fixtureDynamicId;      // its moved instance or the aimed clone (the highlight), 0 = where it stands
-        private bool _fixtureIsClone;       // opened from a clone (it follows the original)
         private string _fixtureKey;         // its key in light-profiles.json (null: no identity)
         private Vector4 _fixtureDockRect;
         private readonly ScrollRegion _fixtureDockScroll = new();
@@ -61,7 +57,7 @@ namespace BimGo.Game
                 Toast("This model has no lighting fixtures with lights");
                 return;
             }
-            if (!AimedFixture(out int element, out int dynamicId, out bool clone))
+            if (!AimedFixture(out int element))
             {
                 Sound.Play(SoundId.Error);
                 Toast($"Aim at a lighting fixture, then {Key(InputAction.FixtureProfile)} for its own light profile", 3f);
@@ -78,14 +74,12 @@ namespace BimGo.Game
 
             _fixtureDockOpen = true;
             _fixtureElement = element;
-            _fixtureDynamicId = dynamicId;
-            _fixtureIsClone = clone;
             _fixtureKey = LightProfileDocument.InstanceKeyOf(Scene, element);
             _lightNotice = null;
             _fixtureDockScroll.Reset();
             Sound.Play(SoundId.UiClick);
             ElementRecord record = Scene.Elements[element];
-            Utilities.Log_Utils.Write($"Fixture profile: {record.FamilyType} (id {record.ElementId}, key {_fixtureKey ?? "none"}{(clone ? ", from a clone" : string.Empty)}).");
+            Utilities.Log_Utils.Write($"Fixture profile: {record.FamilyType} (id {record.ElementId}, key {_fixtureKey ?? "none"}).");
         }
 
         private void CloseFixtureDock()
@@ -94,7 +88,6 @@ namespace BimGo.Game
             _fixtureDockOpen = false;
             _fixtureDockRect = default;
             _fixtureElement = -1;
-            _fixtureDynamicId = 0;
             _window.Input.ReleaseAll();
             _window.SetCaptured(false);
         }
@@ -110,28 +103,22 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// The fixture under the crosshair: the aimed element (or the moved / cloned instance's element) when it has
+        /// The fixture under the crosshair: the aimed element when it has
         /// lights, else the visible fixture whose light is nearest the aimed point (within <see cref="FIXTURE_NEAR"/>).
         /// </summary>
-        private bool AimedFixture(out int element, out int dynamicId, out bool clone)
+        private bool AimedFixture(out int element)
         {
             element = -1;
-            dynamicId = 0;
-            clone = false;
             if (!_aim.HasHit) { return false; }
 
             int aimed = _aim.Hit.Element;
-            DynamicInstance instance = _aim.Hit.DynamicId > 0 ? Dynamics?.Find(_aim.Hit.DynamicId) : null;
-            if (instance != null) { aimed = instance.Element; }
             if (aimed >= 0 && _lightOfElement.ContainsKey(aimed))
             {
                 element = aimed;
-                dynamicId = instance?.Id ?? 0;
-                clone = instance != null && instance.IsClone;
                 return true;
             }
 
-            // Beside it: the nearest light of a fixture where it stands (moved fixtures: where it was moved to)
+            // Beside it: the nearest visible fixture light.
             LightSource[] lights = Scene.Lighting.Lights;
             ElementRecord[] elements = Scene.Elements;
             Vector3 point = _aim.Hit.Point;
@@ -142,18 +129,10 @@ namespace BimGo.Game
                 if (_userHidden[e] || ProfileHides(e) || !_groupVisible[SceneBatches.GroupOf(elements[e])]) { continue; }
                 Vector3 at = lights[i].Position;
                 int id = 0;
-                if (_hidden[e])
-                {
-                    DynamicInstance moved = Dynamics?.FindOriginal(e);
-                    if (moved == null || !Dynamics.IsActive(moved)) { continue; }
-                    at = Vector3.Transform(at, moved.Model);
-                    id = moved.Id;
-                }
                 float d = Vector3.DistanceSquared(at, point);
                 if (d >= best) { continue; }
                 best = d;
                 element = e;
-                dynamicId = id;
             }
             return element >= 0;
         }
@@ -229,11 +208,6 @@ namespace BimGo.Game
             LinkInfo link = Scene.LinkOf(record);
             if (link != null) { Text.Append(" · link: ").Append(string.IsNullOrEmpty(link.Title) ? link.Name : link.Title); }
             y += _ui.TextWrapped(f.Small, ix, y, iw, Text.Span, UiTheme.TEXT_MUTED, maxLines: 2) + S(4);
-            if (_fixtureIsClone)
-            {
-                y += _ui.TextWrapped(f.Small, ix, y, iw, "A copy: it follows the original fixture, so a change here changes both.",
-                    UiTheme.MEASURE_LABEL, maxLines: 2) + S(4);
-            }
             y += S(6);
 
             // Its profile now
@@ -301,8 +275,7 @@ namespace BimGo.Game
         private void AddFixtureHighlight(List<Guns.Highlight> highlights)
         {
             if (!_fixtureDockOpen || _fixtureElement < 0) { return; }
-            if (_fixtureDynamicId > 0) { highlights.Add(new Guns.Highlight(-1, _fixtureDynamicId, UiTheme.SUN, 0.3f)); }
-            else if (!_hidden[_fixtureElement]) { highlights.Add(new Guns.Highlight(_fixtureElement, 0, UiTheme.SUN, 0.3f)); }
+            if (!_userHidden[_fixtureElement]) { highlights.Add(new Guns.Highlight(_fixtureElement, UiTheme.SUN, 0.3f)); }
         }
 
         #endregion

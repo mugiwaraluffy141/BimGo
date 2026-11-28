@@ -5,9 +5,7 @@ using BimGo.Scene;
 // The class belongs to the Game namespace
 namespace BimGo.Game
 {
-    /// <summary>
-    /// Compatibility hooks for controller call sites that are being removed from other session files.
-    /// </summary>
+    /// <summary>Keyboard input helpers shared by the walkthrough and editor flows.</summary>
     internal sealed partial class GameSession
     {
         /// <summary>
@@ -27,14 +25,12 @@ namespace BimGo.Game
             if (FixtureDockHasKeys) { return InputCatalog.SIT_FIXTURE; } // Round Y-C2
             if (_clashModeOn) { return InputCatalog.SIT_CLASHES; }
             Guns.Gun gun = _guns[_activeGun];
-            if (gun.CapturesInput) { return InputCatalog.SIT_HOLDING; }
             if (_unarmed) { return InputCatalog.SIT_WALKING; }
             return gun switch
             {
                 Guns.ScanGun => InputCatalog.SIT_SCAN,
                 Guns.MeasureGun => InputCatalog.SIT_MEASURE,
                 Guns.CommentGun => InputCatalog.SIT_COMMENT,
-                Guns.PlaceGun => InputCatalog.SIT_GIZMO,
                 _ => InputCatalog.SIT_WALKING
             };
         }
@@ -51,10 +47,5 @@ namespace BimGo.Game
             float rate = 3f * _frameTime;
             _player.Turn(-look.X * rate, look.Y * rate);
         }
-
-        /// <summary>
-        /// Compatibility hook for editor flows; controller input is disabled.
-        /// </summary>
-        private void KeyboardEditorLook(InputState input) => KeyboardLook(input);
     }
 }

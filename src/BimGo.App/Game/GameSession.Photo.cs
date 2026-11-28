@@ -10,27 +10,20 @@ namespace BimGo.Game
         private bool _sharpOff;
 
         /// <summary>Renders the current view into an off-screen target and reads it back as bottom-up BGRA.</summary>
-        private byte[] RenderPhotoView(int width, int height, bool legend = false, int legendScale = 1, bool sharp = true)
+        private byte[] RenderPhotoView(int width, int height, bool sharp = true)
         {
             _sharpOff = !sharp;
-            try { return RenderPhotoViewSharp(width, height, legend, legendScale); }
+            try { return RenderPhotoViewSharp(width, height); }
             finally { _sharpOff = false; }
         }
 
-        private byte[] RenderPhotoViewSharp(int width, int height, bool legend, int legendScale)
+        private byte[] RenderPhotoViewSharp(int width, int height)
         {
             long pixels = (long)width * height;
             int samples = pixels * 4 <= PHOTO_SAMPLE_BUDGET ? 4 : pixels * 2 <= PHOTO_SAMPLE_BUDGET ? 2 : 0;
             _photoTarget ??= new RenderTarget();
             _photoResolve ??= new RenderTarget();
             RenderScene(width, height, _photoTarget, samples, photo: true);
-            if (legend && ProfileLegendInShots)
-            {
-                int k = Math.Clamp(legendScale, 1, 4);
-                _photoTarget.Bind();
-                QueueProfileLegendForShot(width / k, height / k);
-                _ui.Flush(width / k, height / k);
-            }
             _photoResolve.Ensure(width, height, 0);
             _photoTarget.ResolveTo(_photoResolve);
             byte[] bgra = new byte[pixels * 4];

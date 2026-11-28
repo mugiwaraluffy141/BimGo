@@ -71,9 +71,6 @@ namespace BimGo.Native
         public const uint KEEP = 0x1E00, INVERT = 0x150A, EQUAL = 0x0202, REPLACE = 0x1E01; // REPLACE: polish round P-C (profile caps)
         public const uint DEPTH24_STENCIL8 = 0x88F0, DEPTH_STENCIL_ATTACHMENT = 0x821A;
 
-        // Photo mode (large off-screen targets, exposure blend)
-        public const uint MAX_RENDERBUFFER_SIZE = 0x84E8, DST_COLOR = 0x0306;
-
         // Round Y-D1: occlusion queries and GPU timers (GL 3.3 core)
         public const uint ANY_SAMPLES_PASSED = 0x8C2F, TIME_ELAPSED = 0x88BF;
         public const uint QUERY_RESULT = 0x8866, QUERY_RESULT_AVAILABLE = 0x8867;

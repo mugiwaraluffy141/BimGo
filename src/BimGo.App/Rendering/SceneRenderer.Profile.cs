@@ -132,13 +132,10 @@ namespace BimGo.Rendering
                 {
                     Gl.BufferData(Gl.ARRAY_BUFFER, (nint)perVertex.Length * sizeof(float), data, Gl.STATIC_DRAW);
                 }
-                foreach (uint vao in new[] { _vao, _dynamicVao })
-                {
-                    Gl.BindVertexArray(vao);
-                    Gl.BindBuffer(Gl.ARRAY_BUFFER, _elementVbo);
-                    Gl.EnableVertexAttribArray(6);
-                    Gl.VertexAttribPointer(6, 1, Gl.FLOAT, false, sizeof(float), 0);
-                }
+                Gl.BindVertexArray(_vao);
+                Gl.BindBuffer(Gl.ARRAY_BUFFER, _elementVbo);
+                Gl.EnableVertexAttribArray(6);
+                Gl.VertexAttribPointer(6, 1, Gl.FLOAT, false, sizeof(float), 0);
                 Gl.BindVertexArray(0);
                 Gl.BindBuffer(Gl.ARRAY_BUFFER, 0);
 
@@ -188,10 +185,10 @@ namespace BimGo.Rendering
         #region Drawing
 
         /// <summary>
-        /// The ghost pass: the ghosted elements' opaque and glass triangles (and moved ones') as faint grey glass, after
+        /// The ghost pass: the ghosted elements' opaque and glass triangles as faint grey glass, after
         /// the opaque passes. The caller sets blending on and depth writes off (as for the glass pass).
         /// </summary>
-        public void DrawProfileGhosts(in SceneDrawParams p, bool[] groupVisible, DynamicSet dynamics)
+        public void DrawProfileGhosts(in SceneDrawParams p, bool[] groupVisible)
         {
             if (!ProfileGhostsWanted) { return; }
             _profileGhostPass = true;
@@ -201,12 +198,6 @@ namespace BimGo.Rendering
                 ApplyUniforms(_sceneUniforms, p, System.Numerics.Vector4.Zero, transmit: false);
                 DrawBatches(p.Planes, groupVisible, transparent: false, countStats: false);
                 DrawBatches(p.Planes, groupVisible, transparent: true, countStats: false);
-                if (dynamics != null && dynamics.Instances.Count > 0)
-                {
-                    FlushDynamic();
-                    DrawDynamicInstances(dynamics, p.Planes, transparent: false, _sceneUniforms.Model);
-                    DrawDynamicInstances(dynamics, p.Planes, transparent: true, _sceneUniforms.Model);
-                }
             }
             finally
             {

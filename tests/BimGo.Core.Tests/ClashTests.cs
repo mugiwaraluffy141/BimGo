@@ -21,6 +21,15 @@ namespace BimGo.Tests
     {
         private const float HARD = 0.005f;
 
+        [TestMethod]
+        public void LegacyCloneOnlyReference_HasNoMatchableElementKey()
+        {
+            ClashElementRef reference = System.Text.Json.JsonSerializer.Deserialize<ClashElementRef>(
+                "{\"elementId\":0,\"cloneKey\":7,\"category\":\"Ducts\"}");
+            Assert.IsNotNull(reference);
+            Assert.AreEqual(string.Empty, reference.Key);
+        }
+
         #region Scene building
 
         /// <summary>One element for <see cref="Scene"/>: a box, its category key and identity.</summary>
@@ -249,28 +258,6 @@ namespace BimGo.Tests
             Assert.AreEqual(1, Run(scene, new[] { 0, 1, 2 }, null).Hits.Count);
             Assert.AreEqual(1, Run(scene, new[] { 0, 1 }, new[] { 0, 1, 2 }).Hits.Count, "an element in both sets is paired once");
         }
-
-        [TestMethod]
-        public void Items_AsWalked_MovedElementsAndClones()
-        {
-            SceneData scene = Scene(BEAM, DUCT);
-            ClashItem[] items = Items(scene);
-
-            // The duct moved 3 m along X: clear of the beam
-            Matrix4x4 away = Matrix4x4.CreateTranslation(3f, 0, 0);
-            items[1] = ClashItem.Moved(1, away, Transform(scene.Elements[1].Bounds, away), 0);
-            Assert.AreEqual(0, Run(scene, new[] { 0 }, new[] { 1 }, items: items).Hits.Count);
-
-            // A clone of the duct back where the original was (its own clone key)
-            ClashItem[] withClone = items.Append(ClashItem.Moved(1, Matrix4x4.Identity, scene.Elements[1].Bounds, 7)).ToArray();
-            ClashRunResult result = Run(scene, new[] { 0 }, new[] { 1, 2 }, items: withClone);
-            Assert.AreEqual(1, result.Hits.Count);
-            ClashRecord record = ClashMerge.ToRecords(new ClashJob { Scene = scene, Items = withClone, SetA = new[] { 0 }, SetB = new[] { 1, 2 } }, result, "t")[0];
-            Assert.AreEqual(7, record.B.CloneKey);
-            Assert.AreEqual("/clone:7", record.B.Key);
-        }
-
-        private static Aabb Transform(Aabb box, Matrix4x4 m) => new(Vector3.Transform(box.Min, m), Vector3.Transform(box.Max, m));
 
         [TestMethod]
         public void Run_StopsAtTheLimit()

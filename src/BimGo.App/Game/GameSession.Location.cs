@@ -9,8 +9,8 @@ using Vk = BimGo.Native.Win32;
 namespace BimGo.Game
 {
     /// <summary>
-    /// Location override (tour round, build A2): a site location chosen in BimGo replaces the Revit site's for the sun,
-    /// shadows, sun hours, Daylight % and Lux. Opened from the sun panel (CHANGE…): type a city (the bundled Natural
+    /// Location override: a site location chosen in BimGo replaces the Revit site's for the sun and shadows. Opened
+    /// from the sun panel (CHANGE…): type a city (the bundled Natural
     /// Earth list, offline) or paste "lat, long" from a map. A place brings its IANA time zone, so daylight saving
     /// follows the date (DST AUTO); typed coordinates borrow the zone of the nearest listed place within 300 km.
     /// Saved with the model in sun.json (the .bimgo or the live model folder); RESET goes back to Revit's location.

@@ -18,8 +18,7 @@ namespace BimGo.Tests
         {
             var settings = new LaunchSettings
             {
-                TriangleThreshold = 5, Msaa = 3, MouseSensitivity = 10f, FieldOfView = 10f, MaxStepHeightMm = 1000f,
-                SnapMoveMm = 60f, SnapAngleDeg = 40f
+                TriangleThreshold = 5, Msaa = 3, MouseSensitivity = 10f, FieldOfView = 10f, MaxStepHeightMm = 1000f
             };
             settings.Sanitise();
 
@@ -28,8 +27,6 @@ namespace BimGo.Tests
             Assert.AreEqual(3f, settings.MouseSensitivity);
             Assert.AreEqual(60f, settings.FieldOfView);
             Assert.AreEqual(450f, settings.MaxStepHeightMm);
-            Assert.AreEqual(50f, settings.SnapMoveMm);
-            Assert.AreEqual(45f, settings.SnapAngleDeg);
         }
 
         [TestMethod]
@@ -83,6 +80,28 @@ namespace BimGo.Tests
             Assert.AreEqual("New Construction", settings.NewPhase);
             Assert.AreEqual(ShadowQuality.Medium, settings.ShadowQuality);
             Assert.AreEqual(CoordinateReadout.Off, settings.CoordinateReadout);
+        }
+
+        [TestMethod]
+        public void LegacyControllerAndKioskSettings_AreDroppedWhileKeyboardBindingsSurvive()
+        {
+            const string legacy = """{"KeyBindings":{"Fly":["J"],"Gun3":["K"],"Gun5":["L"],"KioskExit":["Ctrl+Shift+Q"]},"PadBindings":{"Fly":"PadY"},"PadLookSensitivity":2,"PadInvertY":true,"PadDeadZone":0.1,"PadTriggerThreshold":0.2,"GenericPadMap":{"PadA":"B1"},"GenericPadName":"old pad","KioskMode":true,"KioskIdleTour":true}""";
+            LaunchSettings settings = System.Text.Json.JsonSerializer.Deserialize<LaunchSettings>(legacy);
+            settings.Sanitise();
+
+            Assert.AreEqual("J", settings.KeyBindings["Fly"][0]);
+            Assert.IsFalse(settings.KeyBindings.ContainsKey("Gun3"));
+            Assert.IsFalse(settings.KeyBindings.ContainsKey("Gun5"));
+            Assert.IsFalse(settings.KeyBindings.ContainsKey("KioskExit"));
+            var map = new KeyMap();
+            Assert.AreEqual(1, map.ApplyOverrides(settings.KeyBindings));
+            Assert.AreEqual(KeyChord.Parse("J"), map.Primary(InputAction.Fly));
+
+            string saved = System.Text.Json.JsonSerializer.Serialize(settings);
+            foreach (string removed in new[] { "PadBindings", "PadLookSensitivity", "PadInvertY", "PadDeadZone", "PadTriggerThreshold", "GenericPadMap", "GenericPadName", "KioskMode", "KioskIdleTour", "Gun3", "Gun5", "KioskExit" })
+            {
+                Assert.IsFalse(saved.Contains(removed, System.StringComparison.Ordinal), $"obsolete setting {removed} was re-emitted");
+            }
         }
 
         [TestMethod]
@@ -178,12 +197,5 @@ namespace BimGo.Tests
             Assert.AreEqual(1, settings.LinksFor("host-new").Count);
         }
 
-        [TestMethod]
-        public void NearestStep_PicksTheClosest()
-        {
-            Assert.AreEqual(25f, LaunchSettings.NearestStep(LaunchSettings.SNAP_MOVE_STEPS_MM, 30f));
-            Assert.AreEqual(1000f, LaunchSettings.NearestStep(LaunchSettings.SNAP_MOVE_STEPS_MM, 99999f));
-            Assert.AreEqual(1f, LaunchSettings.NearestStep(LaunchSettings.SNAP_ANGLE_STEPS_DEG, -5f));
-        }
     }
 }

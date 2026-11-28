@@ -1,5 +1,4 @@
 using System.Numerics;
-using BimGo.Edits;
 using BimGo.Scene;
 
 // The class belongs to the Format namespace
@@ -72,9 +71,6 @@ namespace BimGo.Format
         /// <summary>Written by the Revit add-in's Export command.</summary>
         public const string EXPORT = "revit-export";
 
-        /// <summary>Saved from a walkthrough of a Revit session (snapshot + session journal).</summary>
-        public const string SESSION_SAVE = "session-save";
-
         /// <summary>Saved by the standalone app.</summary>
         public const string SAVE = "save";
 
@@ -110,7 +106,6 @@ namespace BimGo.Format
         public int Levels { get; set; }
         public int Rooms { get; set; }
         public int Comments { get; set; }
-        public int JournalEntries { get; set; }
         public int Bookmarks { get; set; }
 
         /// <summary>Linked models extracted with the host (v7; 0 in older files).</summary>
@@ -137,7 +132,7 @@ namespace BimGo.Format
         /// <summary>The "new" phase's ElementId value (-1 if none).</summary>
         public long PhaseId { get; set; } = -1;
 
-        /// <summary>The "new" phase's name (the phase the walkthrough shows and demolishes in).</summary>
+        /// <summary>The "new" phase's name (the phase shown in the walkthrough).</summary>
         public string PhaseName { get; set; }
 
         /// <summary>The "existing" phase's ElementId value (-1 if none; absent in older files).</summary>
@@ -243,7 +238,7 @@ namespace BimGo.Format
 
     #endregion
 
-    #region elements.json / parameters.json / journal.json
+    #region elements.json / parameters.json
 
     /// <summary>
     /// elements.json: one entry per element, in geometry order.
@@ -267,9 +262,6 @@ namespace BimGo.Format
         public string Level { get; set; }
         public long HostId { get; set; }
         public bool Proxy { get; set; }
-        public bool Movable { get; set; }
-        public string MoveBlockReason { get; set; }
-        public Vector3 Pivot { get; set; }
 
         /// <summary>
         /// The phase role: "new", "between" or "unphased"; omitted for existing elements (and in older files).
@@ -291,11 +283,6 @@ namespace BimGo.Format
         /// <summary>Transparent triangles: [first index, index count].</summary>
         public int[] Transparent { get; set; }
 
-        /// <summary>
-        /// Optional: true for a family library template (hidden geometry for the Place gun; see library.json). Older
-        /// readers don't know it and would draw the template, which sits 2 km below the model.
-        /// </summary>
-        public bool? Library { get; set; }
     }
 
     /// <summary>
@@ -316,14 +303,6 @@ namespace BimGo.Format
 
         /// <summary>Aligned with elements.json; null where an element has none.</summary>
         public int[][] Rows { get; set; } = Array.Empty<int[]>();
-    }
-
-    /// <summary>
-    /// journal.json root.
-    /// </summary>
-    public sealed class JournalDto
-    {
-        public List<JournalEntry> Entries { get; set; } = new();
     }
 
     #endregion
@@ -425,18 +404,4 @@ namespace BimGo.Format
 
     #endregion
 
-    /// <summary>
-    /// library.json (optional): the family library of a live snapshot (or a file saved from one).
-    /// </summary>
-    public sealed class LibraryDto
-    {
-        /// <summary>Layout version of this entry.</summary>
-        public int Version { get; set; } = 1;
-
-        /// <summary>The first template vertex (everything from here on in geometry.bin is template geometry).</summary>
-        public int VertexStart { get; set; }
-
-        /// <summary>The offered types.</summary>
-        public List<LibraryEntry> Entries { get; set; } = new();
-    }
 }

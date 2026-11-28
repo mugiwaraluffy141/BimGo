@@ -191,13 +191,12 @@ namespace BimGo.Shell
             if (manifest == null) { return new RecentInfo { Exists = true, Title = System.IO.Path.GetFileName(path), Detail = error ?? "Unreadable" }; }
 
             CountsDto counts = manifest.Counts ?? new CountsDto();
-            string edits = counts.JournalEntries > 0 ? $" · {counts.JournalEntries} edits" : string.Empty;
             string revit = string.IsNullOrEmpty(manifest.Provenance?.RevitVersion) ? string.Empty : $" · Revit {manifest.Provenance.RevitVersion}";
             return new RecentInfo
             {
                 Exists = true,
                 Title = string.IsNullOrWhiteSpace(manifest.Title) ? System.IO.Path.GetFileNameWithoutExtension(path) : manifest.Title,
-                Detail = $"{counts.Elements:N0} elements{edits}{revit}",
+                Detail = $"{counts.Elements:N0} elements{revit}",
                 Thumbnail = BimGoReader.ReadThumbnail(path)
             };
         }

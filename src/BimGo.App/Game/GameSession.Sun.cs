@@ -94,9 +94,6 @@ namespace BimGo.Game
         // Shadow invalidation: bumped when static elements hide / show or categories toggle
         private long _sceneRevision;
 
-        // Polish round P-C: the tour's sun blend sets fractional minutes here (NaN: none)
-        private double _sunBlendMinutes = double.NaN;
-
         // Cached label
         private string _sunPlaceLabel;
 
@@ -155,7 +152,7 @@ namespace BimGo.Game
         private void RecomputeSun()
         {
             SunTime time = _sun.Time;
-            double minutes = !double.IsNaN(_sunBlendMinutes) ? _sunBlendMinutes : _sunPlaying ? _playMinutes : time.Minutes;
+            double minutes = _sunPlaying ? _playMinutes : time.Minutes;
             SolarPosition.Compute(_location, DateTime.Today.Year, time.Month, time.Day, minutes, time.DaylightSaving,
                 out double altitude, out double azimuth);
             _sunAltitude = altitude * 180.0 / Math.PI;
@@ -327,21 +324,12 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Changes whenever shadow casters change: hidden elements, category toggles, whitecard, moved / cloned elements.
-        /// Allocation-free (a struct hash over the active dynamic instances).
+        /// Changes whenever shadow casters change: hidden elements, category toggles or whitecard.
         /// </summary>
         private long ShadowSceneKey()
         {
             var hash = new HashCode();
             hash.Add(_whitecard);
-            hash.Add(_billboardKey); // Round X-B: billboards cast shadows
-            foreach (Physics.DynamicInstance instance in Dynamics.Instances)
-            {
-                if (!Dynamics.IsActive(instance)) { continue; }
-                hash.Add(instance.Id);
-                hash.Add(instance.Offset);
-                hash.Add(instance.Angle);
-            }
             return (_sceneRevision << 32) ^ (uint)hash.ToHashCode();
         }
 

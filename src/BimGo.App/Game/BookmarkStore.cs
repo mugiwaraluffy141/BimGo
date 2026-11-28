@@ -28,9 +28,6 @@ namespace BimGo.Game
         /// <summary>The saved home viewpoint (walkthroughs start here; H returns here), or null.</summary>
         public BookmarkRecord Home { get; private set; }
 
-        /// <summary>The bookmark tour's settings (tour round; never null).</summary>
-        public TourSettings Tour { get; private set; } = new();
-
         /// <summary>The last IO error, or null.</summary>
         public string LastError { get; private set; }
 
@@ -89,7 +86,6 @@ namespace BimGo.Game
                 Home = document.Home;
                 Prepare(Home);
             }
-            if (document?.Tour != null) { Tour = document.Tour.Copy().Clean(); }
             if (document?.Bookmarks == null) { return; }
             foreach (BookmarkRecord record in document.Bookmarks)
             {
@@ -111,31 +107,7 @@ namespace BimGo.Game
         /// <summary>
         /// The bookmarks as a document (for saving into a .bimgo).
         /// </summary>
-        public BookmarkDocument ToDocument() => new() { Model = _model, Bookmarks = Bookmarks.ToList(), Home = Home, Tour = Tour.Copy() };
-
-        /// <summary>
-        /// Replaces the tour settings and saves (the panel calls this when a change is finished, not while dragging).
-        /// </summary>
-        public void SetTour(TourSettings settings)
-        {
-            Tour = (settings ?? new TourSettings()).Copy().Clean();
-            Save();
-        }
-
-        /// <summary>
-        /// Sets a bookmark's tour overrides (null = the tour's own value) and saves.
-        /// </summary>
-        /// <returns>False if the bookmark is not in this store.</returns>
-        public bool SetTourOverrides(BookmarkRecord record, float? hold, float? swivel, bool skip)
-        {
-            if (record == null || !Bookmarks.Contains(record)) { return false; }
-            record.TourHold = hold is float h ? Math.Clamp(h, TourSettings.MIN_HOLD, TourSettings.MAX_HOLD) : null;
-            record.TourSwivel = swivel is float s ? Math.Clamp(s, -TourSettings.MAX_SWIVEL, TourSettings.MAX_SWIVEL) : null;
-            record.TourSkip = skip;
-            Prepare(record);
-            Save();
-            return true;
-        }
+        public BookmarkDocument ToDocument() => new() { Model = _model, Bookmarks = Bookmarks.ToList(), Home = Home };
 
         /// <summary>
         /// Saves the home viewpoint (walkthroughs of this model start there) and saves.
@@ -333,12 +305,11 @@ namespace BimGo.Game
             string sun = record.Sun != null ? $" · SUN {record.Sun.Day}/{record.Sun.Month} {record.Sun.Minutes / 60:00}:{record.Sun.Minutes % 60:00}" : string.Empty;
             string eye = record.EyeHeight is float e && MathF.Abs(e - Scene.LaunchSettings.DEFAULT_EYE_STANDING) > 0.005f
                 ? $" · EYE {UnitFormat.Length(e, 2)}" : string.Empty;
-            string skip = record.TourSkip ? " · NOT IN TOUR" : string.Empty;
             string crouch = record.Crouched && !record.Flying ? " · CROUCHED" : string.Empty; // P-C
             string profile = record.ColourProfile == null ? string.Empty
                 : record.ColourProfile.Length == 0 ? " · PROFILE OFF"
                 : " · PROFILE " + (ProfileName?.Invoke(record.ColourProfile) ?? "(gone)").ToUpperInvariant();
-            record.Detail = $"{level} · {record.Author} · {record.Created.ToLocalTime():dd MMM HH:mm}{fly}{crouch}{sun}{eye}{profile}{skip}";
+            record.Detail = $"{level} · {record.Author} · {record.Created.ToLocalTime():dd MMM HH:mm}{fly}{crouch}{sun}{eye}{profile}";
         }
     }
 }

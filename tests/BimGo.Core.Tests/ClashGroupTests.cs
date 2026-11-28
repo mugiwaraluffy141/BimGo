@@ -274,6 +274,24 @@ namespace BimGo.Tests
         }
 
         [TestMethod]
+        public void IdentitylessLegacyClashes_DoNotShareAStableMergeKey()
+        {
+            (ClashDocument document, ClashTest test) = NewDocument();
+            ClashRecord New() => new()
+            {
+                A = new ClashElementRef(),
+                B = new ClashElementRef()
+            };
+
+            Assert.AreEqual(string.Empty, New().Key);
+            ClashMerge.Apply(document, test, new[] { New() }, true, T0, "m1", 1, 1, 1);
+            ClashMerge.Apply(document, test, new[] { New() }, true, T0.AddHours(1), "m2", 1, 1, 1);
+
+            Assert.AreEqual(2, document.Clashes.Count, "identity-less records are not deduplicated or rebound by empty key");
+            Assert.IsTrue(document.Clashes.All(c => c.Status == ClashStatus.NEW));
+        }
+
+        [TestMethod]
         public void Report_GroupsMergeByClash_NewerWins_OurMembershipStays()
         {
             // Theirs: two clashes in a group. Ours: the first pair (reversed, its own id), no group

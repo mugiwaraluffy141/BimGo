@@ -57,44 +57,32 @@ namespace BimGo.Format
         public Scene.SectionCut Section { get; set; }
 
         /// <summary>
-        /// What was hidden when the bookmark was set (tour round): hidden categories, links and elements. GO and the
-        /// tour restore it (an empty set shows everything); null (older bookmarks) leaves visibility alone. The ground
+        /// What was hidden when the bookmark was set: hidden categories, links and elements. GO restores it
+        /// (an empty set shows everything); null (older bookmarks) leaves visibility alone. The ground
         /// offset and the section are not kept here (the section has its own field).
         /// </summary>
         public VisibilitySettings Visibility { get; set; }
 
         /// <summary>
-        /// The standing eye height when the bookmark was set (metres, tour round): GO and the tour use it, so a view
-        /// saved seated replays seated. Null (older bookmarks) keeps the current eye height.
+        /// The standing eye height when the bookmark was set (metres): GO uses it, so a view saved seated replays seated.
+        /// Null (older bookmarks) keeps the current eye height.
         /// </summary>
         public float? EyeHeight { get; set; }
 
         /// <summary>
         /// Polish round P-C: true when the player was crouching (walking, not flying) when it was saved: GO arrives
-        /// crouched (crouch or jump stands up), the tour films from the crouched eye. Not written when false.
+        /// crouched (crouch or jump stands up). Not written when false.
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool Crouched { get; set; }
 
         /// <summary>
         /// Polish round P-C: the colour profile showing when it was saved (the profile's id; "" = none showing). GO and the
-        /// tour show it (or switch profiles off); null (older bookmarks) leaves the profile alone. The profiles themselves
+        /// the profile setting applies (or switches profiles off); null (older bookmarks) leaves it alone. Profiles themselves
         /// stay the model's (visibility.json).
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string ColourProfile { get; set; }
-
-        /// <summary>Tour: seconds to hold at this stop, or null for the tour's hold time.</summary>
-        public float? TourHold { get; set; }
-
-        /// <summary>
-        /// Tour: this stop's swivel in degrees (positive turns left, negative right, 0 none), or null for the tour's
-        /// swivel setting.
-        /// </summary>
-        public float? TourSwivel { get; set; }
-
-        /// <summary>Tour: leave this bookmark out of the tour (it stays in the list).</summary>
-        public bool TourSkip { get; set; }
 
         /// <summary>
         /// A small picture of the view (base64 JPEG, about 192 × 108 px, a few kB) for the bookmark list, or null.
@@ -127,9 +115,6 @@ namespace BimGo.Format
         /// </summary>
         public BookmarkRecord Home { get; set; }
 
-        /// <summary>The bookmark tour's settings (tour round), or null for the defaults. Older readers ignore it.</summary>
-        public TourSettings Tour { get; set; }
-
         /// <summary>True when there is nothing to save (no bookmarks and no home).</summary>
         [JsonIgnore]
         public bool IsEmpty => (Bookmarks?.Count ?? 0) == 0 && Home == null;
@@ -152,159 +137,20 @@ namespace BimGo.Format
                 if (string.IsNullOrWhiteSpace(bookmark.Name)) { bookmark.Name = "Viewpoint"; }
                 bookmark.Id = string.IsNullOrWhiteSpace(bookmark.Id) ? Guid.NewGuid().ToString("N") : bookmark.Id;
                 bookmark.Section?.Clean();
-                CleanTourFields(bookmark);
+                if (bookmark.Visibility != null)
+                {
+                    bookmark.Visibility.Clean();
+                    bookmark.Visibility.GroundOffset = null;
+                    bookmark.Visibility.Section = null;
+                }
+                if (bookmark.EyeHeight is float eye)
+                {
+                    bookmark.EyeHeight = BimGo.NumericCompat.IsFinite(eye)
+                        ? BimGo.NumericCompat.Clamp(eye, Scene.LaunchSettings.MIN_EYE_HEIGHT, Scene.LaunchSettings.MAX_EYE_HEIGHT) : null;
+                }
             }
-            Tour?.Clean();
             return this;
         }
 
-        /// <summary>
-        /// Clamps a bookmark's tour-round fields (hand-edited files): visibility without ground or section, eye height,
-        /// hold and swivel in range, non-finite values dropped.
-        /// </summary>
-        private static void CleanTourFields(BookmarkRecord bookmark)
-        {
-            if (bookmark.Visibility != null)
-            {
-                bookmark.Visibility.Clean();
-                bookmark.Visibility.GroundOffset = null;
-                bookmark.Visibility.Section = null;
-            }
-            if (bookmark.EyeHeight is float eye)
-            {
-                bookmark.EyeHeight = BimGo.NumericCompat.IsFinite(eye) ? BimGo.NumericCompat.Clamp(eye, TourSettings.MIN_EYE_HEIGHT, TourSettings.MAX_EYE_HEIGHT) : null;
-            }
-            if (bookmark.TourHold is float hold)
-            {
-                bookmark.TourHold = BimGo.NumericCompat.IsFinite(hold) ? BimGo.NumericCompat.Clamp(hold, TourSettings.MIN_HOLD, TourSettings.MAX_HOLD) : null;
-            }
-            if (bookmark.TourSwivel is float swivel)
-            {
-                bookmark.TourSwivel = BimGo.NumericCompat.IsFinite(swivel) ? BimGo.NumericCompat.Clamp(swivel, -TourSettings.MAX_SWIVEL, TourSettings.MAX_SWIVEL) : null;
-            }
-        }
-    }
-
-    /// <summary>How the tour moves from one stop to the next.</summary>
-    public enum TourTransition
-    {
-        /// <summary>Fade to black, jump, fade back in (the default).</summary>
-        Fade,
-
-        /// <summary>Fly smoothly from one stop to the next.</summary>
-        Glide
-    }
-
-    /// <summary>Which way the tour's swivel turns.</summary>
-    public enum TourSwivelDirection
-    {
-        /// <summary>Counter-clockwise seen from above.</summary>
-        Left,
-
-        /// <summary>Clockwise seen from above.</summary>
-        Right
-    }
-
-    /// <summary>
-    /// The bookmark tour's settings (tour round), saved with the bookmarks (inside a .bimgo, or in the live model
-    /// folder). Each bookmark can override the hold and swivel (<see cref="BookmarkRecord.TourHold"/>,
-    /// <see cref="BookmarkRecord.TourSwivel"/>) or be left out (<see cref="BookmarkRecord.TourSkip"/>).
-    /// </summary>
-    public sealed class TourSettings
-    {
-        /// <summary>Shortest hold at a stop (s).</summary>
-        public const float MIN_HOLD = 1f;
-
-        /// <summary>Longest hold at a stop (s).</summary>
-        public const float MAX_HOLD = 60f;
-
-        /// <summary>Longest fade (s, each way).</summary>
-        public const float MAX_FADE = 2f;
-
-        /// <summary>Shortest glide between stops (s).</summary>
-        public const float MIN_GLIDE = 1f;
-
-        /// <summary>Longest glide between stops (s).</summary>
-        public const float MAX_GLIDE = 15f;
-
-        /// <summary>Largest swivel at a stop (degrees).</summary>
-        public const float MAX_SWIVEL = 180f;
-
-        /// <summary>Lowest eye height a bookmark may keep (m).</summary>
-        public const float MIN_EYE_HEIGHT = 0.9f;
-
-        /// <summary>Highest eye height a bookmark may keep (m).</summary>
-        public const float MAX_EYE_HEIGHT = 2.0f;
-
-        /// <summary>Round K-C: slowest and fastest smooth tour (m/s).</summary>
-        public const float MIN_SMOOTH_SPEED = 0.25f, MAX_SMOOTH_SPEED = 6f;
-
-        /// <summary>Fade or glide between stops.</summary>
-        public TourTransition Transition { get; set; } = TourTransition.Fade;
-
-        /// <summary>Seconds at each stop (between the fades), unless a bookmark overrides it.</summary>
-        public float HoldSeconds { get; set; } = 4f;
-
-        /// <summary>Seconds to fade out, and again to fade in (0 = cut).</summary>
-        public float FadeSeconds { get; set; } = 0.6f;
-
-        /// <summary>Seconds to glide from one stop to the next (glide transition).</summary>
-        public float GlideSeconds { get; set; } = 3f;
-
-        /// <summary>Pan slowly at each stop.</summary>
-        public bool Swivel { get; set; } = true;
-
-        /// <summary>How far the swivel pans over a stop (degrees).</summary>
-        public float SwivelDegrees { get; set; } = 30f;
-
-        /// <summary>Which way the swivel pans.</summary>
-        public TourSwivelDirection SwivelDirection { get; set; } = TourSwivelDirection.Left;
-
-        /// <summary>Show the HUD (minimap, status, room) during the tour; off = a clean, UI-free view.</summary>
-        public bool ShowUi { get; set; }
-
-        /// <summary>Start again from the first stop after the last.</summary>
-        public bool Loop { get; set; }
-
-        /// <summary>
-        /// Round K-C: play the tour as a smooth camera path (a spline through the stops at <see cref="SmoothSpeed"/>,
-        /// holding at each with its swivel) instead of fading or gliding. A field rather than a third
-        /// <see cref="TourTransition"/> value, so older builds still read the file (they play it with <see cref="Transition"/>).
-        /// </summary>
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-        public bool Smooth { get; set; }
-
-        /// <summary>Round K-C: the smooth tour's speed between stops (m/s).</summary>
-        public float SmoothSpeed { get; set; } = 1.5f;
-
-        /// <summary>
-        /// The tour-wide swivel in degrees, signed like <see cref="BookmarkRecord.TourSwivel"/> (positive left).
-        /// </summary>
-        [JsonIgnore]
-        public float SignedSwivelDegrees => !Swivel ? 0f : SwivelDirection == TourSwivelDirection.Right ? -SwivelDegrees : SwivelDegrees;
-
-        /// <summary>A stop's hold: the bookmark's own, else the tour's (s).</summary>
-        public float HoldFor(BookmarkRecord bookmark) => bookmark?.TourHold ?? HoldSeconds;
-
-        /// <summary>A stop's swivel: the bookmark's own, else the tour's (degrees, positive left).</summary>
-        public float SwivelFor(BookmarkRecord bookmark) => bookmark?.TourSwivel ?? SignedSwivelDegrees;
-
-        /// <summary>
-        /// Clamps every value into range (hand-edited files). Returns this instance.
-        /// </summary>
-        public TourSettings Clean()
-        {
-            if (!Enum.IsDefined(Transition.GetType(), Transition)) { Transition = TourTransition.Fade; }
-            if (!Enum.IsDefined(SwivelDirection.GetType(), SwivelDirection)) { SwivelDirection = TourSwivelDirection.Left; }
-            HoldSeconds = BimGo.NumericCompat.IsFinite(HoldSeconds) ? BimGo.NumericCompat.Clamp(HoldSeconds, MIN_HOLD, MAX_HOLD) : 4f;
-            FadeSeconds = BimGo.NumericCompat.IsFinite(FadeSeconds) ? BimGo.NumericCompat.Clamp(FadeSeconds, 0f, MAX_FADE) : 0.6f;
-            GlideSeconds = BimGo.NumericCompat.IsFinite(GlideSeconds) ? BimGo.NumericCompat.Clamp(GlideSeconds, MIN_GLIDE, MAX_GLIDE) : 3f;
-            SwivelDegrees = BimGo.NumericCompat.IsFinite(SwivelDegrees) ? BimGo.NumericCompat.Clamp(SwivelDegrees, 0f, MAX_SWIVEL) : 30f;
-            SmoothSpeed = BimGo.NumericCompat.IsFinite(SmoothSpeed) ? BimGo.NumericCompat.Clamp(SmoothSpeed, MIN_SMOOTH_SPEED, MAX_SMOOTH_SPEED) : 1.5f;
-            return this;
-        }
-
-        /// <summary>A copy (the panel edits a copy and saves it when a drag ends).</summary>
-        public TourSettings Copy() => (TourSettings)MemberwiseClone();
     }
 }

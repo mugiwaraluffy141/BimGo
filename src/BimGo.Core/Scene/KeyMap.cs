@@ -39,27 +39,16 @@ namespace BimGo.Scene
     }
 
     /// <summary>
-    /// The live key bindings (input round B2): up to <see cref="MAX_SLOTS"/> chords per action, starting from the
-    /// catalogue's defaults with the user's changes on top (settings.json stores only the changes, so a changed
-    /// default reaches everyone who didn't rebind that action). Answers "did this action fire" for a frame's key state
-    /// without allocating, finds and swaps clashes, and reads / writes keymap files.
-    /// <para>
-    /// <b>Modifiers.</b> A binding fires when its key goes down while its modifiers are held; extra modifiers don't
-    /// stop it (Shift+Space still jumps while running) <i>unless</i> another binding live in the same situation uses
-    /// the same key with more of the held modifiers (Shift+H sets home instead of going home; Shift+1 goes to a
-    /// bookmark instead of picking gun 1). Held actions (movement, run) ignore that rule.
-    /// </para>
+    /// The live key bindings: up to <see cref="MAX_SLOTS"/> chords per action, starting from catalogue defaults with
+    /// user changes layered on top. Answers whether actions fired for a frame, finds and swaps clashes, and reads and
+    /// writes keymap files.
+    /// <para>Bindings fire when a key goes down with its modifiers held; extra modifiers do not stop them unless a
+    /// competing binding in the same situation uses the same key with more modifiers. Held actions ignore that rule.</para>
     /// </summary>
     public sealed class KeyMap
     {
-        /// <summary>Keyboard / mouse bindings per action (e.g. W / ↑, or → / PgDn / LMB for the tour's next stop).</summary>
+        /// <summary>Keyboard / mouse bindings per action.</summary>
         public const int MAX_SLOTS = 3;
-
-        /// <summary>The gamepad's slot (build B): one gamepad binding per action, after the keyboard / mouse slots.</summary>
-        public const int PAD_SLOT = MAX_SLOTS;
-
-        /// <summary>Every slot: the keyboard / mouse ones and the gamepad's.</summary>
-        public const int ALL_SLOTS = MAX_SLOTS + 1;
 
         /// <summary>The keymap file's format name.</summary>
         public const string FILE_FORMAT = "bimgo-keymap";
@@ -84,7 +73,7 @@ namespace BimGo.Scene
         public KeyMap()
         {
             _slots = new KeyChord[InputCatalog.ActionCount][];
-            for (int i = 0; i < _slots.Length; i++) { _slots[i] = new KeyChord[ALL_SLOTS]; }
+            for (int i = 0; i < _slots.Length; i++) { _slots[i] = new KeyChord[MAX_SLOTS]; }
             ResetAll();
         }
 
@@ -111,11 +100,8 @@ namespace BimGo.Scene
         public KeyChord Get(InputAction action, int slot)
         {
             int index = (int)action;
-            return index > 0 && index < _slots.Length && slot >= 0 && slot < ALL_SLOTS ? _slots[index][slot] : KeyChord.None;
+            return index > 0 && index < _slots.Length && slot >= 0 && slot < MAX_SLOTS ? _slots[index][slot] : KeyChord.None;
         }
-
-        /// <summary>The gamepad binding (None when there is none).</summary>
-        public KeyChord PadChord(InputAction action) => Get(action, PAD_SLOT);
 
         /// <summary>The first bound keyboard / mouse chord (None when unbound).</summary>
         public KeyChord Primary(InputAction action)
@@ -136,7 +122,7 @@ namespace BimGo.Scene
         {
             ActionDef def = InputCatalog.Get(action);
             if (def == null) { return true; }
-            return IsKeyDefault(action) && Get(action, PAD_SLOT) == def.PadDefault;
+            return IsKeyDefault(action);
         }
 
         /// <summary>True when the action's keyboard / mouse bindings are its defaults (in order).</summary>
@@ -179,7 +165,7 @@ namespace BimGo.Scene
             int index = (int)action;
             if (index <= 0 || index >= _slots.Length || state == null) { return false; }
             KeyChord[] slots = _slots[index];
-            for (int s = 0; s < ALL_SLOTS; s++)
+            for (int s = 0; s < MAX_SLOTS; s++)
             {
                 KeyChord chord = slots[s];
                 if (!chord.IsEmpty && state.IsKeyDown(chord.Key) && ModifiersHeld(chord.Modifiers, state)) { return true; }
@@ -188,8 +174,7 @@ namespace BimGo.Scene
         }
 
         /// <summary>
-        /// How far the action is held, 0–1: keys and buttons 0 or 1, gamepad sticks and triggers in between (build B:
-        /// analog movement and look). The largest of its bindings whose modifiers are held.
+        /// How far the action is held, 0–1. The largest of its bindings whose modifiers are held.
         /// </summary>
         public float Axis(InputAction action, IKeyState state)
         {
@@ -197,7 +182,7 @@ namespace BimGo.Scene
             if (index <= 0 || index >= _slots.Length || state == null) { return 0f; }
             KeyChord[] slots = _slots[index];
             float value = 0f;
-            for (int s = 0; s < ALL_SLOTS; s++)
+            for (int s = 0; s < MAX_SLOTS; s++)
             {
                 KeyChord chord = slots[s];
                 if (chord.IsEmpty || !ModifiersHeld(chord.Modifiers, state)) { continue; }
@@ -207,14 +192,13 @@ namespace BimGo.Scene
         }
 
         /// <summary>
-        /// The slot whose binding fired this frame (<see cref="PAD_SLOT"/> for the gamepad), or -1. Lets an action behave
-        /// per device (the gun wheel: hold-and-release on the mouse, click-to-toggle on the gamepad).
+        /// The slot whose binding fired this frame, or -1.
         /// </summary>
         public int PressedSlot(InputAction action, IKeyState state)
         {
             int index = (int)action;
             if (index <= 0 || index >= _slots.Length || state == null) { return -1; }
-            for (int s = 0; s < ALL_SLOTS; s++)
+            for (int s = 0; s < MAX_SLOTS; s++)
             {
                 if (SlotTriggered(index, s, state, repeat: false)) { return s; }
             }
@@ -225,7 +209,7 @@ namespace BimGo.Scene
         {
             int index = (int)action;
             if (index <= 0 || index >= _slots.Length || state == null) { return false; }
-            for (int s = 0; s < ALL_SLOTS; s++)
+            for (int s = 0; s < MAX_SLOTS; s++)
             {
                 if (SlotTriggered(index, s, state, repeat)) { return true; }
             }
@@ -251,9 +235,7 @@ namespace BimGo.Scene
         public static bool ModifiersHeld(KeyModifiers modifiers, IKeyState state) =>
             ((modifiers & KeyModifiers.Shift) == 0 || state.IsKeyDown(KeyCodes.SHIFT))
             && ((modifiers & KeyModifiers.Ctrl) == 0 || state.IsKeyDown(KeyCodes.CTRL))
-            && ((modifiers & KeyModifiers.Alt) == 0 || state.IsKeyDown(KeyCodes.ALT))
-            && ((modifiers & KeyModifiers.PadLB) == 0 || state.IsKeyDown(KeyCodes.PAD_LB))
-            && ((modifiers & KeyModifiers.PadRB) == 0 || state.IsKeyDown(KeyCodes.PAD_RB));
+            && ((modifiers & KeyModifiers.Alt) == 0 || state.IsKeyDown(KeyCodes.ALT));
 
         /// <summary>Rebuilds the shadow lists (after any change).</summary>
         private void RebuildShadows()
@@ -263,8 +245,8 @@ namespace BimGo.Scene
             var found = new List<KeyModifiers>(4);
             for (int a = 0; a < n; a++)
             {
-                shadows[a] = new KeyModifiers[ALL_SLOTS][];
-                for (int s = 0; s < ALL_SLOTS; s++)
+                shadows[a] = new KeyModifiers[MAX_SLOTS][];
+                for (int s = 0; s < MAX_SLOTS; s++)
                 {
                     found.Clear();
                     KeyChord chord = _slots[a][s];
@@ -273,7 +255,7 @@ namespace BimGo.Scene
                         for (int b = 1; b < n; b++)
                         {
                             if (!InputCatalog.LiveTogether((InputAction)a, (InputAction)b)) { continue; }
-                            for (int t = 0; t < ALL_SLOTS; t++)
+                            for (int t = 0; t < MAX_SLOTS; t++)
                             {
                                 KeyChord other = _slots[b][t];
                                 if (other.IsEmpty || other.Key != chord.Key || other.Modifiers == chord.Modifiers) { continue; }
@@ -302,7 +284,7 @@ namespace BimGo.Scene
             for (int b = 1; b < _slots.Length; b++)
             {
                 if (b == (int)action || !InputCatalog.LiveTogether(action, (InputAction)b)) { continue; }
-                for (int t = 0; t < ALL_SLOTS; t++)
+                for (int t = 0; t < MAX_SLOTS; t++)
                 {
                     if (_slots[b][t] == chord) { clashes.Add(new BindingClash((InputAction)b, t, chord)); }
                 }
@@ -318,7 +300,7 @@ namespace BimGo.Scene
             var pairs = new List<(BindingClash, BindingClash)>();
             for (int a = 1; a < _slots.Length; a++)
             {
-                for (int s = 0; s < ALL_SLOTS; s++)
+                for (int s = 0; s < MAX_SLOTS; s++)
                 {
                     KeyChord chord = _slots[a][s];
                     if (chord.IsEmpty) { continue; }
@@ -334,7 +316,7 @@ namespace BimGo.Scene
         /// <summary>True when one of the action's bindings clashes with another live action's.</summary>
         public bool HasClash(InputAction action)
         {
-            for (int s = 0; s < ALL_SLOTS; s++)
+            for (int s = 0; s < MAX_SLOTS; s++)
             {
                 KeyChord chord = Get(action, s);
                 if (!chord.IsEmpty && FindClashes(action, chord).Count > 0) { return true; }
@@ -343,8 +325,7 @@ namespace BimGo.Scene
         }
 
         /// <summary>
-        /// Why a chord can't be given to an action's slot (reserved keys, the wheel on a held action, fixed actions, a
-        /// gamepad button in a keyboard slot or the reverse), or null when it can.
+        /// Why a chord can't be given to an action's slot (reserved keys, the wheel on a held action, fixed actions), or null when it can.
         /// </summary>
         public static string Refusal(InputAction action, KeyChord chord, int slot = 0)
         {
@@ -352,23 +333,14 @@ namespace BimGo.Scene
             if (def == null) { return "Unknown action."; }
             if (def.IsFixed) { return $"“{def.Label}” is fixed."; }
             if (chord.IsEmpty) { return null; }
-            if (slot == PAD_SLOT)
-            {
-                if (!chord.IsPad) { return "The gamepad column takes gamepad buttons, triggers and sticks."; }
-                if ((chord.Modifiers & ~KeyCodes.PAD_MODIFIERS) != 0) { return "Gamepad bindings combine with LB / RB only."; }
-            }
-            else
-            {
-                if (chord.IsPad) { return "Gamepad buttons go in the gamepad column."; }
-                if ((chord.Modifiers & ~KeyCodes.KEYBOARD_MODIFIERS) != 0) { return "Keys combine with Shift / Ctrl / Alt only."; }
-            }
+            if (slot < 0 || slot >= MAX_SLOTS) { return "No such key slot."; }
             if (KeyCodes.IsReserved(chord.Key)) { return $"{chord.ToDisplayString()} is reserved."; }
+            if (chord.Key > KeyCodes.WHEEL_DOWN) { return $"{chord.ToDisplayString()} isn't a key BimGo knows."; }
             if (chord.Key == KeyCodes.F4 && (chord.Modifiers & KeyModifiers.Alt) != 0) { return "Alt+F4 closes the window."; }
             if (def.Kind == ActionKind.Hold && (chord.Key == KeyCodes.WHEEL_UP || chord.Key == KeyCodes.WHEEL_DOWN))
             {
                 return $"“{def.Label}” is held, and the wheel can't be held.";
             }
-            if (chord.Key >= KeyCodes.GAMEPAD_FIRST && !chord.IsPad) { return $"{chord.ToDisplayString()} isn't a key BimGo knows."; }
             return null;
         }
 
@@ -380,7 +352,7 @@ namespace BimGo.Scene
         /// </summary>
         public BindResult Assign(InputAction action, int slot, KeyChord chord, bool swap)
         {
-            if (slot < 0 || slot >= ALL_SLOTS) { return new BindResult(false, "No such slot."); }
+            if (slot < 0 || slot >= MAX_SLOTS) { return new BindResult(false, "No such slot."); }
             string refusal = Refusal(action, chord, slot);
             if (refusal != null) { return new BindResult(false, refusal); }
 
@@ -400,7 +372,7 @@ namespace BimGo.Scene
             }
 
             // The same chord in another of this action's slots moves here
-            for (int s = 0; s < ALL_SLOTS; s++)
+            for (int s = 0; s < MAX_SLOTS; s++)
             {
                 if (s != slot && slots[s] == chord) { slots[s] = KeyChord.None; }
             }
@@ -435,41 +407,32 @@ namespace BimGo.Scene
         public bool Clear(InputAction action, int slot)
         {
             ActionDef def = InputCatalog.Get(action);
-            if (def == null || def.IsFixed || slot < 0 || slot >= ALL_SLOTS || _slots[(int)action][slot].IsEmpty) { return false; }
+            if (def == null || def.IsFixed || slot < 0 || slot >= MAX_SLOTS || _slots[(int)action][slot].IsEmpty) { return false; }
             _slots[(int)action][slot] = KeyChord.None;
             Changed();
             return true;
         }
 
-        /// <summary>Two actions trade their gamepad bindings (SWAP STICKS: look ↔ move).</summary>
-        public void SwapPad(InputAction a, InputAction b)
-        {
-            if (InputCatalog.Get(a) == null || InputCatalog.Get(b) == null) { return; }
-            (_slots[(int)a][PAD_SLOT], _slots[(int)b][PAD_SLOT]) = (_slots[(int)b][PAD_SLOT], _slots[(int)a][PAD_SLOT]);
-            Changed();
-        }
-
-        /// <summary>Puts one action back to its defaults. <paramref name="keysOnly"/> preserves its gamepad binding.</summary>
-        public void Reset(InputAction action, bool keysOnly = false)
+        /// <summary>Puts one action back to its defaults.</summary>
+        public void Reset(InputAction action)
         {
             if (InputCatalog.Get(action) == null) { return; }
-            SetDefaults(action, keysOnly);
+            SetDefaults(action);
             Changed();
         }
 
-        /// <summary>Puts every action back to its defaults. <paramref name="keysOnly"/> preserves gamepad bindings.</summary>
-        public void ResetAll(bool keysOnly = false)
+        /// <summary>Puts every action back to its defaults.</summary>
+        public void ResetAll()
         {
-            foreach (ActionDef def in InputCatalog.All) { SetDefaults(def.Action, keysOnly); }
+            foreach (ActionDef def in InputCatalog.All) { SetDefaults(def.Action); }
             Changed();
         }
 
-        private void SetDefaults(InputAction action, bool keysOnly = false)
+        private void SetDefaults(InputAction action)
         {
             ActionDef def = InputCatalog.Get(action);
             KeyChord[] slots = _slots[(int)action];
             for (int s = 0; s < MAX_SLOTS; s++) { slots[s] = s < def.Defaults.Count ? def.Defaults[s] : KeyChord.None; }
-            if (!keysOnly) { slots[PAD_SLOT] = def.PadDefault; }
         }
 
         private void Changed()
@@ -497,21 +460,6 @@ namespace BimGo.Scene
             return overrides;
         }
 
-        /// <summary>
-        /// The actions whose gamepad binding differs from its default (build B): id → chord ("" = none). Stored apart
-        /// from the keys (settings.json <c>PadBindings</c>), so older settings and keymap files read as before.
-        /// </summary>
-        public Dictionary<string, string> ToPadOverrides()
-        {
-            var overrides = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (ActionDef def in InputCatalog.All)
-            {
-                if (def.IsFixed || Get(def.Action, PAD_SLOT) == def.PadDefault) { continue; }
-                overrides[def.Id] = Get(def.Action, PAD_SLOT).ToString();
-            }
-            return overrides;
-        }
-
         private List<string> SlotTexts(InputAction action)
         {
             var texts = new List<string>(MAX_SLOTS);
@@ -530,10 +478,8 @@ namespace BimGo.Scene
         /// </summary>
         /// <param name="overrides">Keyboard / mouse changes (settings <c>KeyBindings</c>).</param>
         /// <param name="problems">Collects what was skipped (optional).</param>
-        /// <param name="padOverrides">Gamepad changes (settings <c>PadBindings</c>; optional).</param>
-        /// <returns>How many actions were set (keys and gamepad counted once each).</returns>
-        public int ApplyOverrides(IReadOnlyDictionary<string, List<string>> overrides, List<string> problems = null,
-            IReadOnlyDictionary<string, string> padOverrides = null)
+        /// <returns>How many actions were set.</returns>
+        public int ApplyOverrides(IReadOnlyDictionary<string, List<string>> overrides, List<string> problems = null)
         {
             foreach (ActionDef def in InputCatalog.All) { SetDefaults(def.Action); }
             var applied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -544,44 +490,8 @@ namespace BimGo.Scene
                     if (ApplyOne(pair.Key, pair.Value, problems)) { applied.Add(pair.Key.Trim()); }
                 }
             }
-            if (padOverrides != null)
-            {
-                foreach (KeyValuePair<string, string> pair in padOverrides)
-                {
-                    if (ApplyPadOne(pair.Key, pair.Value, problems)) { applied.Add(pair.Key.Trim()); }
-                }
-            }
             Changed();
             return applied.Count;
-        }
-
-        private bool ApplyPadOne(string id, string text, List<string> problems)
-        {
-            InputAction action = InputCatalog.FromId(id);
-            ActionDef def = InputCatalog.Get(action);
-            if (def == null)
-            {
-                problems?.Add($"Unknown action “{id}” (gamepad)");
-                return false;
-            }
-            if (def.IsFixed)
-            {
-                problems?.Add($"“{def.Label}” is fixed (gamepad)");
-                return false;
-            }
-            if (!KeyChord.TryParse(text, out KeyChord chord))
-            {
-                problems?.Add($"“{def.Label}”: can't read gamepad “{text}”");
-                return false;
-            }
-            string refusal = Refusal(action, chord, PAD_SLOT);
-            if (refusal != null)
-            {
-                problems?.Add($"“{def.Label}” (gamepad): {refusal}");
-                return false;
-            }
-            _slots[(int)action][PAD_SLOT] = chord;
-            return true;
         }
 
         private bool ApplyOne(string id, IReadOnlyList<string> texts, List<string> problems)
@@ -630,22 +540,19 @@ namespace BimGo.Scene
         public string Export(string generator)
         {
             var bindings = new JsonObject();
-            var pad = new JsonObject();
             foreach (ActionDef def in InputCatalog.All)
             {
                 if (def.IsFixed) { continue; }
                 var slots = new JsonArray();
                 foreach (string text in SlotTexts(def.Action)) { slots.Add(text); }
                 bindings[def.Id] = slots;
-                pad[def.Id] = Get(def.Action, PAD_SLOT).ToString();
             }
             var root = new JsonObject
             {
                 ["format"] = FILE_FORMAT,
                 ["version"] = FILE_VERSION,
                 ["generator"] = generator ?? string.Empty,
-                ["bindings"] = bindings,
-                ["pad"] = pad
+                ["bindings"] = bindings
             };
             return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         }
@@ -686,17 +593,7 @@ namespace BimGo.Scene
                     foreach (JsonNode node in array) { texts.Add(node == null ? string.Empty : node is JsonValue value && value.TryGetValue(out string text) ? text : "?"); }
                     overrides[pair.Key] = texts;
                 }
-                // Gamepad bindings (build B; files from build A have none: the gamepad keeps its defaults)
-                Dictionary<string, string> padOverrides = null;
-                if (obj["pad"] is JsonObject pad)
-                {
-                    padOverrides = new Dictionary<string, string>(StringComparer.Ordinal);
-                    foreach (KeyValuePair<string, JsonNode> pair in pad)
-                    {
-                        padOverrides[pair.Key] = pair.Value == null ? string.Empty : pair.Value is JsonValue value && value.TryGetValue(out string text) ? text : "?";
-                    }
-                }
-                int applied = ApplyOverrides(overrides, problems, padOverrides);
+                int applied = ApplyOverrides(overrides, problems);
                 return new KeymapImport { Valid = true, Applied = applied, Problems = problems, Clashes = AllClashes().Count };
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -725,16 +622,13 @@ namespace BimGo.Scene
             return index > 0 && index < _allLabels.Length ? _allLabels[index] : string.Empty;
         }
 
-        /// <summary>One slot's chord as the UI shows it (empty when the slot is empty; cached). <see cref="PAD_SLOT"/> is the gamepad's.</summary>
+        /// <summary>One slot's chord as the UI shows it (empty when the slot is empty; cached).</summary>
         public string SlotLabel(InputAction action, int slot)
         {
             EnsureLabels();
-            int index = (int)action * ALL_SLOTS + slot;
-            return (int)action > 0 && slot >= 0 && slot < ALL_SLOTS && index < _slotLabels.Length ? _slotLabels[index] ?? string.Empty : string.Empty;
+            int index = (int)action * MAX_SLOTS + slot;
+            return (int)action > 0 && slot >= 0 && slot < MAX_SLOTS && index < _slotLabels.Length ? _slotLabels[index] ?? string.Empty : string.Empty;
         }
-
-        /// <summary>The gamepad binding as the UI shows it ("LB+D-pad ↑"; empty when there is none; cached).</summary>
-        public string PadLabel(InputAction action) => SlotLabel(action, PAD_SLOT);
 
         /// <summary>A chord as the UI shows it (with the layout's key names).</summary>
         public string Display(KeyChord chord) => chord.IsEmpty ? string.Empty : chord.ToDisplayString(_keyName);
@@ -745,7 +639,7 @@ namespace BimGo.Scene
             int n = _slots.Length;
             _labels = new string[n];
             _allLabels = new string[n];
-            _slotLabels = new string[n * ALL_SLOTS];
+            _slotLabels = new string[n * MAX_SLOTS];
             for (int a = 1; a < n; a++)
             {
                 if (InputCatalog.Get((InputAction)a) == null) { continue; }
@@ -756,12 +650,11 @@ namespace BimGo.Scene
                     KeyChord chord = _slots[a][s];
                     if (chord.IsEmpty) { continue; }
                     string text = chord.ToDisplayString(_keyName);
-                    _slotLabels[a * ALL_SLOTS + s] = text;
+                    _slotLabels[a * MAX_SLOTS + s] = text;
                     primary ??= text;
                     if (all.Length > 0) { all.Append(" / "); }
                     all.Append(text);
                 }
-                if (!_slots[a][PAD_SLOT].IsEmpty) { _slotLabels[a * ALL_SLOTS + PAD_SLOT] = _slots[a][PAD_SLOT].ToDisplayString(_keyName); }
                 _labels[a] = primary ?? "unbound";
                 _allLabels[a] = all.Length > 0 ? all.ToString() : "unbound";
             }
@@ -877,40 +770,6 @@ namespace BimGo.Scene
             return string.Join(" · ", parts).ToUpperInvariant();
         }
 
-        /// <summary>
-        /// Polish round P-B: an F1 row's gamepad column: its actions' gamepad bindings (none left out) joined by " · ", a
-        /// shared prefix written once ("D-pad ← · →"); a stick's four directions read as the stick ("LS"). Empty when the
-        /// row has none.
-        /// </summary>
-        public string HelpPad(HelpEntry entry)
-        {
-            if (entry == null) { return string.Empty; }
-            var labels = new List<string>(entry.Actions.Count);
-            foreach (InputAction action in entry.Actions)
-            {
-                string label = PadLabel(action);
-                if (label.Length > 0 && !labels.Contains(label)) { labels.Add(label); }
-            }
-            if (labels.Count == 0) { return string.Empty; }
-            if (labels.Count == 1) { return labels[0]; }
-
-            // The common prefix up to a space ("LS ", "D-pad ", "LB+D-pad ")
-            string first = labels[0];
-            int common = first.Length;
-            foreach (string label in labels)
-            {
-                int n = 0;
-                while (n < common && n < label.Length && label[n] == first[n]) { n++; }
-                common = n;
-            }
-            int space = first.LastIndexOf(' ', Math.Max(0, Math.Min(common, first.Length) - 1));
-            if (space <= 0 || labels.Any(l => l.Length <= space + 1)) { return string.Join(" · ", labels); }
-            string prefix = first.Substring(0, space);
-            var rests = labels.Select(l => l.Substring(space + 1)).ToList();
-            if (rests.Count == 4 && rests.Contains("↑") && rests.Contains("↓") && rests.Contains("←") && rests.Contains("→")) { return prefix; }
-            return prefix + " " + string.Join(" · ", rests);
-        }
-
         private static bool IsMoveAction(InputAction action) =>
             action is InputAction.MoveForward or InputAction.MoveBack or InputAction.MoveLeft or InputAction.MoveRight;
 
@@ -932,18 +791,12 @@ namespace BimGo.Scene
             var map = new KeyMap();
             var md = new StringBuilder();
             static bool InControlsGuide(InputAction action) => InputCatalog.ReviewAction(action)
-                && action is not (InputAction.Jump or InputAction.Crouch or InputAction.Fly or InputAction.PadClick or InputAction.PadMenuBack);
+                && action is not (InputAction.Jump or InputAction.Crouch or InputAction.Fly);
             foreach (InputContext context in InputCatalog.CONTEXT_ORDER)
             {
-                if (context == InputContext.Kiosk) { continue; }
                 if (!InputCatalog.All.Any(def => def.Context == context && InControlsGuide(def.Action))) { continue; }
                 md.Append("\n**").Append(InputCatalog.ContextName(context)).Append("**");
                 string note = InputCatalog.ContextNote(context);
-                if (context == InputContext.Fixed && note != null)
-                {
-                    int gamepad = note.IndexOf(" Gamepad", StringComparison.Ordinal);
-                    if (gamepad >= 0) { note = note[..gamepad].TrimEnd(); }
-                }
                 if (note != null) { md.Append(" ").Append(note); }
                 md.Append("\n\n| Action | Keys |\n|---|---|\n");
                 foreach (ActionDef def in InputCatalog.All)

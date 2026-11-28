@@ -504,7 +504,7 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Round Y-B: one level back from the editor (← CANCEL / ← SKIP, the gamepad's B through <see cref="PanelBack"/>):
+        /// Round Y-B: one level back from the editor (← CANCEL / ← SKIP through <see cref="PanelBack"/>):
         /// closes it without saving.
         /// </summary>
         /// <returns>True when the editor was open.</returns>

@@ -214,14 +214,13 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// The grid lines (main view, with the markers: not with the UI hidden; P-C: in photo mode and photos when "Grid
-        /// lines in the photo" is ticked, <paramref name="widthScale"/> keeping their width on 2–4× stills).
+        /// The grid lines (main view, with the markers: not with the UI hidden).
         /// </summary>
-        private void DrawGrids(float widthScale = 1f)
+        private void DrawGrids()
         {
             UpdateGridLevels();
             if (_gridLevels.Count == 0) { return; }
-            _gridOverlay.Draw(Camera, _grids.DepthIndex, _grids.Opacity, _grids.Width * widthScale, _grids.DashDot);
+            _gridOverlay.Draw(Camera, _grids.DepthIndex, _grids.Opacity, _grids.Width, _grids.DashDot);
             DrawGridNodes(); // grids round B
         }
 

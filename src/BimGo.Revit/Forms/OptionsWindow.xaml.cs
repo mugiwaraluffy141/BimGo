@@ -206,7 +206,6 @@ namespace BimGo.Forms
             CheckInvertY.IsChecked = _settings.InvertY;
             CheckVSync.IsChecked = _settings.VSync;
             CheckComments.IsChecked = _settings.LoadComments;
-            LoadSnap();
             ComboShadowQuality.SelectedIndex = NumericCompat.Clamp((int)_settings.ShadowQuality, 0, 2);
             ComboArtificialLights.SelectedIndex = NumericCompat.Clamp((int)_settings.ArtificialLights, 0, 2);
             CheckViewOnly.IsChecked = _settings.ActiveViewOnly && _view.Available;
@@ -516,9 +515,6 @@ namespace BimGo.Forms
             _settings.InvertY = CheckInvertY.IsChecked == true;
             _settings.VSync = CheckVSync.IsChecked == true;
             _settings.LoadComments = CheckComments.IsChecked == true;
-            _settings.GizmoSnap = CheckSnap.IsChecked == true;
-            _settings.SnapMoveMm = LaunchSettings.SNAP_MOVE_STEPS_MM[Math.Max(ComboSnapMove.SelectedIndex, 0)];
-            _settings.SnapAngleDeg = LaunchSettings.SNAP_ANGLE_STEPS_DEG[Math.Max(ComboSnapAngle.SelectedIndex, 0)];
             _settings.ShadowQuality = (BimGo.Scene.ShadowQuality)NumericCompat.Clamp(ComboShadowQuality.SelectedIndex, 0, 2);
             _settings.ArtificialLights = (BimGo.Scene.ArtificialLightMode)NumericCompat.Clamp(ComboArtificialLights.SelectedIndex, 0, 2);
             _settings.ExistingPhase = existingPhase;
@@ -768,24 +764,7 @@ namespace BimGo.Forms
 
         #endregion
 
-        #region Phases and snap
-
-        /// <summary>
-        /// Fills the snap controls from the settings.
-        /// </summary>
-        private void LoadSnap()
-        {
-            ComboSnapMove.Items.Clear();
-            foreach (float mm in LaunchSettings.SNAP_MOVE_STEPS_MM) { ComboSnapMove.Items.Add($"{mm:0} mm"); }
-            ComboSnapAngle.Items.Clear();
-            foreach (float degrees in LaunchSettings.SNAP_ANGLE_STEPS_DEG) { ComboSnapAngle.Items.Add($"{degrees:0}°"); }
-
-            CheckSnap.IsChecked = _settings.GizmoSnap;
-            ComboSnapMove.SelectedIndex = Math.Max(0, Array.IndexOf(LaunchSettings.SNAP_MOVE_STEPS_MM,
-                LaunchSettings.NearestStep(LaunchSettings.SNAP_MOVE_STEPS_MM, _settings.SnapMoveMm)));
-            ComboSnapAngle.SelectedIndex = Math.Max(0, Array.IndexOf(LaunchSettings.SNAP_ANGLE_STEPS_DEG,
-                LaunchSettings.NearestStep(LaunchSettings.SNAP_ANGLE_STEPS_DEG, _settings.SnapAngleDeg)));
-        }
+        #region Phases
 
         /// <summary>
         /// Fills the phase pickers: the saved names when this model has them, else the defaults.

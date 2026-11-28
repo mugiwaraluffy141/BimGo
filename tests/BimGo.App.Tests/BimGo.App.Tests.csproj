@@ -22,6 +22,7 @@
 		<Compile Include="..\..\src\BimGo.App\Platform\ClashReviewContext.cs" Link="Platform\ClashReviewContext.cs" />
 		<Compile Include="..\..\src\BimGo.App\Platform\SetupClipboard.cs" Link="Platform\SetupClipboard.cs" />
 		<Compile Include="..\..\src\BimGo.App\Game\Clashes\ClashRowGeometry.cs" Link="Clashes\ClashRowGeometry.cs" />
+		<Compile Include="..\..\src\BimGo.App\Game\Clashes\ClashElementLookup.cs" Link="Clashes\ClashElementLookup.cs" />
 		<Compile Include="..\..\src\BimGo.App\Reports\ClashExcelSnapshot.cs" Link="Reports\ClashExcelSnapshot.cs" />
 		<Compile Include="..\..\src\BimGo.App\Reports\ClashExcelWriter.cs" Link="Reports\ClashExcelWriter.cs" Condition="Exists('..\..\src\BimGo.App\Reports\ClashExcelWriter.cs')" />
 	</ItemGroup>

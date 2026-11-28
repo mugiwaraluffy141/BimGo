@@ -8,13 +8,13 @@ namespace BimGo.Game
 {
     /// <summary>
     /// Polish round P-A1: one shell for the big panels that replace the pause menu (CLASHES, COLOUR PROFILES, COMMENTS,
-    /// BOOKMARKS, TEXTURES, LIBRARY, ROOMS, GEOMETRY, CONTROLS; Round K-A: MEDIA).
+    /// BOOKMARKS, TEXTURES, ROOMS, GEOMETRY, CONTROLS).
     /// <list type="bullet">
     /// <item>A card sized to the window (standard, wide or side width; shorter windows get a shorter card).</item>
     /// <item>A header: the title, a sub-line and optional controls on the right (e.g. ADD, RUN ALL, tabs).</item>
     /// <item>A body between them, with clipped, pixel-scrolled <see cref="ScrollRegion"/>s (wheel, thumb drag, the
-    /// gamepad stick through the wheel).</item>
-    /// <item>A footer in fixed slots: ← BACK (one level back, as Esc and the gamepad's B) on the left, the panel's
+        /// pointer wheel).</item>
+    /// <item>A footer in fixed slots: ← BACK (one level back, as Esc) on the left, the panel's
     /// secondary actions centred, CLOSE (straight back to the walkthrough) on the right; a notice / hint strip above.</item>
     /// <item>Overlays: <see cref="BeginOverlays"/> at the start, <see cref="DrawOverlays"/> after the footer, so file
     /// and colour dialogs still run after the panel is drawn.</item>
@@ -32,7 +32,7 @@ namespace BimGo.Game
             /// <summary>Lists and forms (ROOMS, BOOKMARKS, COMMENTS, TEXTURES, GEOMETRY).</summary>
             Standard,
 
-            /// <summary>Two panes or a grid (CLASHES, LIBRARY, CONTROLS).</summary>
+            /// <summary>Two panes or a grid (CLASHES, CONTROLS).</summary>
             Wide,
 
             /// <summary>Docked right with the model showing on the left (COLOUR PROFILES).</summary>
@@ -489,19 +489,19 @@ namespace BimGo.Game
         #region Back / close
 
         /// <summary>True while one of the panels that replace the pause menu is open.</summary>
-        private bool AnyBigPanelOpen => IsCommentsPanelOpen || IsBookmarksPanelOpen || IsTexturesPanelOpen || IsLibraryPanelOpen || IsRoomsPanelOpen
-            || IsClashesPanelOpen || IsColourProfilesPanelOpen || IsGeometryPanelOpen || IsControlsPanelOpen || IsEntouragePanelOpen || IsMarkupOpen || _menuPreview;
+        private bool AnyBigPanelOpen => IsCommentsPanelOpen || IsBookmarksPanelOpen || IsTexturesPanelOpen || IsRoomsPanelOpen
+            || IsClashesPanelOpen || IsColourProfilesPanelOpen || IsGeometryPanelOpen || IsControlsPanelOpen || IsMarkupOpen || _menuPreview;
 
         /// <summary>
-        /// One level back (Esc, the gamepad's B, ← BACK): an open dropdown or confirm, then the markup editor (Y-B: it
+        /// One level back (Esc, ← BACK): an open dropdown or confirm, then the markup editor (Y-B: it
         /// sits over the comment it came from), then the panel's sub-view, then the panel.
         /// </summary>
         /// <returns>True when something closed.</returns>
         private bool PanelBack()
         {
             if (AnyBigPanelOpen && CloseOverlay()) { return true; }
-            bool closed = CancelMarkupPanel() || CloseMenuPreview() || CloseComments() || CloseBookmarks() || CloseTextures() || CloseLibrary() || CloseRooms()
-                || CloseClashes() || CloseColourProfiles() || CloseGeometry() || CloseControls() || CloseEntourage();
+            bool closed = CancelMarkupPanel() || CloseMenuPreview() || CloseComments() || CloseBookmarks() || CloseTextures() || CloseRooms()
+                || CloseClashes() || CloseColourProfiles() || CloseGeometry() || CloseControls();
             if (closed && !AnyBigPanelOpen && _paused) { SetPaused(false); }
             return closed;
         }
@@ -579,7 +579,7 @@ namespace BimGo.Game
         #region Scroll regions
 
         /// <summary>
-        /// Starts a clipped scroll region: the wheel (and the gamepad's scroll stick) scrolls it while the cursor is over
+        /// Starts a clipped scroll region: the wheel scrolls it while the cursor is over
         /// it. Draw the content from the returned top, then call <see cref="EndScroll"/> with the content's bottom.
         /// </summary>
         /// <param name="region">The region's state.</param>

@@ -994,7 +994,6 @@ namespace BimGo.Game
                 else
                 {
                     _clashMultiA.Clear(); _clashMultiB.Clear(); _clashMultiBoth.Clear();
-                    _clashMultiDynamicA.Clear(); _clashMultiDynamicB.Clear(); _clashMultiDynamicBoth.Clear();
                 }
                 SetSectionQuiet(section);
                 Camera.Position = position;
@@ -1039,7 +1038,7 @@ namespace BimGo.Game
             if (created)
             {
                 ClashElementRef key = group.KeyElement;
-                bool host = key != null && string.IsNullOrEmpty(key.Link) && key.CloneKey == 0;
+                bool host = key != null && string.IsNullOrEmpty(key.Link);
                 record = Comments.Add(centre, text, host ? key.ElementId : -1, ClashLevel(members[0]), host ? key.UniqueId : null, save: false);
                 record.ClashId = group.Id; // C-C1: a group comment holds the group's id (a clash comment holds the clash's)
                 record.Status = status;

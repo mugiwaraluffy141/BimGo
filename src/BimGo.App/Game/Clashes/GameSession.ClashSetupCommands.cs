@@ -21,8 +21,8 @@ namespace BimGo.Game
         private bool ClashSetupHasFocus => _clashesOpen && _paused && !_editing && !OverlayOpen
             && _clashImport == null && _clashPickerRule == null && !_menuPreview
             && !IsCapturingKey && !IsControlsPanelOpen && !IsColourProfilesPanelOpen && !IsGeometryPanelOpen
-            && !IsMarkupOpen && !IsCommentsPanelOpen && !IsBookmarksPanelOpen && !IsEntouragePanelOpen
-            && !IsTexturesPanelOpen && !IsLibraryPanelOpen && !IsRoomsPanelOpen;
+            && !IsMarkupOpen && !IsCommentsPanelOpen && !IsBookmarksPanelOpen
+            && !IsTexturesPanelOpen && !IsRoomsPanelOpen;
 
         private bool ClashSetupSelectionHasFocus => ClashSetupHasFocus && (_clashTab == 0
             ? _clashDocument?.FindTest(_clashSelectedTest) != null : _clashDocument?.FindSet(_clashSelectedSet) != null);

@@ -67,12 +67,12 @@ namespace BimGo.Rendering
         public bool Section;
 
         /// <summary>
-        /// Round X-C1: screen-space reflections (0 off, 1 low, 2 medium, 3 high): the player's view, photos and videos
+        /// Round X-C1: screen-space reflections (0 off, 1 low, 2 medium, 3 high): the player's view and stills
         /// only (needs this frame's pre-pass and a history).
         /// </summary>
         public int ScreenReflections;
 
-        /// <summary>Round X-C1: glass and mirrors read this frame's mirrored views (the player's view, photos and videos only).</summary>
+        /// <summary>Round X-C1: glass and mirrors read this frame's mirrored views (the player's view and stills only).</summary>
         public bool Planar;
     }
 
@@ -164,12 +164,6 @@ namespace BimGo.Rendering
         // Hidden elements: their index ranges are overwritten with degenerate triangles (scratch reused)
         private uint[] _degenerate = Array.Empty<uint>();
 
-        // Dynamic (moved / cloned) geometry: copies of source index ranges drawn with a model matrix
-        private uint _dynamicVao, _dynamicIbo;
-        private readonly List<uint> _dynamicIndices = new();
-        private ElementRange[] _dynamicRanges = Array.Empty<ElementRange>();
-        private bool[] _hasDynamicRange = Array.Empty<bool>();
-        private bool _dynamicDirty;
 
         /// <summary>Chunks drawn last frame (stats).</summary>
         public int ChunksDrawn { get; private set; }
@@ -487,21 +481,10 @@ namespace BimGo.Rendering
             SetVertexLayout();
             Gl.BindVertexArray(0);
 
-            // Dynamic geometry shares the vertex buffer, with its own (small) index buffer
-            _dynamicVao = Gl.GenVertexArray();
-            Gl.BindVertexArray(_dynamicVao);
-            Gl.BindBuffer(Gl.ARRAY_BUFFER, _vbo);
-            _dynamicIbo = Gl.GenBuffer();
-            Gl.BindBuffer(Gl.ELEMENT_ARRAY_BUFFER, _dynamicIbo);
-            SetVertexLayout();
-            Gl.BindVertexArray(0);
-
-            // Glowing surfaces: a second vertex stream on both VAOs (left disabled when there are none: reads as no glow)
+            // Glowing surfaces: a second vertex stream on the scene VAO (left disabled when there are none: reads as no glow)
             UploadEmissive(scene);
             UploadMaterials(scene);
             if (HasMaterials) { RefreshReflectivePlanes(); } // Round X-C1: glass / mirror planes
-            _dynamicRanges = new ElementRange[scene.Elements.Length];
-            _hasDynamicRange = new bool[scene.Elements.Length];
 
             int maxChunks = 1;
             foreach (RenderBatch batch in batches.Batches)
@@ -514,13 +497,12 @@ namespace BimGo.Rendering
 
             _emptyVao = Gl.GenVertexArray();
             InitialiseSection();
-            InitialisePhoto();
             _shadows.Initialise();
             _effects.Initialise();
         }
 
         /// <summary>
-        /// Expands the model's emissive runs to one RGBA8 per vertex and binds it as attribute 3 of both VAOs.
+        /// Expands the model's emissive runs to one RGBA8 per vertex and binds it as attribute 3 of the scene VAO.
         /// </summary>
         private void UploadEmissive(SceneData scene)
         {
@@ -541,13 +523,10 @@ namespace BimGo.Rendering
             {
                 Gl.BufferData(Gl.ARRAY_BUFFER, (nint)perVertex.Length * sizeof(uint), data, Gl.STATIC_DRAW);
             }
-            foreach (uint vao in new[] { _vao, _dynamicVao })
-            {
-                Gl.BindVertexArray(vao);
-                Gl.BindBuffer(Gl.ARRAY_BUFFER, _emissiveVbo);
-                Gl.EnableVertexAttribArray(3);
-                Gl.VertexAttribPointer(3, 4, Gl.UNSIGNED_BYTE, true, sizeof(uint), 0);
-            }
+            Gl.BindVertexArray(_vao);
+            Gl.BindBuffer(Gl.ARRAY_BUFFER, _emissiveVbo);
+            Gl.EnableVertexAttribArray(3);
+            Gl.VertexAttribPointer(3, 4, Gl.UNSIGNED_BYTE, true, sizeof(uint), 0);
             Gl.BindVertexArray(0);
             Gl.BindBuffer(Gl.ARRAY_BUFFER, 0);
             Utilities.Log_Utils.Write($"Glowing surfaces: {glowing:N0} vertices in {runs.Length:N0} runs.");
@@ -555,7 +534,7 @@ namespace BimGo.Rendering
 
         /// <summary>
         /// Realistic mode: the per-vertex material index (ushort → float, attribute 4) and surface coordinates (float2,
-        /// attribute 5) on both VAOs, then the material table and texture arrays. Skipped when the snapshot has none.
+        /// attribute 5) on the scene VAO, then the material table and texture arrays. Skipped when the snapshot has none.
         /// </summary>
         private void UploadMaterials(SceneData scene)
         {
@@ -576,16 +555,13 @@ namespace BimGo.Rendering
                 Gl.BufferData(Gl.ARRAY_BUFFER, (nint)uv.Length * sizeof(Vector2), data, Gl.STATIC_DRAW);
             }
 
-            foreach (uint vao in new[] { _vao, _dynamicVao })
-            {
-                Gl.BindVertexArray(vao);
-                Gl.BindBuffer(Gl.ARRAY_BUFFER, _materialVbo);
-                Gl.EnableVertexAttribArray(4);
-                Gl.VertexAttribPointer(4, 1, Gl.UNSIGNED_SHORT, false, sizeof(ushort), 0);
-                Gl.BindBuffer(Gl.ARRAY_BUFFER, _uvVbo);
-                Gl.EnableVertexAttribArray(5);
-                Gl.VertexAttribPointer(5, 2, Gl.FLOAT, false, sizeof(Vector2), 0);
-            }
+            Gl.BindVertexArray(_vao);
+            Gl.BindBuffer(Gl.ARRAY_BUFFER, _materialVbo);
+            Gl.EnableVertexAttribArray(4);
+            Gl.VertexAttribPointer(4, 1, Gl.UNSIGNED_SHORT, false, sizeof(ushort), 0);
+            Gl.BindBuffer(Gl.ARRAY_BUFFER, _uvVbo);
+            Gl.EnableVertexAttribArray(5);
+            Gl.VertexAttribPointer(5, 2, Gl.FLOAT, false, sizeof(Vector2), 0);
             Gl.BindVertexArray(0);
             Gl.BindBuffer(Gl.ARRAY_BUFFER, 0);
 
@@ -688,106 +664,6 @@ namespace BimGo.Rendering
             }
         }
 
-        /// <summary>
-        /// Makes sure an element's triangles are available to the dynamic pass (copied once per source element;
-        /// clones of the same element share them).
-        /// </summary>
-        public void EnsureDynamicGeometry(int element)
-        {
-            if (_hasDynamicRange[element]) { return; }
-
-            ElementRange source = _batches.Ranges[element];
-            var range = new ElementRange
-            {
-                OpaqueStart = _dynamicIndices.Count,
-                OpaqueCount = source.OpaqueCount
-            };
-            for (int i = 0; i < source.OpaqueCount; i++) { _dynamicIndices.Add(_batches.Indices[source.OpaqueStart + i]); }
-            range.TransparentStart = _dynamicIndices.Count;
-            range.TransparentCount = source.TransparentCount;
-            for (int i = 0; i < source.TransparentCount; i++) { _dynamicIndices.Add(_batches.Indices[source.TransparentStart + i]); }
-
-            _dynamicRanges[element] = range;
-            _hasDynamicRange[element] = true;
-            _dynamicDirty = true;
-        }
-
-        /// <summary>
-        /// Uploads the dynamic index buffer if it changed.
-        /// </summary>
-        private void FlushDynamic()
-        {
-            if (!_dynamicDirty) { return; }
-            _dynamicDirty = false;
-            uint[] data = _dynamicIndices.ToArray();
-            Gl.BindVertexArray(_dynamicVao);
-            fixed (uint* pointer = data)
-            {
-                Gl.BufferData(Gl.ELEMENT_ARRAY_BUFFER, (nint)data.Length * sizeof(uint), pointer, Gl.DYNAMIC_DRAW);
-            }
-            Gl.BindVertexArray(0);
-        }
-
-        /// <summary>
-        /// Draws the active dynamic instances of one pass.
-        /// </summary>
-        public void DrawDynamic(in SceneDrawParams p, DynamicSet set, bool transparent)
-        {
-            if (set.Instances.Count == 0) { return; }
-            FlushDynamic();
-
-            _sceneProgram.Use();
-            ApplyUniforms(_sceneUniforms, p, Vector4.Zero, transmit: !transparent);
-            DrawDynamicInstances(set, p.Planes, transparent, _sceneUniforms.Model);
-        }
-
-        /// <summary>
-        /// Draws one dynamic instance with a colour override (highlights).
-        /// </summary>
-        public void DrawDynamicHighlight(in SceneDrawParams p, DynamicInstance instance, Vector4 colour)
-        {
-            if (!_hasDynamicRange[instance.Element]) { return; }
-            FlushDynamic();
-
-            _sceneProgram.Use();
-            ApplyUniforms(_sceneUniforms, p, colour, transmit: true);
-            Gl.BindVertexArray(_dynamicVao);
-            DrawDynamicRange(instance, transparent: false, _sceneUniforms.Model);
-            DrawDynamicRange(instance, transparent: true, _sceneUniforms.Model);
-            Gl.UniformMatrix4(_sceneUniforms.Model, Matrix4x4.Identity);
-            Gl.BindVertexArray(0);
-        }
-
-        /// <summary>
-        /// Draws the active, visible dynamic instances of one pass with the current program.
-        /// </summary>
-        /// <param name="set">The instances.</param>
-        /// <param name="planes">Culling planes.</param>
-        /// <param name="transparent">Which ranges.</param>
-        /// <param name="modelUniform">The current program's uModel location.</param>
-        private void DrawDynamicInstances(DynamicSet set, Vector4[] planes, bool transparent, int modelUniform)
-        {
-            Gl.BindVertexArray(_dynamicVao);
-            foreach (DynamicInstance instance in set.Instances)
-            {
-                if (!set.IsActive(instance) || !_hasDynamicRange[instance.Element]) { continue; }
-                if (!FpsCamera.IsVisible(planes, instance.WorldBounds)) { continue; }
-                DrawDynamicRange(instance, transparent, modelUniform);
-            }
-            Gl.UniformMatrix4(modelUniform, Matrix4x4.Identity);
-            Gl.BindVertexArray(0);
-        }
-
-        private void DrawDynamicRange(DynamicInstance instance, bool transparent, int modelUniform)
-        {
-            ElementRange range = _dynamicRanges[instance.Element];
-            int start = transparent ? range.TransparentStart : range.OpaqueStart;
-            int count = transparent ? range.TransparentCount : range.OpaqueCount;
-            if (count <= 0) { return; }
-            Gl.UniformMatrix4(modelUniform, instance.Model);
-            Gl.DrawElements(Gl.TRIANGLES, count, Gl.UNSIGNED_INT, (nint)start * sizeof(uint));
-        }
-
         #endregion
 
         #region Sun and shadows
@@ -799,14 +675,12 @@ namespace BimGo.Rendering
         /// </summary>
         /// <param name="camera">The player camera (updated).</param>
         /// <param name="sceneBounds">The scene bounds (casters).</param>
-        /// <param name="sceneKey">Changes whenever casters change (hidden / moved elements, category and link toggles).</param>
+        /// <param name="sceneKey">Changes whenever casters change (hidden elements, category and link toggles).</param>
         /// <param name="groupVisible">Per visibility group (category × model, <see cref="SceneBatches.GroupOf"/>).</param>
-        /// <param name="dynamics">Moved and cloned elements.</param>
         /// <param name="whitecard">Whitecard colours (glass casts untinted light).</param>
         /// <param name="preset">The quality preset.</param>
         /// <returns>Null, or a reason shadows could not be shown (the caller switches them off).</returns>
-        public string UpdateShadows(FpsCamera camera, in Aabb sceneBounds, long sceneKey, bool[] groupVisible, DynamicSet dynamics,
-            bool whitecard, ShadowMaps.Preset preset)
+        public string UpdateShadows(FpsCamera camera, in Aabb sceneBounds, long sceneKey, bool[] groupVisible, bool whitecard, ShadowMaps.Preset preset)
         {
             _cameraForward = camera.Forward;
             _shadowsActive = false;
@@ -822,14 +696,13 @@ namespace BimGo.Rendering
 
             if (!_shadows.Ensure(preset, _hasTransparent)) { return _shadows.LastError; }
 
-            FlushDynamic();
             _shadows.Fit(camera, Lighting.SunDirection, sceneBounds, sceneKey, Lighting.Glass, _cascadeDirty);
 
             int rendered = 0;
             for (int c = 0; c < preset.Cascades; c++)
             {
                 if (!_cascadeDirty[c]) { continue; }
-                RenderCascade(c, groupVisible, dynamics, whitecard);
+                RenderCascade(c, groupVisible, whitecard);
                 rendered++;
             }
             _shadows.EndRender(rendered);
@@ -843,7 +716,7 @@ namespace BimGo.Rendering
         /// Renders one cascade: opaque casters into depth, then glass multiplied into the transmittance layer (only glass
         /// in front of the nearest opaque surface counts, so it never tints what lies behind a lit receiver).
         /// </summary>
-        private void RenderCascade(int cascade, bool[] groupVisible, DynamicSet dynamics, bool whitecard)
+        private void RenderCascade(int cascade, bool[] groupVisible, bool whitecard)
         {
             _shadows.BeginCascade(cascade);
             Matrix4x4 matrix = _shadows.Matrices[cascade];
@@ -862,8 +735,6 @@ namespace BimGo.Rendering
             Gl.UniformMatrix4(_depthViewProj, matrix);
             Gl.UniformMatrix4(_depthModel, Matrix4x4.Identity);
             DrawBatches(planes, groupVisible, transparent: false, countStats: false);
-            if (dynamics != null && dynamics.Instances.Count > 0) { DrawDynamicInstances(dynamics, planes, transparent: false, _depthModel); }
-            DrawBillboardShadows(matrix); // Round X-B: billboards cast their silhouettes (turned to face the sun)
             Gl.Disable(Gl.POLYGON_OFFSET_FILL);
             Gl.ColorMask(true, true, true, true);
 
@@ -880,7 +751,6 @@ namespace BimGo.Rendering
                 Gl.Uniform1(_transmitGlass, Lighting.Glass);
                 Gl.Uniform1(_transmitWhitecard, whitecard ? 1 : 0);
                 DrawBatches(planes, groupVisible, transparent: true, countStats: false);
-                if (dynamics != null && dynamics.Instances.Count > 0) { DrawDynamicInstances(dynamics, planes, transparent: true, _transmitModel); }
                 Gl.Disable(Gl.BLEND);
                 Gl.DepthFunc(Gl.LEQUAL);
                 Gl.DepthMask(true);
@@ -932,19 +802,18 @@ namespace BimGo.Rendering
 
         /// <summary>
         /// Renders this frame's screen effects (call after <see cref="UpdateShadows"/> and before binding the scene
-        /// target): the opaque batches, moved / cloned elements and the ground into the half-resolution pre-pass with
+        /// target): the opaque batches and ground into the half-resolution pre-pass with
         /// the player camera's culling, then the AO and / or bloom passes. With both off the targets are freed.
         /// </summary>
         /// <param name="camera">The player camera (updated).</param>
         /// <param name="width">Scene target width in pixels.</param>
         /// <param name="height">Scene target height in pixels.</param>
         /// <param name="groupVisible">Per visibility group (category × model, <see cref="SceneBatches.GroupOf"/>).</param>
-        /// <param name="dynamics">Moved and cloned elements.</param>
         /// <param name="groundZ">Ground plane elevation.</param>
         /// <param name="ao">Ambient occlusion wanted.</param>
         /// <param name="glow">Bloom wanted (ignored when the model has no glowing surfaces).</param>
         /// <returns>Null, or a reason the effects could not be shown (the caller switches them off).</returns>
-        public string UpdateScreenEffects(FpsCamera camera, int width, int height, bool[] groupVisible, DynamicSet dynamics, float groundZ,
+        public string UpdateScreenEffects(FpsCamera camera, int width, int height, bool[] groupVisible, float groundZ,
             bool ao, bool glow, bool reflections = false)
         {
             glow &= HasEmissive;
@@ -961,7 +830,6 @@ namespace BimGo.Rendering
                 return _effects.LastError;
             }
 
-            FlushDynamic();
             Vector3 eye = camera.Position, forward = camera.Forward, right = camera.Right;
             Vector3 up = Vector3.Normalize(Vector3.Cross(right, forward));
 
@@ -973,7 +841,6 @@ namespace BimGo.Rendering
             ApplyClip(_geometryUniforms.ClipCount, _geometryUniforms.ClipPlanes, true);
             Gl.Uniform1(_geometryUniforms.ProfilePass, BindProfile(true) ? 1 : 0); // colour round A: ghosts don't occlude
             DrawBatches(camera.Planes, groupVisible, transparent: false, countStats: false, skip: OcclusionMask); // Y-D1: the main view's culling
-            if (dynamics != null && dynamics.Instances.Count > 0) { DrawDynamicInstances(dynamics, camera.Planes, transparent: false, _geometryUniforms.Model); }
 
             _groundGeometryProgram.Use();
             ApplyGeometry(_groundGeometryUniforms, camera.ViewProjection, eye, right, up, forward);
@@ -1029,10 +896,9 @@ namespace BimGo.Rendering
         /// If the GPU can't make the maps, lights are drawn without shadows.
         /// </summary>
         /// <param name="groupVisible">Per visibility group (category × model, <see cref="SceneBatches.GroupOf"/>).</param>
-        /// <param name="dynamics">Moved and cloned elements.</param>
         /// <param name="sceneKey">Changes whenever shadow casters change.</param>
         /// <returns>Null, or (once) why light shadows are unavailable.</returns>
-        public string UpdateLightShadows(bool[] groupVisible, DynamicSet dynamics, long sceneKey)
+        public string UpdateLightShadows(bool[] groupVisible, long sceneKey)
         {
             ArtificialLighting a = Artificial;
             if (a.Count == 0)
@@ -1055,7 +921,6 @@ namespace BimGo.Rendering
             _lightShadows.Assign(a, sceneKey, _lightSlot, _lightsToRender);
             if (_lightsToRender.Count > 0)
             {
-                FlushDynamic();
                 Gl.Enable(Gl.DEPTH_TEST);
                 Gl.DepthFunc(Gl.LEQUAL);
                 Gl.Disable(Gl.BLEND);
@@ -1075,7 +940,6 @@ namespace BimGo.Rendering
                         Gl.UniformMatrix4(_depthViewProj, matrix);
                         Gl.UniformMatrix4(_depthModel, Matrix4x4.Identity);
                         DrawBatches(planes, groupVisible, transparent: false, countStats: false);
-                        if (dynamics != null && dynamics.Instances.Count > 0) { DrawDynamicInstances(dynamics, planes, transparent: false, _depthModel); }
                     }
                     _lightShadows.MarkRendered(_lightSlot[k], light, sceneKey);
                 }
@@ -1114,11 +978,9 @@ namespace BimGo.Rendering
         /// <param name="eye">The player's eye (bake order, provisional refresh).</param>
         /// <param name="template">This frame's scene parameters (colour mode, tint, time); view fields are replaced.</param>
         /// <param name="groupVisible">Per visibility group (category × model).</param>
-        /// <param name="dynamics">Moved and cloned elements.</param>
         /// <param name="groundZ">Ground plane elevation.</param>
         /// <returns>Null, or (once) why probes can't be shown (the caller switches to sky reflections).</returns>
-        public string UpdateReflectionProbes(bool wanted, bool capture, int size, Vector3 eye, in SceneDrawParams template, bool[] groupVisible,
-            DynamicSet dynamics, float groundZ)
+        public string UpdateReflectionProbes(bool wanted, bool capture, int size, Vector3 eye, in SceneDrawParams template, bool[] groupVisible, float groundZ)
         {
             _probesActive = false;
             if (!wanted || !HasMaterials || _scene == null)
@@ -1138,7 +1000,7 @@ namespace BimGo.Rendering
 
             if (!capture) { return null; }
             _probes.NextFaces(eye, _probeFaces);
-            if (_probeFaces.Count > 0) { CaptureProbeFaces(template, groupVisible, dynamics, groundZ); }
+            if (_probeFaces.Count > 0) { CaptureProbeFaces(template, groupVisible, groundZ); }
             _probes.Bind();
             _probesActive = _probes.BakedCount > 0;
             return null;
@@ -1162,9 +1024,8 @@ namespace BimGo.Rendering
         /// <summary>
         /// Captures this frame's probe faces with the scene program.
         /// </summary>
-        private void CaptureProbeFaces(in SceneDrawParams template, bool[] groupVisible, DynamicSet dynamics, float groundZ)
+        private void CaptureProbeFaces(in SceneDrawParams template, bool[] groupVisible, float groundZ)
         {
-            FlushDynamic();
             bool aoWas = _aoActive;
             _aoActive = false;
             bool profileWas = ProfileOn;
@@ -1180,7 +1041,6 @@ namespace BimGo.Rendering
             p.Sun = true;
             p.ClipZ = new Vector2(-1e7f, 1e7f);
             Vector3 clear = FogColour;
-            bool hasDynamics = dynamics != null && dynamics.Instances.Count > 0;
 
             foreach ((int probe, int face) in _probeFaces)
             {
@@ -1201,7 +1061,6 @@ namespace BimGo.Rendering
                 _sceneProgram.Use();
                 ApplyUniforms(_sceneUniforms, p, Vector4.Zero, transmit: true);
                 DrawBatches(planes, groupVisible, transparent: false, countStats: false);
-                if (hasDynamics) { DrawDynamicInstances(dynamics, planes, transparent: false, _sceneUniforms.Model); }
                 DrawGround(matrix, eye, groundZ);
                 if (ProbeGrass && p.Realistic) { DrawGrass(p, probe: true); } // polish round P-C: blades in the reflections
 
@@ -1211,7 +1070,6 @@ namespace BimGo.Rendering
                 _sceneProgram.Use();
                 ApplyUniforms(_sceneUniforms, p, Vector4.Zero, transmit: false);
                 DrawBatches(planes, groupVisible, transparent: true, countStats: false);
-                if (hasDynamics) { DrawDynamicInstances(dynamics, planes, transparent: true, _sceneUniforms.Model); }
                 Gl.DepthMask(true);
                 Gl.Disable(Gl.BLEND);
 
@@ -1565,9 +1423,7 @@ namespace BimGo.Rendering
             _geometryProgram?.Dispose();
             _groundGeometryProgram?.Dispose();
             DisposeSection();
-            DisposePhoto();
             DisposeGrass();
-            DisposeBillboards(); // Round X-B
             DisposeProfile();
             DisposeScreenReflections(); // Round X-C1
             DisposePlanarReflections();
@@ -1586,9 +1442,7 @@ namespace BimGo.Rendering
             Gl.DeleteBuffer(_emissiveVbo);
             Gl.DeleteBuffer(_vbo);
             Gl.DeleteBuffer(_ibo);
-            Gl.DeleteBuffer(_dynamicIbo);
             Gl.DeleteVertexArray(_vao);
-            Gl.DeleteVertexArray(_dynamicVao);
             Gl.DeleteVertexArray(_emptyVao);
         }
     }

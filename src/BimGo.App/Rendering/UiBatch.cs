@@ -396,7 +396,7 @@ namespace BimGo.Rendering
         public void ResetClip() => _clipDepth = 0;
 
         /// <summary>
-        /// The clip rectangle in force (polish round P-A2: gamepad focus targets keep the part that shows).
+        /// The clip rectangle in force.
         /// </summary>
         /// <returns>False when no clip is in force (the outputs are then unbounded).</returns>
         public bool GetClip(out float x0, out float y0, out float x1, out float y1)

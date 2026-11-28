@@ -30,14 +30,6 @@ namespace BimGo.Game
         public static readonly uint MEASURE_LABEL = Rgba.Hex(0xFCD34D);
         public static readonly uint MEASURE_TEXT = Rgba.Hex(0xFDE68A);
 
-        public static readonly uint PORTAL_BLUE = Rgba.Hex(0x3B82F6);
-        public static readonly uint PORTAL_BLUE_LIGHT = Rgba.Hex(0x60A5FA);
-        public static readonly uint PORTAL_BLUE_DARK = Rgba.Hex(0x1E3A8A);
-        public static readonly uint PORTAL_RED = Rgba.Hex(0xEF4444);
-        public static readonly uint PORTAL_RED_LIGHT = Rgba.Hex(0xF87171);
-        public static readonly uint PORTAL_RED_DARK = Rgba.Hex(0x7F1D1D);
-        public static readonly uint PORTAL_LABEL = Rgba.Hex(0x93C5FD);
-
         public static readonly uint COMMENT = Rgba.Hex(0xA78BFA);
         public static readonly uint COMMENT_LABEL = Rgba.Hex(0xC4B5FD);
 
@@ -66,16 +58,6 @@ namespace BimGo.Game
         public static readonly uint TELEPORT_LABEL = Rgba.Hex(0x6EE7B7);
         public static readonly uint TELEPORT_BLOCKED = Rgba.Hex(0xF87171);
 
-        public static readonly uint HAMMER = Rgba.Hex(0xFB923C);
-        public static readonly uint HAMMER_LABEL = Rgba.Hex(0xFDBA74);
-        public static readonly uint HAMMER_PRIMED = Rgba.Hex(0xEF4444);
-
-        public static readonly uint GIZMO = Rgba.Hex(0xF472B6);
-        public static readonly uint GIZMO_LABEL = Rgba.Hex(0xF9A8D4);
-
-        public static readonly uint CLONE = Rgba.Hex(0xA3E635);
-        public static readonly uint CLONE_LABEL = Rgba.Hex(0xBEF264);
-
         public static readonly uint PLACE = Rgba.Hex(0xFBBF24);
         public static readonly uint PLACE_LABEL = Rgba.Hex(0xFCD34D);
 
@@ -90,7 +72,7 @@ namespace BimGo.Game
         public static readonly uint CONTROL = Rgba.Hex(0x122B43);
         public static readonly uint CONTROL_BORDER = Rgba.Hex(0xFFFFFF, 0.2f);
 
-        /// <summary>Keyboard / gamepad focus ring and a focused row's tint (polish round P-A).</summary>
+        /// <summary>Focused control ring and row tint (polish round P-A).</summary>
         public static readonly uint FOCUS = Rgba.Hex(0xAED6F1);
         public static readonly uint HOVER = Rgba.Hex(0x85C1E9, 0.16f);
         public static readonly uint ROW_STRIPE = Rgba.Hex(0xFFFFFF, 0.03f);

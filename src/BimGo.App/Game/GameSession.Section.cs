@@ -268,7 +268,7 @@ namespace BimGo.Game
             }
             if (input.Pressed(InputAction.Fullscreen)) { _window.ToggleFullscreen(); }
             if (input.Pressed(InputAction.Screenshot)) { RequestScreenshot(); }
-            KeyboardEditorLook(input);
+            KeyboardLook(input);
 
             Vector2 mouse = input.MousePosition;
             bool overPanel = mouse.X >= _sectionPanelRect.X && mouse.X < _sectionPanelRect.X + _sectionPanelRect.Z

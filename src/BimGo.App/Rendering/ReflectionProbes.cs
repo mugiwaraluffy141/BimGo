@@ -391,7 +391,7 @@ namespace BimGo.Rendering
             var voxels = new Dictionary<(int, int, int), (Vector3 Sum, int Count)>();
             ushort[] index = materials.VertexMaterial;
             SceneVertex[] vertices = scene.Vertices;
-            int modelVertices = scene.ModelVertexCount; // family library templates (hidden, after these) never get probes
+            int modelVertices = scene.Vertices.Length;
             for (int v = 0; v < modelVertices; v++)
             {
                 int m = index[v];
@@ -779,7 +779,7 @@ namespace BimGo.Rendering
             if (doorCategory < 0 || scene.Elements == null) { return buckets; }
             foreach (ElementRecord element in scene.Elements)
             {
-                if (element.CategoryIndex != doorCategory || element.IsLibraryTemplate || !element.Bounds.IsValid) { continue; }
+                if (element.CategoryIndex != doorCategory || !element.Bounds.IsValid) { continue; }
                 Aabb box = new(element.Bounds.Min - new Vector3(DOOR_GROW, DOOR_GROW, 0.05f), element.Bounds.Max + new Vector3(DOOR_GROW, DOOR_GROW, 0f));
                 for (int x = (int)MathF.Floor(box.Min.X / DOOR_BUCKET); x <= (int)MathF.Floor(box.Max.X / DOOR_BUCKET); x++)
                 {

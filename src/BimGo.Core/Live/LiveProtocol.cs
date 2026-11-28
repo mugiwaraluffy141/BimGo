@@ -169,12 +169,6 @@ namespace BimGo.Live
         /// <summary>Revit → app: the extraction failed (<see cref="MessagePayload"/>).</summary>
         public const string EXTRACT_FAILED = "extract.failed";
 
-        /// <summary>app → Revit: an edit (<see cref="Edits.EditRequest"/>).</summary>
-        public const string EDIT = "edit";
-
-        /// <summary>Revit → app: the edit's outcome (<see cref="Edits.EditResult"/>).</summary>
-        public const string EDIT_RESULT = "edit.result";
-
         /// <summary>app → Revit: select and show elements (<see cref="SelectPayload"/>).</summary>
         public const string SELECT = "select.elements";
 
@@ -189,15 +183,6 @@ namespace BimGo.Live
 
         /// <summary>app → Revit: the app is leaving the session.</summary>
         public const string DETACH = "detach";
-
-        /// <summary>
-        /// app → Revit: push a standalone file's journal into the model (<see cref="JournalApplyPayload"/>). Sent over a
-        /// temporary channel (<see cref="JournalPush"/>) by an app that is not attached as the session's walkthrough.
-        /// </summary>
-        public const string JOURNAL_APPLY = "journal.apply";
-
-        /// <summary>Revit → app: the per-entry outcome of a push or dry run (<see cref="JournalResultPayload"/>).</summary>
-        public const string JOURNAL_RESULT = "journal.result";
 
         /// <summary>
         /// app → Revit (Round X-E): make a perspective 3D view from BimGo's camera, or update Revit's active one
@@ -472,152 +457,6 @@ namespace BimGo.Live
         [JsonIgnore]
         public int Total => Added + Modified + Deleted;
     }
-
-    #region Journal push
-
-    /// <summary>
-    /// Values of <see cref="JournalEntryResult.Status"/>.
-    /// </summary>
-    public static class JournalStatus
-    {
-        /// <summary>Applied (or, in a dry run, would be applied).</summary>
-        public const string APPLIED = "applied";
-
-        /// <summary>Not applied: the target is missing or depends on an entry that wasn't applied.</summary>
-        public const string SKIPPED = "skipped";
-
-        /// <summary>The element moved in Revit since the file was made; skipped unless conflicts are applied.</summary>
-        public const string CONFLICT = "conflict";
-
-        /// <summary>Revit refused the change.</summary>
-        public const string FAILED = "failed";
-
-        /// <summary>The model already has this change (e.g. already demolished or deleted).</summary>
-        public const string ALREADY_APPLIED = "alreadyApplied";
-    }
-
-    /// <summary>
-    /// A clone made by an earlier push or a live session: its key in the file and its element in Revit. Lets a
-    /// pushed entry target a clone that is already in the model.
-    /// </summary>
-    public sealed class CloneRef
-    {
-        public int CloneKey { get; set; }
-        public long ElementId { get; set; }
-    }
-
-    /// <summary>
-    /// journal.apply: the file's entries not yet in Revit, in journal order.
-    /// </summary>
-    public sealed class JournalApplyPayload
-    {
-        /// <summary>Echoed in the result.</summary>
-        public string RequestId { get; set; } = Guid.NewGuid().ToString("N");
-
-        /// <summary>Apply everything, report, then roll it all back (a preview).</summary>
-        public bool DryRun { get; set; } = true;
-
-        /// <summary>How far an element may have moved since the file was made before it counts as a conflict.</summary>
-        public double ToleranceMm { get; set; } = 5.0;
-
-        /// <summary>Apply conflicting moves / clones anyway, relative to where the element is now.</summary>
-        public bool ApplyConflicts { get; set; }
-
-        /// <summary>The file's model key (ProjectInformation.UniqueId); Revit refuses a push for another model.</summary>
-        public string ModelKey { get; set; } = string.Empty;
-
-        /// <summary>The file's "new" phase name (demolitions and clones go to the model's phase of that name).</summary>
-        public string PhaseName { get; set; }
-
-        /// <summary>The file's "existing" phase name.</summary>
-        public string ExistingPhaseName { get; set; }
-
-        /// <summary>The file's name, for the undo label and the log.</summary>
-        public string FileName { get; set; } = string.Empty;
-
-        /// <summary>Clones already in Revit that entries may target.</summary>
-        public List<CloneRef> KnownClones { get; set; } = new();
-
-        /// <summary>The entries to apply, in order.</summary>
-        public List<Edits.JournalEntry> Entries { get; set; } = new();
-
-        /// <summary>
-        /// Set instead of inline entries when the request is too big for a message: the full request as JSON in the
-        /// session's snapshots folder (Revit only reads it from there).
-        /// </summary>
-        public string PayloadPath { get; set; }
-    }
-
-    /// <summary>
-    /// The outcome of one pushed entry.
-    /// </summary>
-    public sealed class JournalEntryResult
-    {
-        /// <summary>The entry's <see cref="Edits.JournalEntry.Seq"/>.</summary>
-        public int Seq { get; set; }
-
-        /// <summary>One of <see cref="JournalStatus"/>.</summary>
-        public string Status { get; set; } = JournalStatus.SKIPPED;
-
-        /// <summary>A short, user-facing reason or note.</summary>
-        public string Message { get; set; } = string.Empty;
-
-        /// <summary>For clones: the new element's id (0 otherwise, and 0 in a dry run).</summary>
-        public long NewElementId { get; set; }
-
-        /// <summary>Elements Revit removed with a demolish / delete (the target included).</summary>
-        public int Affected { get; set; }
-    }
-
-    /// <summary>
-    /// journal.result: what happened to each entry, with totals.
-    /// </summary>
-    public sealed class JournalResultPayload
-    {
-        public string RequestId { get; set; } = string.Empty;
-        public bool DryRun { get; set; }
-
-        /// <summary>False if the push could not run at all (see <see cref="Message"/>); no entry was applied.</summary>
-        public bool Success { get; set; } = true;
-
-        /// <summary>A note for the whole push (phase fallback, or why it could not run).</summary>
-        public string Message { get; set; }
-
-        /// <summary>The phases Revit used.</summary>
-        public string PhaseName { get; set; }
-        public string ExistingPhaseName { get; set; }
-
-        /// <summary>The Revit undo label (when applied).</summary>
-        public string UndoLabel { get; set; }
-
-        public List<JournalEntryResult> Results { get; set; } = new();
-        public int Applied { get; set; }
-        public int Skipped { get; set; }
-        public int Conflicts { get; set; }
-        public int Failed { get; set; }
-        public int AlreadyApplied { get; set; }
-
-        /// <summary>
-        /// Recounts the totals from <see cref="Results"/>.
-        /// </summary>
-        public void Count()
-        {
-            Applied = Skipped = Conflicts = Failed = AlreadyApplied = 0;
-            foreach (JournalEntryResult result in Results)
-            {
-                switch (result.Status)
-                {
-                    case JournalStatus.APPLIED: Applied++; break;
-                    case JournalStatus.CONFLICT: Conflicts++; break;
-                    case JournalStatus.FAILED: Failed++; break;
-                    case JournalStatus.ALREADY_APPLIED: AlreadyApplied++; break;
-                    default: Skipped++; break;
-                }
-            }
-        }
-    }
-
-    #endregion
 
     /// <summary>
     /// A success flag and a short message (select.result, extract.failed, session.closing).

@@ -11,7 +11,7 @@ namespace BimGo.Rendering
     /// face table as <see cref="FaceForward"/> / <see cref="FaceUp"/>.
     ///
     /// Fixtures don't move, so a light's map is rendered once and kept in a slot while the light stays picked. A map is
-    /// re-rendered when its light moves (gizmo) or the scene changes (hide, demolish, move, category toggle); until
+    /// re-rendered when the scene changes (hide, category toggle); until
     /// then the stale map is still used. At most <see cref="LIGHTS_PER_FRAME"/> lights render per frame, never-rendered
     /// ones first, nearest first; a light without a map yet is left out and fades in once it has one.
     ///

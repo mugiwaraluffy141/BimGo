@@ -28,7 +28,7 @@ namespace BimGo.Rendering
         public readonly long[] Key = new long[MAX_LIGHTS];
 
         /// <summary>
-        /// Round X-C1: most lights beyond the shadowed ones ("all fixtures": photos, videos, stills, and live when asked;
+        /// Round X-C1: most lights beyond the shadowed ones ("all fixtures": stills, and live when asked;
         /// the std140 block in <see cref="Shaders.LIGHTS_GLSL"/> is this size: 15 KB, within GL's 16 KB minimum).
         /// </summary>
         public const int MAX_FAR = 480;

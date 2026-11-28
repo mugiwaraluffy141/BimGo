@@ -7,7 +7,7 @@ namespace BimGo.Tests
 {
     /// <summary>
     /// Sky round: cloud cover / drift and the sun disc's size / glare in <see cref="SunSettings"/>, the grass keywords,
-    /// and the new default bindings (clash mode on the gamepad, the options preview).
+    /// and the retained clash / options keyboard defaults.
     /// </summary>
     [TestClass]
     public sealed class SkyTests
@@ -47,17 +47,16 @@ namespace BimGo.Tests
         }
 
         [TestMethod]
-        public void Bindings_ClashPadAndPreviewDefaults()
+        public void Bindings_ClashAndPreviewKeyboardDefaults()
         {
             var map = new KeyMap();
-            Assert.AreEqual(KeyChord.Parse("PadUp"), map.PadChord(InputAction.ClashView));
-            Assert.AreEqual(KeyChord.Parse("PadDown"), map.PadChord(InputAction.ClashSectionToggle));
-            Assert.AreEqual(KeyChord.Parse("PadRB+PadX"), map.PadChord(InputAction.ClashSelectAll));
-            Assert.AreEqual(KeyChord.Parse("PadBack"), map.PadChord(InputAction.ClashPictures));
-            Assert.AreEqual(KeyChord.Parse("PadRB+PadB"), map.PadChord(InputAction.Unarmed));
+            Assert.AreEqual(KeyChord.Parse("G"), map.Primary(InputAction.ClashView));
+            Assert.AreEqual(KeyChord.Parse("B"), map.Primary(InputAction.ClashSectionToggle));
+            Assert.AreEqual(KeyChord.Parse("Ctrl+A"), map.Primary(InputAction.ClashSelectAll));
+            Assert.AreEqual(KeyChord.Parse("P"), map.Primary(InputAction.ClashPictures));
+            Assert.AreEqual(KeyChord.Parse("0"), map.Primary(InputAction.Unarmed));
             Assert.AreEqual(KeyChord.Parse("P"), map.Primary(InputAction.ClashPictures));
             Assert.AreEqual(KeyChord.Parse("Tab"), map.Primary(InputAction.MenuPreview));
-            Assert.AreEqual(KeyChord.Parse("PadY"), map.PadChord(InputAction.MenuPreview));
             Assert.AreEqual(0, map.AllClashes().Count);
         }
     }

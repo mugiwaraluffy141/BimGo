@@ -118,12 +118,6 @@ namespace BimGo.Physics
         /// <summary>Per element: collide? (shared array owned by the session).</summary>
         public bool[] CollisionMask { get; set; }
 
-        /// <summary>Moved and cloned elements (collided with their current transforms), or null.</summary>
-        public DynamicSet Dynamics { get; set; }
-
-        private BvhTriangle[] _dynamicTriangles = new BvhTriangle[256];
-
-
         #endregion
 
         /// <summary>
@@ -265,9 +259,9 @@ namespace BimGo.Physics
         }
 
         /// <summary>
-        /// Changes the standing eye height (eye-height presets, tour round). The capsule follows: standing height = eye
+        /// Changes the standing eye height (eye-height presets). The capsule follows: standing height = eye
         /// + 0.13 m (as a standing adult), crouch scaled in proportion; the step-up height is unchanged. Growing taller
-        /// is refused under a low ceiling unless forced (a bookmark saved at that height, or flying).
+        /// is refused under a low ceiling unless forced (for a saved bookmark or flying).
         /// </summary>
         /// <param name="eye">Standing eye height (m), clamped to 0.9–2.0.</param>
         /// <param name="force">Change even if the taller capsule would overlap something.</param>
@@ -355,20 +349,6 @@ namespace BimGo.Physics
                 for (int i = 0; i < staticCount; i++)
                 {
                     ref BvhTriangle tri = ref _bvh.Triangles[_query[i]];
-                    if (!Overlaps(tri, min, max)) { continue; }
-                    if (PushOut(ref feet, height, tri.A, tri.B, tri.C, ref result))
-                    {
-                        pushed = true;
-                        min = feet - new Vector3(RADIUS + 0.02f, RADIUS + 0.02f, 0.02f);
-                        max = feet + new Vector3(RADIUS + 0.02f, RADIUS + 0.02f, height + 0.02f);
-                    }
-                }
-
-                // Moved / cloned elements
-                int dynamicCount = Dynamics != null ? Dynamics.CollectTriangles(min, max, ref _dynamicTriangles) : 0;
-                for (int i = 0; i < dynamicCount; i++)
-                {
-                    ref BvhTriangle tri = ref _dynamicTriangles[i];
                     if (!Overlaps(tri, min, max)) { continue; }
                     if (PushOut(ref feet, height, tri.A, tri.B, tri.C, ref result))
                     {
@@ -476,13 +456,6 @@ namespace BimGo.Physics
             for (int i = 0; i < staticCount; i++)
             {
                 ref BvhTriangle tri = ref _bvh.Triangles[_query[i]];
-                if (GeoMath.ClosestSegmentTriangle(p, q, tri.A, tri.B, tri.C, out _, out _) < limit) { return true; }
-            }
-
-            int dynamicCount = Dynamics != null ? Dynamics.CollectTriangles(min, max, ref _dynamicTriangles) : 0;
-            for (int i = 0; i < dynamicCount; i++)
-            {
-                ref BvhTriangle tri = ref _dynamicTriangles[i];
                 if (GeoMath.ClosestSegmentTriangle(p, q, tri.A, tri.B, tri.C, out _, out _) < limit) { return true; }
             }
 

@@ -164,7 +164,6 @@ These controls are implemented slices; Windows focus/IME/DPI and live Revit acce
 | Group the selected clashes | `Ctrl+G` |
 | Ungroup the picked group / take the selected clashes out of their groups | `Ctrl+Shift+G` |
 | Pick points: click dots or rows to pick, then group them (again or Esc leaves) | `K` |
-| Status: next (new → active → reviewed → approved → resolved) |  |
 
 **Clash Tests and Sets** Only while a Test / Set is selected in its setup panel, outside text editing, dialogs and menus. Conflicting setup shortcuts are suppressed; resolve red conflicts in CONTROLS. Paste accepts configurations copied in the same model/session only.
 
@@ -197,7 +196,7 @@ These controls are implemented slices; Windows focus/IME/DPI and live Revit acce
 | Back · cancel · stop | `Esc` |
 | Close the window | `Alt+F4` |
 | Menus, panels, handles, markup | `LMB` |
-| Look around (drag; photo, section box, study) | `RMB` |
+| Look around (drag; section box) | `RMB` |
 | Finer slider and stepper changes (hold) | `Shift` |
 | Open a file (start screen) | `Ctrl+O` |
 

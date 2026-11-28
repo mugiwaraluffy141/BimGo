@@ -189,17 +189,17 @@ namespace BimGo.Clashes
             }
 
             var ours = new Dictionary<string, ClashRecord>(StringComparer.Ordinal);
-            foreach (ClashRecord clash in into.Clashes) { ours.TryAdd(clash.Key, clash); }
+            foreach (ClashRecord clash in into.Clashes) { if (!string.IsNullOrEmpty(clash.Key)) { ours.TryAdd(clash.Key, clash); } }
             var oursById = new HashSet<string>(into.Clashes.Select(c => c.Id), StringComparer.Ordinal);
             var theirToOurs = new Dictionary<string, string>(StringComparer.Ordinal); // C-C1: group members by clash
             foreach (ClashRecord theirs in from.Clashes)
             {
-                if (!ours.TryGetValue(theirs.Key, out ClashRecord mine))
+                if (string.IsNullOrEmpty(theirs.Key) || !ours.TryGetValue(theirs.Key, out ClashRecord mine))
                 {
                     string theirId = theirs.Id;
                     if (!oursById.Add(theirs.Id)) { theirs.Id = Guid.NewGuid().ToString("N"); oursById.Add(theirs.Id); } // an id we use for another pair
                     into.Clashes.Add(theirs);
-                    ours[theirs.Key] = theirs;
+                    if (!string.IsNullOrEmpty(theirs.Key)) { ours[theirs.Key] = theirs; }
                     theirToOurs[theirId] = theirs.Id;
                     added++;
                     continue;

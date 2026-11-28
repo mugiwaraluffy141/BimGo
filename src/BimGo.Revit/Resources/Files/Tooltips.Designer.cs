@@ -61,7 +61,7 @@ namespace BimGo.Resources.Files {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Walk the active model in first person in the BimGo app, with edits coming back to Revit..
+        ///   Looks up a localized string similar to Review the active model in first person in the BimGo app, live-linked to Revit..
         /// </summary>
         internal static string BimGo_Launch {
             get {

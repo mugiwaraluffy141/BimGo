@@ -18,12 +18,7 @@ namespace BimGo.Format
     /// geometry.bin      header + SceneVertex[] (28 B each) + uint[] indices, little-endian
     /// comments.json     comment markers
     /// comments/…        comment pictures for BCF snapshots (JPEG), referenced from comments.json (optional)
-    /// journal.json      ordered edits (replayed on load; never baked into the geometry)
     /// bookmarks.json    saved viewpoints and the home viewpoint (optional; only written when there are some)
-    /// paths.json        keyframed camera paths (optional, Round K; only written when there are some)
-    /// entourage.json    billboards: placed trees / people…, imported picture types, their look (optional, Round X-B)
-    /// entourage/…       the imported billboard pictures (PNG), referenced from entourage.json (optional, Round X-B)
-    /// entourage-slots.json  the snapshot's Revit Planting / Entourage instances (optional, Round X-B2)
     /// sun.json          sun / shadow state: on/off, date, time, intensities (optional)
     /// visibility.json   hidden categories, links and elements (optional; only written when something is hidden)
     /// lighting.json     glowing vertex ranges and lighting-fixture lights (optional; only written when there are some)
@@ -32,8 +27,6 @@ namespace BimGo.Format
     /// materials.json    material table for Realistic mode (optional; only when textures were extracted)
     /// material.bin      header + ushort material index per vertex + float2 surface coordinate (m) per vertex (optional)
     /// textures/…        embedded texture images (JPEG / PNG), referenced from materials.json (optional)
-    /// library.json      family library: offered family types and the first template vertex (optional; live sessions)
-    /// library/…         family library preview images (PNG), referenced from library.json (optional)
     /// rooms.json        every room's parameters, pooled, aligned with model.json's rooms (optional, Round Z-A)
     /// </code>
     /// </summary>
@@ -63,12 +56,6 @@ namespace BimGo.Format
         /// <summary>The visibility sidecar suffix used beside a Revit model (next to the comments sidecar).</summary>
         public const string VISIBILITY_SIDECAR_SUFFIX = ".bimgo-visibility.json";
 
-        /// <summary>Round K: the camera path sidecar suffix beside an older snapshot (<c>paths.json</c> in the model folder).</summary>
-        public const string PATHS_SIDECAR_SUFFIX = ".bimgo-paths.json";
-
-        /// <summary>Round X-B: the entourage sidecar suffix beside an older snapshot (<c>entourage.json</c> in the model folder).</summary>
-        public const string ENTOURAGE_SIDECAR_SUFFIX = ".bimgo-entourage.json";
-
         /// <summary>Suffix of the clash sidecar beside a Revit model when sharing is on (Round C; <c>clashes.json</c> in the model folder).</summary>
         public const string CLASH_SIDECAR_SUFFIX = ".bimgo-clashes.json";
 
@@ -83,14 +70,12 @@ namespace BimGo.Format
         internal const string ENTRY_PARAMETERS = "parameters.json";
         internal const string ENTRY_GEOMETRY = "geometry.bin";
         internal const string ENTRY_COMMENTS = "comments.json";
-        internal const string ENTRY_JOURNAL = "journal.json";
         internal const string ENTRY_BOOKMARKS = "bookmarks.json";
         internal const string ENTRY_SUN = "sun.json";
         internal const string ENTRY_VISIBILITY = "visibility.json";
         internal const string ENTRY_LIGHTING = "lighting.json";
         internal const string ENTRY_MATERIALS = "materials.json";
         internal const string ENTRY_MATERIAL_STREAMS = "material.bin";
-        internal const string ENTRY_LIBRARY = "library.json";
 
         /// <summary>Optional (grids round A): the host's and extracted links' grids (<see cref="GridsDto"/>).</summary>
         internal const string ENTRY_GRIDS = "grids.json";
@@ -103,15 +88,6 @@ namespace BimGo.Format
 
         /// <summary>Optional (Round C): clash sets, tests, results and history (<c>Clashes.ClashDocument</c>).</summary>
         internal const string ENTRY_CLASHES = "clashes.json";
-
-        /// <summary>Optional (Round K): keyframed camera paths (<see cref="CameraPathDocument"/>).</summary>
-        internal const string ENTRY_PATHS = "paths.json";
-
-        /// <summary>Optional (Round X-B): billboards and their imported picture types (<see cref="EntourageDocument"/>).</summary>
-        internal const string ENTRY_ENTOURAGE = "entourage.json";
-
-        /// <summary>Optional (Round X-B2): the snapshot's Revit Planting / Entourage instances (<see cref="EntourageSlotsDto"/>).</summary>
-        internal const string ENTRY_ENTOURAGE_SLOTS = "entourage-slots.json";
 
         /// <summary>Optional (Round X-D1): per fixture type light profile choices and imported .ies files (<see cref="LightProfileDocument"/>).</summary>
         internal const string ENTRY_LIGHT_PROFILES = "light-profiles.json";
@@ -134,17 +110,8 @@ namespace BimGo.Format
         /// </summary>
         public const string COMMENT_PICTURES_SIDECAR_SUFFIX = ".bimgo-comment-pictures";
 
-        /// <summary>The folder (entry name prefix) imported billboard pictures live under (Round X-B).</summary>
-        public const string ENTOURAGE_FOLDER = "entourage/";
-
-        /// <summary>Largest billboard picture kept (bytes).</summary>
-        public const long MAX_ENTOURAGE_IMAGE_BYTES = 8L * 1024 * 1024;
-
         /// <summary>Largest thumbnail read back (bytes).</summary>
         internal const long MAX_THUMBNAIL_BYTES = 2L * 1024 * 1024;
-
-        /// <summary>The folder (entry name prefix) family library previews live under.</summary>
-        public const string LIBRARY_FOLDER = "library/";
 
         /// <summary>The folder (entry name prefix) embedded texture images live under.</summary>
         public const string TEXTURE_FOLDER = "textures/";
@@ -165,7 +132,7 @@ namespace BimGo.Format
 
         #region JSON
 
-        /// <summary>Readable JSON (manifest, model, comments, journal).</summary>
+        /// <summary>Readable JSON (manifest, model and comments).</summary>
         internal static readonly JsonSerializerOptions JSON_INDENTED = CreateOptions(indented: true);
 
         /// <summary>Compact JSON (elements, parameters: the large parts).</summary>

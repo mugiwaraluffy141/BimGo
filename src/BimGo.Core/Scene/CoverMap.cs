@@ -60,15 +60,13 @@ namespace BimGo.Scene
         #region Build
 
         /// <summary>
-        /// Builds the map from the scene's static triangles (library templates left out), opaque and transparent alike
+        /// Builds the map from the scene's triangles, opaque and transparent alike
         /// (a glass canopy keeps the rain off).
         /// </summary>
         /// <param name="scene">The scene.</param>
         /// <param name="cancel">Stops the build (throws).</param>
-        /// <param name="visible">Per element, false to leave it out (hidden, demolished, moved); null = every element.</param>
-        /// <param name="instances">Moved, cloned and placed copies: the source element and its transform (scene-local).</param>
-        public static CoverMap Build(SceneData scene, CancellationToken cancel = default, IReadOnlyList<bool> visible = null,
-            IReadOnlyList<(int Element, Matrix4x4 Model)> instances = null)
+        /// <param name="visible">Per element, false to leave it out (hidden); null = every element.</param>
+        public static CoverMap Build(SceneData scene, CancellationToken cancel = default, IReadOnlyList<bool> visible = null)
         {
             if (scene?.Vertices == null || scene.Indices == null || scene.Elements == null) { return Empty; }
             SceneVertex[] vertices = scene.Vertices;
@@ -81,37 +79,24 @@ namespace BimGo.Scene
                 for (int e = 0; e < scene.Elements.Length; e++)
                 {
                     ElementRecord element = scene.Elements[e];
-                    if (element == null || element.IsLibraryTemplate) { continue; }
+                    if (element == null) { continue; }
                     if (visible != null && e < visible.Count && !visible[e]) { continue; }
-                    Visit(element.OpaqueStart, element.OpaqueCount, Matrix4x4.Identity, false);
-                    Visit(element.TransparentStart, element.TransparentCount, Matrix4x4.Identity, false);
+                    Visit(element.OpaqueStart, element.OpaqueCount);
+                    Visit(element.TransparentStart, element.TransparentCount);
                     if ((e & 255) == 0) { cancel.ThrowIfCancellationRequested(); }
-                }
-                foreach ((int index, Matrix4x4 matrix) in instances ?? Array.Empty<(int, Matrix4x4)>())
-                {
-                    if (index < 0 || index >= scene.Elements.Length || scene.Elements[index] == null) { continue; }
-                    ElementRecord element = scene.Elements[index];
-                    Visit(element.OpaqueStart, element.OpaqueCount, matrix, true);
-                    Visit(element.TransparentStart, element.TransparentCount, matrix, true);
                 }
                 if (pass == 0 && !builder.Allocate()) { return Empty; }
             }
             cancel.ThrowIfCancellationRequested();
             return builder.Finish();
 
-            void Visit(int start, int count, Matrix4x4 model, bool transformed)
+            void Visit(int start, int count)
             {
                 for (int i = start; i + 2 < start + count && i + 2 < indices.Length; i += 3)
                 {
                     uint a = indices[i], b = indices[i + 1], c = indices[i + 2];
                     if (a >= vertices.Length || b >= vertices.Length || c >= vertices.Length) { continue; }
                     Vector3 pa = vertices[a].Position, pb = vertices[b].Position, pc = vertices[c].Position;
-                    if (transformed)
-                    {
-                        pa = Vector3.Transform(pa, model);
-                        pb = Vector3.Transform(pb, model);
-                        pc = Vector3.Transform(pc, model);
-                    }
                     if (builder.Allocated) { builder.Add(pa, pb, pc); }
                     else { builder.Grow(pa, pb, pc); }
                     if ((i & 65535) == 0) { cancel.ThrowIfCancellationRequested(); }

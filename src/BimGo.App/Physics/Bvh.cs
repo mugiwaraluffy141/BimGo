@@ -40,11 +40,8 @@ namespace BimGo.Physics
         /// <summary>Surface normal facing the ray origin.</summary>
         public Vector3 Normal;
 
-        /// <summary>Element index (SceneData.Elements). For dynamic hits, the instance's source element.</summary>
+        /// <summary>Element index (SceneData.Elements).</summary>
         public int Element;
-
-        /// <summary>The <see cref="DynamicInstance"/> hit, or 0 for the static scene.</summary>
-        public int DynamicId;
     }
 
     /// <summary>
@@ -60,7 +57,7 @@ namespace BimGo.Physics
 
         /// <summary>
         /// Per triangle (same order as <see cref="Triangles"/>): true when it is glass (the element's transparent
-        /// range). Ray casts with <c>opaqueOnly</c> pass through these (sun hours: sun through glazing).
+        /// range). Ray casts with <c>opaqueOnly</c> pass through these (room-label visibility through glazing).
         /// </summary>
         public bool[] Transparent { get; }
 

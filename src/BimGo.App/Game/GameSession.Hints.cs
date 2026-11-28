@@ -37,7 +37,7 @@ namespace BimGo.Game
             if (_guns == null) { return; }
             for (int i = 0; i < _guns.Length; i++)
             {
-                KeyChord chord = Hotkeys.Map.Primary(InputCatalog.GunAction(i == 2 ? 3 : i));
+                KeyChord chord = Hotkeys.Map.Primary(InputCatalog.GunAction(i));
                 _guns[i].Key = chord.IsEmpty ? string.Empty : Hotkeys.Map.Display(chord);
             }
             _gunKeysVersion = Hotkeys.Version;
@@ -60,7 +60,7 @@ namespace BimGo.Game
 
         #endregion
 
-        #region Markup, bookmarks, tour, library, textures
+        #region Markup, bookmarks and textures
 
         private static readonly KeyHint HINT_MARKUP = new(() =>
             $"Drag on the picture to draw · {Key(InputAction.MarkupArrow)} arrow · {Key(InputAction.MarkupBox)} box · {Key(InputAction.MarkupEllipse)} ellipse · " +
@@ -71,9 +71,6 @@ namespace BimGo.Game
             $"{KeyUpper(InputAction.AddBookmark)} saves where you stand · {Hotkeys.Map.DescribeRange(InputAction.Bookmark1, 9).ToUpperInvariant()} jump to the first nine");
         private static readonly KeyHint HINT_BOOKMARKS_EMPTY = new(() =>
             $"No bookmarks yet. Resume, stand where you want and press {Key(InputAction.AddBookmark)} (or use ADD THIS VIEW below).");
-
-        private static readonly KeyHint HINT_LIBRARY_PICK = new(() =>
-            $"Pick a card: it appears in front of you with Place selected ({Key(InputAction.Gun9)}) · {Key(InputAction.GunSecondary)} commits · Esc discards");
 
         private static readonly KeyHint HINT_TEXTURES_SAVE = new(() => $"Save ({Key(InputAction.Save)}) embeds the picked images in the file");
 

@@ -48,12 +48,6 @@ namespace BimGo.Clashes
             for (int k = Math.Max(0, start); k + 2 < end; k += 3)
             {
                 Vector3 p0 = vertices[indices[k]].Position, p1 = vertices[indices[k + 1]].Position, p2 = vertices[indices[k + 2]].Position;
-                if (item.HasTransform)
-                {
-                    p0 = Vector3.Transform(p0, item.Transform);
-                    p1 = Vector3.Transform(p1, item.Transform);
-                    p2 = Vector3.Transform(p2, item.Transform);
-                }
                 list.Add(ClashTriangle.Make(p0, p1, p2));
             }
         }

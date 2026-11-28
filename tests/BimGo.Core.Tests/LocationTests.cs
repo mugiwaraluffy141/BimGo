@@ -10,7 +10,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace BimGo.Tests
 {
     /// <summary>
-    /// Tour round, build A2: the location override (place search, typed coordinates, the effective site, daylight
+    /// Location overrides (place search, typed coordinates, the effective site, daylight
     /// saving from the zone).
     /// </summary>
     [TestClass]
@@ -173,17 +173,5 @@ namespace BimGo.Tests
             Assert.IsNull(bad.Location);
         }
 
-        [TestMethod]
-        public void SunDirections_FollowTheOverride()
-        {
-            var settings = new SunHoursSettings { Month = 6, Day = 21, StartMinutes = 5 * 60, EndMinutes = 21 * 60, StepMinutes = 15 };
-            var london = new SiteInfo { HasLocation = true, Latitude = 51.5, Longitude = -0.12, TimeZone = 0 };
-            var sydney = SolarPosition.EffectiveSite(london, new LocationOverride { Latitude = -33.87, Longitude = 151.21, TimeZone = 10, Name = "Sydney" });
-            int year = DateTime.Today.Year;
-            List<System.Numerics.Vector3> north = SunHours.SunDirections(london, year, settings, out _, out bool knownNorth);
-            List<System.Numerics.Vector3> south = SunHours.SunDirections(sydney, year, settings, out _, out bool knownSouth);
-            Assert.IsTrue(knownNorth && knownSouth);
-            Assert.IsTrue(north.Count > south.Count, "June: more sun samples above the horizon in London than in Sydney");
-        }
     }
 }

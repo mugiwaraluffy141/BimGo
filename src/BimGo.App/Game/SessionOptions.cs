@@ -46,12 +46,11 @@ namespace BimGo.Game
     /// </summary>
     internal sealed class SessionOptions
     {
-        /// <summary>Where the model lives and where edits go. Required.</summary>
+        /// <summary>Where the model snapshot came from. Required.</summary>
         public IModelSource Source { get; init; }
 
         /// <summary>
-        /// The open .bimgo document (standalone files): its comments and journal are loaded into the session and it
-        /// is what Save writes. Null for Revit sessions.
+        /// The open .bimgo document (standalone files): it supplies the snapshot and saved review data. Null for Revit sessions.
         /// </summary>
         public BimGoDocument Document { get; init; }
 
@@ -77,11 +76,6 @@ namespace BimGo.Game
         /// Polled about once a second; returns a message to show (e.g. "file queued") or null.
         /// </summary>
         public Func<string> PollNotices { get; init; }
-
-        /// <summary>
-        /// Round Z-C: start in kiosk mode (files only): visitors walk, fly and look; no menus, guns, panels, edits or saving;
-        /// an idle tour after two minutes; Ctrl+Shift+Q held leaves into the normal walkthrough.
-        /// </summary>
 
         /// <summary>
         /// Round Z-E: a notice for the start of the walkthrough, shown as an important toast (e.g. the add-in is from

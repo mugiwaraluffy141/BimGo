@@ -114,7 +114,7 @@ namespace BimGo.Rendering
         }
 
         /// <summary>
-        /// Copies (resolving MSAA) this target's colour into another target of the same size (photo mode).
+        /// Copies (resolving MSAA) this target's colour into another target of the same size.
         /// </summary>
         public void ResolveTo(RenderTarget destination)
         {

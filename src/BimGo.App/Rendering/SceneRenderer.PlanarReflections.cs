@@ -10,14 +10,14 @@ namespace BimGo.Rendering
     /// Round X-C1 (after Gavin's first test): planar reflections for glass and mirrors. Screen-space reflections can't
     /// show what a pane facing you reflects (it's behind you, off screen), so glass and mirrors get a true mirrored
     /// view instead. Stills only since revision 4 (live, panes popped between views as the chosen planes changed):
-    /// photos, videos, batch stills and photo mode's preview (2 planes there).
+    /// thumbnails and clash pictures (2 planes there).
     /// <list type="bullet">
     /// <item><b>Planes</b> (<see cref="ReflectivePlanes"/>): the model's glass and smooth mirror-like triangles grouped
     /// by plane at load (and when the materials change); only walls of glass, not floors (|n.z| &lt; 0.7: floors and
     /// water keep SSR).</item>
     /// <item><b>Each still</b> the planes that look biggest (2, 4 or 8 by quality, within 40 m) are drawn from the
     /// camera mirrored in the plane, everything behind the plane cut away (one more clip plane), into a texture array
-    /// layer at half or full resolution: sky, the opaque scene, ground, billboards, glass. No AO, SSR or planar
+    /// layer at half or full resolution: sky, the opaque scene, ground and glass. No AO, SSR or planar
     /// reflections inside the mirrored view (probes and sky as usual).</item>
     /// <item><b>The scene shader</b> looks a glass or mirror fragment up in the layer of the plane it lies on, at its own
     /// screen position (a point on the plane lands on the same pixel in both views).</item>
@@ -127,7 +127,7 @@ namespace BimGo.Rendering
         /// <param name="planes">How many (0–2).</param>
         /// <param name="scale">Resolution of the mirrored views (0.5 or 1).</param>
         public void UpdatePlanarReflections(in SceneDrawParams template, int width, int height, int planes, float scale,
-            bool[] groupVisible, DynamicSet dynamics, float groundZ)
+            bool[] groupVisible, float groundZ)
         {
             _planarCount = 0;
             planes = Math.Clamp(planes, 0, PLANAR_MAX);
@@ -145,7 +145,6 @@ namespace BimGo.Rendering
             if (!EnsurePlanarTargets(w, h)) { return; }
             _planarInvScreen = new Vector2(1f / Math.Max(width, 1), 1f / Math.Max(height, 1));
 
-            FlushDynamic();
             bool aoWas = _aoActive, ssrWas = _ssrGeometry;
             _aoActive = false;
             _ssrGeometry = false;
@@ -187,13 +186,11 @@ namespace BimGo.Rendering
                 _mirrorClip = new Vector4(-n, -(d + plane.Slack + PLANAR_CUT)); // cut away what is behind the mirror (and the panes themselves)
                 _mirrorClipOn = true;
                 DrawStatic(p, groupVisible, transparent: false);
-                DrawDynamic(p, dynamics, transparent: false);
                 DrawGround(viewProjection, mirroredEye, groundZ);
                 Gl.Enable(Gl.BLEND);
                 Gl.BlendFunc(Gl.SRC_ALPHA, Gl.ONE_MINUS_SRC_ALPHA);
                 Gl.DepthMask(false);
                 DrawStatic(p, groupVisible, transparent: true);
-                DrawDynamic(p, dynamics, transparent: true);
                 Gl.DepthMask(true);
                 Gl.Disable(Gl.BLEND);
                 _mirrorClipOn = false;

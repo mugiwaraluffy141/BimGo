@@ -69,8 +69,7 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// The walkthrough camera as a view request (Revit internal metres; the rendered camera, so a playing tour or
-        /// path counts; no roll).
+        /// The walkthrough camera as a view request (Revit internal metres; the rendered camera; no roll).
         /// </summary>
         private void FillRevitView(RevitViewPayload payload, RevitViewAction action, bool askedInRevit)
         {

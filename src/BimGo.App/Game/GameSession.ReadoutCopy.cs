@@ -8,21 +8,16 @@ namespace BimGo.Game
 {
     internal sealed partial class GameSession
     {
-        internal void CopyScanInformation(InputState input, int element, int dynamicId)
+        internal void CopyScanInformation(InputState input, int element)
         {
             if ((uint)element >= (uint)Scene.Elements.Length) { return; }
             if (!CopyCommandAvailable(input, InputAction.ScanCopyInfo, InputCatalog.SIT_SCAN)) { return; }
 
             ElementRecord record = Scene.Elements[element];
-            BimGo.Physics.DynamicInstance instance = Dynamics.Find(dynamicId);
-            string elementId = instance == null ? record.ElementId.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                : instance.RevitId > 0 ? $"{instance.RevitId}{(instance.IsClone ? " (clone)" : " (moved)")}"
-                : !instance.Committed ? "clone (not committed)"
-                : EditsGoToRevit ? "creating in Revit…" : "clone #" + instance.CloneKey;
+            string elementId = record.ElementId.ToString(System.Globalization.CultureInfo.InvariantCulture);
             string group = CategoryCatalog.GROUP_NAMES[(int)CategoryCatalog.All[record.CategoryIndex].Group];
             if (record.IsProxy) { group += " (proxy)"; }
-            string phase = instance != null && instance.IsClone ? "New work (clone)"
-                : record.IsLinked && record.Phase == PhaseRole.Existing ? "Existing" : record.Phase switch
+            string phase = record.IsLinked && record.Phase == PhaseRole.Existing ? "Existing" : record.Phase switch
                 {
                     PhaseRole.New => "New work",
                     PhaseRole.Between => "Built between phases",
@@ -38,17 +33,8 @@ namespace BimGo.Game
                 .AppendLine($"Level: {record.LevelName}")
                 .AppendLine($"Group: {group}")
                 .AppendLine($"Phase: {phase}");
-            if (instance != null && instance.RevitId > 0 && instance.RevitId.ToString(System.Globalization.CultureInfo.InvariantCulture) != record.ElementId.ToString(System.Globalization.CultureInfo.InvariantCulture))
-            { text.AppendLine($"Source element ID: {record.ElementId}"); }
             if (Scene.LinkOf(record) is LinkInfo link) { text.AppendLine($"Source model: {link.Label}"); }
             else { text.AppendLine($"Source model: {Scene.Provenance?.ModelTitle ?? Scene.ModelTitle ?? "host"}"); }
-
-            if (instance != null)
-            {
-                if (instance.RevitId > 0) { text.AppendLine($"Runtime element ID: {instance.RevitId}"); }
-                else if (!instance.Committed) { text.AppendLine("Runtime state: clone (not committed)"); }
-                else { text.AppendLine($"Runtime clone: {instance.CloneKey}"); }
-            }
 
             ParameterTable parameters = Scene.Parameters;
             int count = Math.Min(parameters.CountFor(element), 8);

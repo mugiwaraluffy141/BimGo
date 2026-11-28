@@ -3,7 +3,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Numerics;
-using BimGo.Edits;
 using BimGo.Format;
 using BimGo.Scene;
 using BimGo.Utilities;
@@ -51,7 +50,6 @@ namespace BimGo.Tests
             Assert.AreEqual(9, manifest.Counts.Indices);
             Assert.AreEqual(2, manifest.Counts.Levels);
             Assert.AreEqual(1, manifest.Counts.Rooms);
-            Assert.AreEqual(3, manifest.Counts.JournalEntries);
             Assert.AreEqual(1, manifest.Counts.Bookmarks);
             Assert.AreEqual(1, manifest.Counts.Links);
             Assert.AreEqual("{3D}", manifest.Extraction.ActiveView);
@@ -89,9 +87,6 @@ namespace BimGo.Tests
             Assert.AreEqual(0, wall.OpaqueStart);
             Assert.AreEqual(3, wall.OpaqueCount);
             Assert.AreEqual(0, wall.TransparentCount);
-            Assert.IsTrue(wall.Movable);
-            Assert.IsNull(wall.MoveBlockReason);
-            Assert.AreEqual(new Vector3(1, 0.5f, 0), wall.Pivot);
             Assert.AreEqual(PhaseRole.Existing, wall.Phase);
             Assert.AreEqual(0, wall.Link);
 
@@ -102,8 +97,6 @@ namespace BimGo.Tests
             Assert.AreEqual(3, door.OpaqueStart);
             Assert.AreEqual(6, door.TransparentStart);
             Assert.AreEqual(3, door.TransparentCount);
-            Assert.IsFalse(door.Movable);
-            Assert.AreEqual("Linked element", door.MoveBlockReason);
             Assert.AreEqual(PhaseRole.New, door.Phase);
             Assert.AreEqual(1, door.Link);
             Assert.AreEqual(new Vector3(8, 4, 2), door.Bounds.Max);
@@ -162,36 +155,6 @@ namespace BimGo.Tests
             Assert.IsTrue(scene.Parameters.TryGet(1, 0, out string name, out string value));
             Assert.AreEqual("Fire Rating", name);
             Assert.AreEqual("-/30/30", value);
-        }
-
-        [TestMethod]
-        public void Journal_RoundTripsInOrder()
-        {
-            using var folder = new TempFolder();
-            BimGoDocument read = WriteAndRead(TestData.BuildDocument(), folder);
-            EditJournal journal = read.Journal;
-
-            Assert.AreEqual(3, journal.Count);
-            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, journal.Entries.Select(e => e.Seq).ToArray());
-
-            JournalEntry hide = journal.Entries[0];
-            Assert.AreEqual(JournalOps.HIDE, hide.Op);
-            Assert.AreEqual(JournalOps.MODE_DEMOLISH, hide.Mode);
-            Assert.AreEqual("wall-uid", hide.UniqueId);
-            Assert.AreEqual(new DateTime(2026, 10, 1, 1, 2, 3, DateTimeKind.Utc), hide.Utc);
-            Assert.IsFalse(hide.AppliedToRevit);
-
-            JournalEntry move = journal.Entries[1];
-            Assert.AreEqual(JournalOps.TRANSFORM, move.Op);
-            Assert.AreEqual(new Vector3(1, 2, 3), move.Pivot);
-            Assert.AreEqual(new Vector3(0.5f, -0.25f, 0), move.Offset);
-            Assert.AreEqual(1.5707964f, move.Angle);
-
-            JournalEntry clone = journal.Entries[2];
-            Assert.AreEqual(7, clone.NewCloneKey);
-            Assert.AreEqual(9001L, clone.RevitElementId);
-            Assert.AreEqual(7, journal.MaxCloneKey());
-            Assert.AreEqual(1, journal.CountNotInRevit());
         }
 
         [TestMethod]
@@ -255,7 +218,7 @@ namespace BimGo.Tests
             var names = TestData.EntryNames(path);
             CollectionAssert.Contains(names, "manifest.json");
             CollectionAssert.Contains(names, "geometry.bin");
-            CollectionAssert.Contains(names, "journal.json");
+            CollectionAssert.DoesNotContain(names, "journal.json");
             CollectionAssert.DoesNotContain(names, "bookmarks.json");
             CollectionAssert.DoesNotContain(names, "sun.json");
             CollectionAssert.DoesNotContain(names, "visibility.json");
@@ -265,7 +228,6 @@ namespace BimGo.Tests
             Assert.IsTrue(read.Bookmarks.IsEmpty);
             Assert.IsNull(read.Sun);
             Assert.IsNull(read.Visibility);
-            Assert.AreEqual(0, read.Journal.Count);
         }
 
         [TestMethod]
@@ -276,13 +238,12 @@ namespace BimGo.Tests
             BimGoDocument document = TestData.BuildDocument();
 
             Assert.IsTrue(BimGoWriter.Write(path, document, TestData.Writer, FileKinds.SAVE, out string error), error);
-            document.Journal.Add(new JournalEntry { Op = JournalOps.HIDE, Mode = JournalOps.MODE_DELETE, ElementId = 202, UniqueId = "door-uid" });
+            document.Comments.Comments.Add(new CommentRecord { Id = "c2", Author = "sam", Text = "Second comment" });
             Assert.IsTrue(BimGoWriter.Write(path, document, TestData.Writer, FileKinds.SAVE, out error), error);
 
             Assert.IsFalse(File.Exists(path + ".tmp"));
             BimGoDocument read = BimGoReader.Read(path, null, out error);
-            Assert.AreEqual(4, read.Journal.Count);
-            Assert.AreEqual(JournalOps.MODE_DELETE, read.Journal.Entries[3].Mode);
+            Assert.AreEqual(2, read.Comments.Comments.Count);
         }
 
         [TestMethod]
@@ -307,7 +268,6 @@ namespace BimGo.Tests
             var progress = new OperationProgress();
             progress.Begin("Saving", 0, 1);
             progress.Cancel();
-            document.Journal.Add(new JournalEntry { Op = JournalOps.HIDE, Mode = JournalOps.MODE_DELETE, ElementId = 101 });
             bool written = BimGoWriter.Write(path, document, TestData.Writer, FileKinds.SAVE, out error, CompressionLevel.Fastest, progress);
 
             Assert.IsFalse(written);

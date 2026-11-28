@@ -120,8 +120,8 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Round X-C1: the sharp reflections' quality this frame (0 = off): stills only (photos, videos, batch stills and
-        /// photo mode's preview; Gavin, after testing them live: panes popped between views), Realistic mode with reflections
+        /// Round X-C1: the sharp reflections' quality this frame (0 = off): stills only (thumbnails and clash pictures;
+        /// Gavin, after testing them live: panes popped between views), Realistic mode with reflections
         /// on, not in the clash view; colour by SSR turns them on live too (medium at least). Off frees the history.
         /// </summary>
         private int ScreenReflectionQuality(bool clashView, bool photo)
@@ -160,7 +160,7 @@ namespace BimGo.Game
             _renderer.Lighting = CurrentLighting();
             if (!photo) { timers.Stage(GpuTimers.SHADOWS); }
             bool clashShotUnlit = _clashShot && _clashView != CLASH_VIEW_REAL;
-            string shadowError = clashShotUnlit ? null : _renderer.UpdateShadows(Camera, Scene.Bounds, ShadowSceneKey(), _groupVisible, Dynamics, _whitecard,
+            string shadowError = clashShotUnlit ? null : _renderer.UpdateShadows(Camera, Scene.Bounds, ShadowSceneKey(), _groupVisible, _whitecard,
                 ShadowMaps.PresetFor(_shadowQuality));
             if (shadowError != null)
             {
@@ -173,7 +173,7 @@ namespace BimGo.Game
             if (!clashShotUnlit)
             {
                 UpdateArtificialLights(photo || _allLightsLive); // X-C1: off-screen views light every fixture
-                string lightShadowError = _renderer.UpdateLightShadows(_groupVisible, Dynamics, ShadowSceneKey());
+                string lightShadowError = _renderer.UpdateLightShadows(_groupVisible, ShadowSceneKey());
                 if (lightShadowError != null) { Toast(lightShadowError, 6f, important: true); }
             }
 
@@ -196,7 +196,7 @@ namespace BimGo.Game
             }
             else
             {
-                string effectsError = _renderer.UpdateScreenEffects(Camera, width, height, _groupVisible, Dynamics, _groundZ, _ambientOcclusion && !clashNoAo, glow, ssr > 0);
+                string effectsError = _renderer.UpdateScreenEffects(Camera, width, height, _groupVisible, _groundZ, _ambientOcclusion && !clashNoAo, glow, ssr > 0);
                 if (effectsError != null) { OnScreenEffectsFailure(effectsError); }
             }
 
@@ -239,7 +239,7 @@ namespace BimGo.Game
                     planarPlanes = Math.Min(planarPlanes, 2);
                     planarScale = 0.5f;
                 }
-                _renderer.UpdatePlanarReflections(p, width, height, planarPlanes, planarScale, _groupVisible, Dynamics, _groundZ);
+                _renderer.UpdatePlanarReflections(p, width, height, planarPlanes, planarScale, _groupVisible, _groundZ);
             }
             p.Planar = !clashView && !_clashShot && _renderer.PlanarCount > 0;
             p.Occlusion = cull; // Y-D1: after the planar views (they draw everything)
@@ -267,15 +267,14 @@ namespace BimGo.Game
             else
             {
                 // Round Y-D2: depth first, so the lit opaque draws shade each pixel once
-                if (_depthPrepass) { _renderer.BeginDepthPrepass(p, _groupVisible, Dynamics); }
+                if (_depthPrepass) { _renderer.BeginDepthPrepass(p, _groupVisible); }
                 _renderer.DrawStatic(p, _groupVisible, transparent: false);
-                _renderer.DrawDynamic(p, Dynamics, transparent: false);
                 _renderer.EndDepthPrepass();
                 if (_sectionCount > 0)
                 {
                     // Fill the cut solids (stencil caps) before the ground
                     float extent = Scene.Bounds.Size.Length() + 50f;
-                    _renderer.DrawSectionCaps(Camera.ViewProjection, Camera.Planes, Camera.Position, _groupVisible, Dynamics, _capColour, extent);
+                    _renderer.DrawSectionCaps(Camera.ViewProjection, Camera.Planes, Camera.Position, _groupVisible, _capColour, extent);
                 }
                 _renderer.DrawGround(Camera, _groundZ);
 
@@ -288,11 +287,10 @@ namespace BimGo.Game
                 if (!photo) { timers.Stage(GpuTimers.REST); }
                 DrawGrass(p); // grass round: blades over the grass materials (Realistic)
 
-                // Gun highlights (scan target, primed demolitions, gizmo target…)
+                // Scan and lighting-fixture highlights
                 Gun active = _guns[_activeGun];
                 _highlights.Clear();
-                // Hidden UI: no tints either, unless a gun is in the middle of something (Gizmo / Clone holding an element)
-                if (!_unarmed && !photo && !_paused && (!_uiHidden || active.CapturesInput)) { active.CollectHighlights(_highlights); }
+                if (!_unarmed && !photo && !_paused && !_uiHidden) { active.CollectHighlights(_highlights); }
                 if (!photo) { AddFixtureHighlight(_highlights); } // Round Y-C2: the fixture dock's fixture
                 if (_highlights.Count > 0)
                 {
@@ -309,9 +307,8 @@ namespace BimGo.Game
                 Gl.Enable(Gl.BLEND);
                 Gl.BlendFunc(Gl.SRC_ALPHA, Gl.ONE_MINUS_SRC_ALPHA);
                 Gl.DepthMask(false);
-                _renderer.DrawProfileGhosts(p, _groupVisible, Dynamics);
+                _renderer.DrawProfileGhosts(p, _groupVisible);
                 _renderer.DrawStatic(p, _groupVisible, transparent: true);
-                _renderer.DrawDynamic(p, Dynamics, transparent: true);
                 Gl.DepthMask(true);
                 Gl.Disable(Gl.BLEND);
 
@@ -324,10 +321,10 @@ namespace BimGo.Game
             _renderer.CompositeGlow();
 
             // Round W-C: a lightning flash in the classic light (with sun lighting it lifted the sky light instead); drops on
-            // the lens (the main view only: never photos, videos, thumbnails or screenshots)
+            // the lens (the main view only: never thumbnails, clash pictures or screenshots)
 
             // Markers: depth-tested, then a faint x-ray copy so markers behind walls stay discoverable (none while the
-            // UI is hidden or in photo mode: clean views)
+            // UI is hidden: clean views)
             if (!_uiHidden && !photo)
             {
                 DrawRoomTint(); // Round Z-A: the check's floor tint (depth-tested only), under the markers
@@ -360,19 +357,14 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Tints one static element or dynamic instance.
+        /// Tints one static element.
         /// </summary>
         private void DrawHighlight(in SceneDrawParams p, Highlight highlight)
         {
             Vector4 colour = Rgba.ToVector(highlight.Colour);
             colour.W = highlight.Strength;
 
-            if (highlight.DynamicId > 0)
-            {
-                Physics.DynamicInstance instance = Dynamics.Find(highlight.DynamicId);
-                if (instance != null && Dynamics.IsActive(instance)) { _renderer.DrawDynamicHighlight(p, instance, colour); }
-            }
-            else if (highlight.Element >= 0 && _pickMask[highlight.Element])
+            if (highlight.Element >= 0 && _pickMask[highlight.Element])
             {
                 _renderer.DrawElementHighlight(p, highlight.Element, colour);
             }
@@ -422,7 +414,6 @@ namespace BimGo.Game
             };
             Gl.Enable(Gl.DEPTH_TEST);
             _renderer.DrawStatic(p, _groupVisible, transparent: false);
-            _renderer.DrawDynamic(p, Dynamics, transparent: false);
 
             Gl.Disable(Gl.SCISSOR_TEST);
             Gl.Viewport(0, 0, width, height);
@@ -512,8 +503,7 @@ namespace BimGo.Game
                 return;
             }
 
-            // Round K-B: the path editor's HUD (dock, scrubber; no crosshair or guns)
-            // Screen flash (portals)
+            // Screen flash
             if (_clock < _flashUntil)
             {
                 float t = (_flashUntil - _clock) / MathF.Max(_flashLength, 0.01f);
@@ -711,7 +701,7 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// The HUD in hide-UI mode (U): only the portal flash and important toasts (errors). The comment text box is
+        /// The HUD in hide-UI mode (U): only the screen flash and important toasts (errors). The comment text box is
         /// drawn by the caller as usual.
         /// </summary>
         private void BuildHiddenHud(int width)
@@ -733,7 +723,7 @@ namespace BimGo.Game
             _ui.Panel(x, y, w, h, UiTheme.PANEL, UiTheme.PANEL_BORDER);
             float titleWidth = _ui.Text(f.Bold, x + S(14), y + S(11), "BIMGO", UiTheme.TEXT, S(2f));
 
-            // Where edits go: LIVE (Revit session; OFFLINE when contact is lost) or FILE (standalone, * when unsaved)
+            // Source status: LIVE (Revit session; OFFLINE when contact is lost) or FILE (standalone, * when unsaved)
             string badge;
             uint badgeColour;
             if (Source.IsRevit)

@@ -246,7 +246,7 @@ namespace BimGo.Rendering
         /// <param name="camera">The player camera (updated this frame).</param>
         /// <param name="sun">Unit vector towards the sun (scene axes).</param>
         /// <param name="sceneBounds">Everything that can cast (scene-local).</param>
-        /// <param name="sceneKey">Changes whenever casters change (hidden / moved / cloned elements, category toggles).</param>
+        /// <param name="sceneKey">Changes whenever casters change (hidden elements, category toggles).</param>
         /// <param name="glass">The glass slider (changes the transmittance).</param>
         /// <param name="dirty">Per cascade: true if it must be re-rendered.</param>
         public void Fit(FpsCamera camera, Vector3 sun, in Aabb sceneBounds, long sceneKey, float glass, bool[] dirty)
@@ -259,7 +259,7 @@ namespace BimGo.Rendering
             Vector3 up = MathF.Abs(sun.Z) > 0.99f ? Vector3.UnitY : Vector3.UnitZ;
             Matrix4x4 lightView = Matrix4x4.CreateLookAt(Vector3.Zero, -sun, up);
 
-            // Casters: the scene's depth range along the light (with a margin for moved / cloned elements)
+            // Casters: the scene's depth range along the light
             Vector3 min = sceneBounds.Min - new Vector3(5f), max = sceneBounds.Max + new Vector3(5f);
             float casterMin = float.MaxValue, casterMax = float.MinValue;
             for (int i = 0; i < 8; i++)

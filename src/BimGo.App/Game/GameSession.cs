@@ -1,7 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Numerics;
 using BimGo.Audio;
-using BimGo.Edits;
 using BimGo.Sources;
 using BimGo.Game.Guns;
 using BimGo.Physics;
@@ -17,11 +16,11 @@ namespace BimGo.Game
     /// (variable-rate rendering, fixed 120 Hz physics). Never touches the Revit API.
     ///
     /// Split across partial files: this file (setup, loop, update), GameSession.Render.cs (3D passes, HUD, minimap),
-    /// GameSession.Menu.cs (pause menu, comment editor), GameSession.Edits.cs (runtime element edits, the model
-    /// source pump and the room readout) and GameSession.Document.cs (journal replay, undo, save, dirty state).
+    /// GameSession.Menu.cs (pause menu, comment editor), GameSession.SceneState.cs (source pumping and the room
+    /// readout) and GameSession.Document.cs (save, dirty state).
     ///
-    /// The same session runs inside Revit (edits go to Revit) and in the standalone app on a .bimgo file
-    /// (edits go to the file's journal); the difference is the <see cref="IModelSource"/>.
+    /// The same session runs inside Revit or in the standalone app on a .bimgo file; the difference is the
+    /// <see cref="IModelSource"/>.
     /// </summary>
     internal sealed partial class GameSession : IDisposable
     {
@@ -48,7 +47,7 @@ namespace BimGo.Game
         private CommentGun _commentGun;
         private readonly SessionOptions _options;
 
-        /// <summary>Where the model lives and where edits go.</summary>
+        /// <summary>Where the model snapshot came from.</summary>
         public IModelSource Source { get; }
 
         /// <summary>The snapshot.</summary>
@@ -166,7 +165,6 @@ namespace BimGo.Game
             _options = options ?? throw new ArgumentNullException(nameof(options));
             Source = options.Source ?? throw new ArgumentException("A model source is required.", nameof(options));
             _live = Source as BimGo.Live.ILiveLink;
-            _journal = options.Document?.Journal ?? new EditJournal();
             DocumentPath = options.Document?.Path;
 
             int categories = CategoryCatalog.All.Count;
@@ -178,7 +176,6 @@ namespace BimGo.Game
             UpdateGroupVisibility();
             _pickMask = new bool[scene.Elements.Length];
             _collisionMask = new bool[scene.Elements.Length];
-            _hidden = new bool[scene.Elements.Length];
             _userHidden = new bool[scene.Elements.Length];
             _elementIndexById = new Dictionary<long, int>(scene.Elements.Length);
             for (int e = 0; e < scene.Elements.Length; e++)
@@ -186,21 +183,9 @@ namespace BimGo.Game
                 // Only host elements are looked up by id: linked models have their own id namespaces and are read-only
                 ElementRecord record = scene.Elements[e];
 
-                // Family library templates are hidden for good (never drawn, picked or collided as themselves; the
-                // Place gun clones them) and have no Revit identity to look up
-                if (record.IsLibraryTemplate)
-                {
-                    _hidden[e] = true;
-                    continue;
-                }
                 if (record.IsLinked) { continue; }
                 _elementIndexById.TryAdd(record.ElementId, e);
                 if (!string.IsNullOrEmpty(record.UniqueId)) { _elementIndexByUniqueId.TryAdd(record.UniqueId, e); }
-                if (record.HostId > 0)
-                {
-                    if (!_hostedBy.TryGetValue(record.HostId, out List<long> hosted)) { _hostedBy[record.HostId] = hosted = new List<long>(); }
-                    hosted.Add(record.ElementId);
-                }
             }
             _doorCategory = CategoryCatalog.Find(CategoryCatalog.KEY_DOORS)?.Index ?? -1;
             _levelNamesUpper = scene.Levels.Select(l => l.Name.ToUpperInvariant()).ToArray();
@@ -229,9 +214,6 @@ namespace BimGo.Game
             _occlusionMode = settings.OcclusionMode;
             _lightQuality = settings.LightQuality; // Y-D2
             _depthPrepass = settings.DepthPrepass;
-            GizmoSnap = settings.GizmoSnap;
-            SnapMoveMm = LaunchSettings.NearestStep(LaunchSettings.SNAP_MOVE_STEPS_MM, settings.SnapMoveMm);
-            SnapAngleDeg = LaunchSettings.NearestStep(LaunchSettings.SNAP_ANGLE_STEPS_DEG, settings.SnapAngleDeg);
             InitialiseCoordinates(settings.CoordinateReadout);
             _bcfCoordinates = settings.BcfCoordinates;
             if (LaunchSettings.TryParseColour(settings.SectionCapColour, out uint capRgb)) { SetCapColour(capRgb); }
@@ -243,7 +225,6 @@ namespace BimGo.Game
             ReadAppearanceSettings(settings);
             UnitFormat.Read(settings);
             Hotkeys.Read(settings);
-            Gamepad.Read(settings);
         }
 
         #region Setup
@@ -290,12 +271,10 @@ namespace BimGo.Game
             _target.Ensure(_window.Width, _window.Height, _msaa);
 
             // Systems
-            Dynamics = new DynamicSet(_bvh, Scene.Elements, _groupVisible);
             var controller = new CharacterController(_bvh)
             {
                 StepHeight = Scene.Settings.MaxStepHeightMm / 1000f,
-                CollisionMask = _collisionMask,
-                Dynamics = Dynamics
+                CollisionMask = _collisionMask
             };
             _player = new Player(controller);
             InitialiseEyeHeight();
@@ -322,14 +301,11 @@ namespace BimGo.Game
             InitialiseCommentMarkers(); // Round Z-B
             Comments.CurrentEye = () => CurrentStandingEye; // P-C: views keep the eye-height preset
             InitialiseBookmarks();
-            InitialisePaths(); // Round K-A: camera paths
-            InitialiseEntourage(); // Round X-B: billboards
             InitialiseLightProfiles(); // Round X-D1: IES / built-in light profiles per fixture type
             InitialiseSun();
             InitialiseVisibility();
 
             _commentGun = new CommentGun(this);
-            _placeGun = new PlaceGun(this);
             _guns = new Gun[]
             {
                 new ScanGun(this), _measureGun = new MeasureGun(this), _commentGun
@@ -337,8 +313,6 @@ namespace BimGo.Game
             RefreshGunKeys();
             InitialiseMeasurements(); // Round Y-A: saved measurements
 
-            // Re-apply the file's edits (demolitions, moves, clones) on top of the untouched geometry
-            int replayFailures = ReplayJournal();
             MarkSaved();
 
             Spawn();
@@ -348,14 +322,12 @@ namespace BimGo.Game
             if (Comments.LastError != null) { Toast(Comments.LastError); }
             else if (Bookmarks.LastError != null) { Toast(Bookmarks.LastError); }
             else if (!string.IsNullOrEmpty(Scene.PhaseNote)) { Toast(Scene.PhaseNote, 6f); }
-            else if (replayFailures > 0) { Toast($"{replayFailures} saved edit{(replayFailures == 1 ? " refers" : "s refer")} to elements not in this file and {(replayFailures == 1 ? "was" : "were")} skipped.", 5f); }
             else if (ShowControlsDefaultsNotice()) { /* polish round P-B: once after an update that changed default keys */ }
             else
             {
-                string edits = _journal.Count > 0 ? $" · {_journal.Count} edit{(_journal.Count == 1 ? string.Empty : "s")}" : string.Empty;
                 string links = Scene.Links.Length > 0 ? $" · {Scene.Links.Length} linked model{(Scene.Links.Length == 1 ? string.Empty : "s")}" : string.Empty;
                 string start = _startedAtSavedHome ? $" Starting at your saved home ({Key(InputAction.SetHome)} sets it)." : string.Empty;
-                Toast($"{Scene.Elements.Length:N0} elements · {Scene.TriangleCount:N0} triangles{links}{edits}.{start} Right-drag to orbit.", _startedAtSavedHome ? 4f : 2.6f);
+                Toast($"{Scene.Elements.Length:N0} elements · {Scene.TriangleCount:N0} triangles{links}.{start} Right-drag to orbit.", _startedAtSavedHome ? 4f : 2.6f);
             }
 
             // Round Z-E: a safe start or an add-in from another release says so (important: shown whatever else is up)
@@ -478,7 +450,7 @@ namespace BimGo.Game
 
         /// <summary>
         /// Elements that close a room boundary for reflection-probe blending (walls, glazing, columns…): everything
-        /// static except doors (always open to walk through) and movable furniture (it shouldn't decide whether two
+        /// static except doors (always open to walk through), which shouldn't decide whether two
         /// rooms connect). Built once per snapshot; probe blending is decided when the probes are placed.
         /// </summary>
         private bool[] ProbeOccluderMask()
@@ -487,7 +459,7 @@ namespace BimGo.Game
             var mask = new bool[elements.Length];
             for (int e = 0; e < elements.Length; e++)
             {
-                mask[e] = !elements[e].Movable && elements[e].CategoryIndex != _doorCategory;
+                mask[e] = elements[e].CategoryIndex != _doorCategory;
             }
             return mask;
         }
@@ -503,7 +475,7 @@ namespace BimGo.Game
             ElementRecord[] elements = Scene.Elements;
             for (int e = 0; e < elements.Length; e++)
             {
-                bool visible = _groupVisible[SceneBatches.GroupOf(elements[e])] && !_hidden[e] && !_userHidden[e] && !ProfileHides(e);
+                bool visible = _groupVisible[SceneBatches.GroupOf(elements[e])] && !_userHidden[e] && !ProfileHides(e);
                 _pickMask[e] = visible;
                 // Doors render as modelled but are always no-clip, so openings stay walkable
                 _collisionMask[e] = visible && elements[e].CategoryIndex != _doorCategory;
@@ -552,8 +524,7 @@ namespace BimGo.Game
                 bool open = _window.PumpMessages();
                 if (!open || _endRequested)
                 {
-                    // The window still exists (close was only requested): unsaved changes may cancel it (Round Z-C: never
-                    // in kiosk mode, which makes no changes and has nobody to answer)
+                    // The window still exists (close was only requested): unsaved changes may cancel it.
                     if (_window.Handle != 0 && !ConfirmDiscardOrSave())
                     {
                         _endRequested = false;
@@ -609,7 +580,6 @@ namespace BimGo.Game
                 _target.Ensure(_window.Width, _window.Height, _msaa);
             }
 
-            // Round Z-C: kiosk mode has the keys: walk, fly and look only (its idle tour too; any input hands control back)
             // Round Z-E: the welcome card (first walkthrough) has the cursor until it closes
             if (_window.FocusLost)
             {
@@ -645,8 +615,6 @@ namespace BimGo.Game
             if (UpdateCommentCommands(input)) { return; }
 
             if (UpdateClashSetupCommands(input)) { return; }
-
-            // The sun hours study has the cursor: the player stands still, RMB-drag looks, clicks pick surfaces
 
             // The section box editor has the cursor: RMB-drag looks, handles drag the cut
             if (_sectionOpen && !_paused)
@@ -684,7 +652,7 @@ namespace BimGo.Game
                 return;
             }
 
-            // A gun that has taken over the movement keys (Gizmo / Clone): Esc cancels it instead of pausing,
+            // A tool that has taken over the movement keys: Esc cancels it instead of pausing,
             // and the player's own keys are ignored until it lets go.
             Gun current = _guns[_activeGun];
             bool captured = !_paused && current.CapturesInput;
@@ -716,7 +684,7 @@ namespace BimGo.Game
             if (input.Pressed(InputAction.Fullscreen)) { _window.ToggleFullscreen(); }
             if (input.Pressed(InputAction.Screenshot)) { RequestScreenshot(); }
 
-            // Document shortcuts (save, save as, undo / redo in files; also while paused) and, walking, find room, clear
+            // Document shortcuts (save and save as; also while paused) and, walking, find room, clear
             // the cuts and go to bookmarks 1–9
             if (!captured)
             {
@@ -806,7 +774,7 @@ namespace BimGo.Game
 
             for (int i = 0; i < _guns.Length; i++)
             {
-                if (!input.Pressed(InputCatalog.GunAction(i == 2 ? 3 : i))) { continue; }
+                if (!input.Pressed(InputCatalog.GunAction(i))) { continue; }
                 // The selected gun's own key again: the gun may cycle a mode (Measure: distance → area → angle → clearance);
                 // unarmed, any gun key arms that gun
                 if (i == _activeGun && !_unarmed) { _guns[i].OnReselect(); }
@@ -880,8 +848,7 @@ namespace BimGo.Game
             else
             {
                 bool toolPointerBlocked = OverReviewPanel(input.MousePosition) || (ReviewLookDragging && input.RightDown);
-                bool primaryUsed = !toolPointerBlocked && (input.LeftPressed
-                    || (input.Pressed(InputAction.GunPrimary) && !input.PressedByPad(InputAction.GunPrimary)));
+                bool primaryUsed = !toolPointerBlocked && (input.LeftPressed || input.Pressed(InputAction.GunPrimary));
                 if (primaryUsed) { active.OnPrimary(_aim); }
                 bool secondaryUsed = false;
                 if (_reviewPendingSecondary && !toolPointerBlocked)
@@ -892,7 +859,7 @@ namespace BimGo.Game
                 }
                 else if (_reviewPendingSecondary) { _reviewPendingSecondary = false; }
                 // RMB clicks remain the secondary action; a drag that began on the viewport is camera look.
-                if (!toolPointerBlocked && !secondaryUsed && input.Pressed(InputAction.GunSecondary) && !input.RightPressed && !input.PressedByPad(InputAction.GunSecondary))
+                if (!toolPointerBlocked && !secondaryUsed && input.Pressed(InputAction.GunSecondary) && !input.RightPressed)
                 {
                     active.OnSecondary(_aim);
                     secondaryUsed = true;
@@ -1072,7 +1039,7 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Flashes the screen briefly (portal FX).
+        /// Flashes the screen briefly.
         /// </summary>
         public void Flash(uint colour, float seconds)
         {
@@ -1082,25 +1049,23 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Picks against visible geometry: the static scene and moved / cloned elements. Geometry the section cut
+        /// Picks against visible static geometry. Geometry the section cut
         /// removes is passed through (tools ignore it; collision doesn't).
         /// </summary>
         public bool Pick(Vector3 origin, Vector3 direction, float maxDistance, out RayHit hit) =>
-            PickExcluding(origin, direction, maxDistance, null, out hit);
+            PickExcluding(origin, direction, maxDistance, out hit);
 
         /// <summary>
-        /// Picks like <see cref="Pick"/> but ignores one moved / cloned element (drop to floor casts from inside the
-        /// element's own box). A moved original's static copy is already hidden, so only the instance needs leaving out.
         /// Hits in geometry the section cut removes are skipped (the ray carries on past them).
         /// </summary>
-        public bool PickExcluding(Vector3 origin, Vector3 direction, float maxDistance, DynamicInstance exclude, out RayHit hit)
+        public bool PickExcluding(Vector3 origin, Vector3 direction, float maxDistance, out RayHit hit)
         {
-            if (_sectionCount == 0) { return PickOnce(origin, direction, maxDistance, exclude, out hit); }
+            if (_sectionCount == 0) { return PickOnce(origin, direction, maxDistance, out hit); }
 
             float travelled = 0f;
             for (int attempt = 0; attempt < 16 && travelled < maxDistance; attempt++)
             {
-                if (!PickOnce(origin + direction * travelled, direction, maxDistance - travelled, exclude, out hit)) { return false; }
+                if (!PickOnce(origin + direction * travelled, direction, maxDistance - travelled, out hit)) { return false; }
                 if (!SectionCut.IsCut(_sectionPlanes, _sectionCount, hit.Point))
                 {
                     hit.Distance += travelled;
@@ -1112,29 +1077,20 @@ namespace BimGo.Game
             return false;
         }
 
-        /// <summary>One pick against the static scene and the moved / placed elements (the cut not considered).</summary>
-        private bool PickOnce(Vector3 origin, Vector3 direction, float maxDistance, DynamicInstance exclude, out RayHit hit)
-        {
-            bool hitStatic = _bvh.Raycast(origin, direction, maxDistance, _pickMask, out hit);
-            float limit = hitStatic ? hit.Distance : maxDistance;
-            if (Dynamics != null && Dynamics.Raycast(origin, direction, limit, out RayHit dynamicHit, exclude))
-            {
-                hit = dynamicHit;
-                return true;
-            }
-            return hitStatic;
-        }
+        /// <summary>One pick against the static scene (the cut not considered).</summary>
+        private bool PickOnce(Vector3 origin, Vector3 direction, float maxDistance, out RayHit hit) =>
+            _bvh.Raycast(origin, direction, maxDistance, _pickMask, out hit);
 
         /// <summary>The ground plane's height (scene-local metres): the Measure gun's clearance lands on it outside.</summary>
         public float GroundZ => _groundZ;
 
         /// <summary>
-        /// The player (for guns that move it).
+        /// The player.
         /// </summary>
         public Player Player => _player;
 
         /// <summary>
-        /// This frame's input (for guns that read held keys, e.g. the gizmo).
+        /// This frame's input.
         /// </summary>
         public InputState Input => _window.Input;
 
@@ -1177,9 +1133,6 @@ namespace BimGo.Game
             settings.OcclusionMode = _occlusionMode;
             settings.LightQuality = _lightQuality; // Y-D2
             settings.DepthPrepass = _depthPrepass;
-            settings.GizmoSnap = GizmoSnap;
-            settings.SnapMoveMm = SnapMoveMm;
-            settings.SnapAngleDeg = SnapAngleDeg;
             settings.CoordinateReadout = _coordinateReadout;
             settings.BcfCoordinates = _bcfCoordinates;
             settings.SectionCapColour = $"#{_capRgb:X6}";
@@ -1187,7 +1140,6 @@ namespace BimGo.Game
             WriteEyeSettings(settings);
             UnitFormat.Write(settings);
             Hotkeys.Write(settings);
-            Gamepad.Write(settings);
             settings.Save();
         }
 
@@ -1203,8 +1155,6 @@ namespace BimGo.Game
             try { FlushVisibilitySidecar(); } catch { /* logged inside */ }
             _window.SetCaptured(false);
             try { ReleaseThumbnails(); } catch (Exception ex) { Utilities.Log_Utils.Write($"Thumbnail cleanup failed: {ex.Message}"); }
-            try { DisposeEntourage(); } catch (Exception ex) { Utilities.Log_Utils.Write($"Entourage cleanup failed: {ex.Message}"); } // Round X-B
-            try { ReleaseLibraryPreviews(); } catch (Exception ex) { Utilities.Log_Utils.Write($"Library preview cleanup failed: {ex.Message}"); }
             try { ReleaseMarkup(); } catch (Exception ex) { Utilities.Log_Utils.Write($"Markup cleanup failed: {ex.Message}"); }
             Sound.Dispose();
             _renderer?.Dispose();

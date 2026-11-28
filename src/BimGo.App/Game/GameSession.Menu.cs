@@ -431,19 +431,9 @@ namespace BimGo.Game
                 BuildBookmarksPanel();
                 return;
             }
-            if (IsEntouragePanelOpen)
-            {
-                BuildEntouragePanel(); // Round X-B
-                return;
-            }
             if (IsTexturesPanelOpen)
             {
                 BuildTexturesPanel();
-                return;
-            }
-            if (IsLibraryPanelOpen)
-            {
-                BuildLibraryPanel();
                 return;
             }
             if (IsRoomsPanelOpen)

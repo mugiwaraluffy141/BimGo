@@ -48,10 +48,9 @@ namespace BimGo.Game
         private bool _clashModeOn;
         private bool _clashInstant;
 
-        // The clash on screen and its pair as walked (a static element, or a moved / cloned instance)
+        // The clash on screen and its pair in the snapshot
         private ClashRecord _clashCurrent;
         private int _clashElementA = -1, _clashElementB = -1;
-        private DynamicInstance _clashDynamicA, _clashDynamicB;
         private string _clashCurrentRoom;
         private Dictionary<string, int> _clashElementByKey;
 
@@ -67,9 +66,8 @@ namespace BimGo.Game
 
         /// <summary>True while the clash view is drawn: clash mode on and the current clash's pair found.</summary>
         private bool ClashViewActive => _clashModeOn && _clashCurrent != null
-            && (_clashElementA >= 0 || _clashDynamicA != null || _clashElementB >= 0 || _clashDynamicB != null
-                || (ClashMultiActive && _clashMultiA.Count + _clashMultiB.Count + _clashMultiDynamicA.Count + _clashMultiDynamicB.Count
-                    + _clashMultiBoth.Count + _clashMultiDynamicBoth.Count > 0));
+            && (_clashElementA >= 0 || _clashElementB >= 0
+                || (ClashMultiActive && _clashMultiA.Count + _clashMultiB.Count + _clashMultiBoth.Count > 0));
 
         /// <summary>
         /// True when the player's own movement waits (a flight, or typing in the search box; C-C2: picking points with Ctrl
@@ -262,11 +260,10 @@ namespace BimGo.Game
             else if (input.Pressed(InputAction.ClashView)) { SetClashView((_clashView + 1) % CLASH_VIEW_NAMES.Length); }
             else if (input.Pressed(InputAction.ClashSectionToggle)) { ToggleClashBox(); }
             else if (input.Pressed(InputAction.ClashSelectAll)) { ToggleSelectAllShownClashes(); }
-            else if (input.Pressed(InputAction.ClashPictures)) { ToggleClashThumbnails(); } // sky round: P / the pad's Back
+            else if (input.Pressed(InputAction.ClashPictures)) { ToggleClashThumbnails(); } // sky round: P
             else if (input.Pressed(InputAction.ClashUngroup)) { UngroupFromKeys(); } // C-C1: Ctrl+Shift+G
             else if (input.Pressed(InputAction.ClashGroup)) { GroupClashes(ClashTargets(), null); } // C-C1: Ctrl+G
             else if (input.Pressed(InputAction.ClashPickPoints)) { StartPickPointsFromKey(); } // P-B: K (TOOLS ▾ → PICK POINTS)
-            else if (input.Pressed(InputAction.ClashStatusCycle)) { CycleCurrentClashStatus(); } // P-B: the gamepad's LB+A
             else
             {
                 for (int k = 0; k < ClashStatus.All.Length; k++)
@@ -310,8 +307,8 @@ namespace BimGo.Game
             if (clash == null) { return; }
             ClearClashSelection(); // C-B3: one clash again
             _clashCurrent = clash;
-            ResolveClashElement(clash.A, out _clashElementA, out _clashDynamicA);
-            ResolveClashElement(clash.B, out _clashElementB, out _clashDynamicB);
+            ResolveClashElement(clash.A, out _clashElementA);
+            ResolveClashElement(clash.B, out _clashElementB);
             ClashView view = FrameClash(clash, _player.Yaw, out Vector3 point, out _clashSection);
             _clashFrame = view;
 
@@ -364,8 +361,8 @@ namespace BimGo.Game
         {
             Vector3 origin = Scene.OriginOffset;
             point = new Vector3((float)(clash.X - origin.X), (float)(clash.Y - origin.Y), (float)(clash.Z - origin.Z));
-            Aabb boxA = ClashBoundsOf(_clashElementA, _clashDynamicA, point);
-            Aabb boxB = ClashBoundsOf(_clashElementB, _clashDynamicB, point);
+            Aabb boxA = ClashBoundsOf(_clashElementA, point);
+            Aabb boxB = ClashBoundsOf(_clashElementB, point);
             Aabb section = ClashFraming.SectionFor(boxA, boxB, point);
             cut = new SectionCut
             {
@@ -396,42 +393,27 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Finds a clash element as walked: a clone / placement by its clone key; a model element by link + UniqueId,
-        /// or its moved instance when it was moved; nothing when it was demolished / deleted or isn't in this snapshot.
+        /// Finds a model element by link + UniqueId, or ElementId fallback.
         /// </summary>
-        private void ResolveClashElement(ClashElementRef reference, out int element, out DynamicInstance instance)
+        private void ResolveClashElement(ClashElementRef reference, out int element)
         {
             element = -1;
-            instance = null;
-            if (reference == null) { return; }
-            if (reference.CloneKey > 0)
-            {
-                instance = Dynamics?.Instances.FirstOrDefault(d => d.IsClone && d.CloneKey == reference.CloneKey && !d.Hidden);
-                return;
-            }
+            if (reference == null || string.IsNullOrEmpty(reference.Key)) { return; }
 
             if (_clashElementByKey == null)
             {
                 _clashElementByKey = new Dictionary<string, int>(Scene.Elements.Length, StringComparer.Ordinal);
                 for (int i = 0; i < Scene.Elements.Length; i++)
                 {
-                    if (!Scene.Elements[i].IsLibraryTemplate) { _clashElementByKey.TryAdd(ClashMerge.ElementKey(Scene, i), i); }
+                    ClashElementLookup.Add(_clashElementByKey, ClashMerge.ElementKey(Scene, i), i);
                 }
             }
-            if (!_clashElementByKey.TryGetValue(reference.Key, out int found)) { return; }
-            if (!_hidden[found])
-            {
-                element = found;
-                return;
-            }
-            DynamicInstance moved = Dynamics?.FindOriginal(found);
-            if (moved != null && !moved.Hidden) { instance = moved; }
+            if (ClashElementLookup.TryResolve(_clashElementByKey, reference, out int found)) { element = found; }
         }
 
-        /// <summary>An element's current box (a small box round the point when it isn't found).</summary>
-        private Aabb ClashBoundsOf(int element, DynamicInstance instance, Vector3 point)
+        /// <summary>An element's box (a small box round the point when it isn't found).</summary>
+        private Aabb ClashBoundsOf(int element, Vector3 point)
         {
-            if (instance != null) { return instance.WorldBounds; }
             if (element >= 0) { return Scene.Elements[element].Bounds; }
             return new Aabb(point - new Vector3(0.1f), point + new Vector3(0.1f));
         }
@@ -502,22 +484,6 @@ namespace BimGo.Game
 
         #region Status and Revit
 
-        /// <summary>
-        /// Polish round P-B: the next status for the picked group or the current clash (new → active → reviewed →
-        /// approved → resolved → new), through <see cref="SetCurrentClashStatus"/>.
-        /// </summary>
-        private void CycleCurrentClashStatus()
-        {
-            string status = _clashGroupCurrent?.Status ?? _clashCurrent?.Status;
-            if (status == null)
-            {
-                Sound.Play(SoundId.Error);
-                return;
-            }
-            int next = (ClashStatus.IndexOf(status) + 1) % ClashStatus.All.Length;
-            SetCurrentClashStatus(ClashStatus.All[next]);
-        }
-
         /// <summary>1–5: the current clash's status (stamped with who and when).</summary>
         private void SetCurrentClashStatus(string status)
         {
@@ -566,8 +532,7 @@ namespace BimGo.Game
             if (_clashCurrent == null) { return; }
             if (!confirmed && ClashMultiActive && _clashSelected.Count > CLASH_REVIT_WARN && _live != null && _live.Connected)
             {
-                int elements = _clashMultiA.Count + _clashMultiB.Count + _clashMultiBoth.Count
-                    + _clashMultiDynamicA.Count + _clashMultiDynamicB.Count + _clashMultiDynamicBoth.Count;
+                int elements = _clashMultiA.Count + _clashMultiB.Count + _clashMultiBoth.Count;
                 OpenConfirm("SHOW IN REVIT", $"{_clashSelected.Count:N0} clashes ({elements:N0} elements): Revit can take a while to select that many.",
                     "SHOW THEM", danger: false, offerSkip: false, ok => { if (ok) { ShowClashInRevit(confirmed: true); } });
                 return;
@@ -588,21 +553,18 @@ namespace BimGo.Game
             if (ClashMultiActive)
             {
                 // C-B3: every selected pair, one view whose box covers them all
-                foreach (int element in _clashMultiA) { AddRevitTarget(element, null, hostIds, linked); }
-                foreach (DynamicInstance instance in _clashMultiDynamicA) { AddRevitTarget(-1, instance, hostIds, linked); }
-                foreach (int element in _clashMultiB) { AddRevitTarget(element, null, hostIds, linked); }
-                foreach (DynamicInstance instance in _clashMultiDynamicB) { AddRevitTarget(-1, instance, hostIds, linked); }
-                foreach (int element in _clashMultiBoth) { AddRevitTarget(element, null, hostIds, linked); }
-                foreach (DynamicInstance instance in _clashMultiDynamicBoth) { AddRevitTarget(-1, instance, hostIds, linked); }
+                foreach (int element in _clashMultiA) { AddRevitTarget(element, hostIds, linked); }
+                foreach (int element in _clashMultiB) { AddRevitTarget(element, hostIds, linked); }
+                foreach (int element in _clashMultiBoth) { AddRevitTarget(element, hostIds, linked); }
             }
             else
             {
-                AddRevitTarget(_clashElementA, _clashDynamicA, hostIds, linked);
-                AddRevitTarget(_clashElementB, _clashDynamicB, hostIds, linked);
+                AddRevitTarget(_clashElementA, hostIds, linked);
+                AddRevitTarget(_clashElementB, hostIds, linked);
             }
             if (hostIds.Count == 0 && linked.Count == 0)
             {
-                Toast("Neither element is in Revit (clones not created yet, or demolished)", 3f);
+                Toast("Neither element is in Revit", 3f);
                 return;
             }
 
@@ -631,13 +593,8 @@ namespace BimGo.Game
             Toast("Showing the clash in Revit (“" + ClashViewRequest.DEFAULT_NAME + "” 3D view)…", 3f);
         }
 
-        private void AddRevitTarget(int element, DynamicInstance instance, List<long> hostIds, List<LinkedElementRef> linked)
+        private void AddRevitTarget(int element, List<long> hostIds, List<LinkedElementRef> linked)
         {
-            if (instance != null)
-            {
-                if (instance.RevitId > 0) { hostIds.Add(instance.RevitId); }
-                return;
-            }
             if (element < 0) { return; }
             ElementRecord record = Scene.Elements[element];
             LinkInfo link = Scene.LinkOf(record);
@@ -689,9 +646,7 @@ namespace BimGo.Game
                 _renderer.GhostAlpha = CLASH_GHOST;
             }
             _renderer.DrawStatic(q, _groupVisible, transparent: false);
-            _renderer.DrawDynamic(q, Dynamics, transparent: false);
             _renderer.DrawStatic(q, _groupVisible, transparent: true);
-            _renderer.DrawDynamic(q, Dynamics, transparent: true);
             _renderer.GhostAlpha = 0f;
             if (wire)
             {
@@ -712,9 +667,7 @@ namespace BimGo.Game
                 return;
             }
             if (_clashElementA >= 0) { _renderer.DrawElementHighlight(q, _clashElementA, CLASH_A_TINT); }
-            if (_clashDynamicA != null) { _renderer.DrawDynamicHighlight(q, _clashDynamicA, CLASH_A_TINT); }
             if (_clashElementB >= 0) { _renderer.DrawElementHighlight(q, _clashElementB, CLASH_B_TINT); }
-            if (_clashDynamicB != null) { _renderer.DrawDynamicHighlight(q, _clashDynamicB, CLASH_B_TINT); }
         }
 
         /// <summary>
@@ -723,11 +676,10 @@ namespace BimGo.Game
         private void DrawClashRealView(in SceneDrawParams p)
         {
             _renderer.DrawStatic(p, _groupVisible, transparent: false);
-            _renderer.DrawDynamic(p, Dynamics, transparent: false);
             if (_sectionCount > 0)
             {
                 float extent = Scene.Bounds.Size.Length() + 50f;
-                _renderer.DrawSectionCaps(Camera.ViewProjection, Camera.Planes, Camera.Position, _groupVisible, Dynamics, _capColour, extent);
+                _renderer.DrawSectionCaps(Camera.ViewProjection, Camera.Planes, Camera.Position, _groupVisible, _capColour, extent);
             }
             _renderer.DrawGround(Camera, _groundZ);
 
@@ -739,9 +691,8 @@ namespace BimGo.Game
             Gl.Disable(Gl.POLYGON_OFFSET_FILL);
 
             Gl.DepthMask(false);
-            _renderer.DrawProfileGhosts(p, _groupVisible, Dynamics); // colour round A: the profile's ghosted elements
+            _renderer.DrawProfileGhosts(p, _groupVisible); // colour round A: the profile's ghosted elements
             _renderer.DrawStatic(p, _groupVisible, transparent: true);
-            _renderer.DrawDynamic(p, Dynamics, transparent: true);
             Gl.DepthMask(true);
             Gl.Disable(Gl.BLEND);
         }

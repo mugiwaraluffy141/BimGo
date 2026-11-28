@@ -90,24 +90,7 @@ void main()
 
         #endregion
 
-        #region Photo mode
-
-        /// <summary>
-        /// Photo exposure (vertex shader: <see cref="FULLSCREEN_VS"/>): a flat colour blended over the scene with
-        /// glBlendFunc(DST_COLOR, ZERO) (darker: colour = factor) or (DST_COLOR, ONE) (brighter: colour = factor − 1).
-        /// </summary>
-        public const string EXPOSURE_FS = @"#version 330 core
-in vec2 vNdc;
-uniform vec3 uColor;
-out vec4 oColor;
-void main()
-{
-    oColor = vec4(uColor, 1.0);
-}";
-
-        #endregion
-
-        #region Scene (static batches; uModel is identity except for moved / cloned elements)
+        #region Scene (static batches; uModel is identity)
 
         /// <summary>
         /// Scene vertex shader. aEmissive (location 3) is the per-vertex glow (RGB colour, A = strength / 4); models
@@ -740,7 +723,7 @@ uniform sampler2DArrayShadow uLightShadowMap;
 uniform float uLightShadowTexel;
 uniform float uEmissive;
 uniform int uShoulder;
-// Round X-C1: all fixtures (photos, videos, stills; live when asked): the lights beyond the shadowed ones, unshadowed
+// Round X-C1: all fixtures (stills; live when asked): the lights beyond the shadowed ones, unshadowed
 uniform int uFarCount;
 layout(std140) uniform FarLights
 {
@@ -1480,122 +1463,6 @@ void main()
     float dist = length(vWorld - uEye);
     float fog = clamp(1.0 - exp(-dist * uFogDensity), 0.0, 0.65);
     oColor = vec4(shoulder(mix(c, uFogColor, fog)), 1.0);
-}";
-
-        #endregion
-
-        #region Billboards (Round X-B: entourage)
-
-        /// <summary>
-        /// Round X-B: billboards (trees, people, cars…): one instanced quad each, standing on its base and turned about
-        /// the vertical to face the eye (or, for the shadow maps, the sun: uFaceSun = 1 with uFaceDir the horizontal
-        /// direction to the sun, so the silhouette casts its full shadow). Per instance: aPos = base xyz, height; aShape =
-        /// width, flip (±1), picture layer, textured (1) or tinted (0); aTint = colour, 1 / mean luminance; aUv = the
-        /// picture's content box (u0, v0 top, u1, v1 bottom; the layers are uploaded top row first).
-        /// </summary>
-        public const string BILLBOARD_VS = @"#version 330 core
-layout(location = 0) in vec4 aPos;
-layout(location = 1) in vec4 aShape;
-layout(location = 2) in vec4 aTint;
-layout(location = 3) in vec4 aUv;
-uniform mat4 uViewProj;
-uniform vec3 uEye;
-uniform int uFaceSun;
-uniform vec3 uFaceDir;
-out vec3 vWorld;
-out vec3 vUv;
-out vec3 vNormal;
-out float vT;
-flat out vec4 vTint;
-flat out float vTextured;
-flat out float vPush;
-void main()
-{
-    int v = gl_VertexID;
-    float sx = (v == 1 || v == 3) ? 1.0 : 0.0;
-    float sy = v >= 2 ? 1.0 : 0.0;
-    vec3 base = aPos.xyz;
-    vec3 toward = uFaceSun == 1 ? uFaceDir : uEye - base;
-    toward.z = 0.0;
-    toward = dot(toward, toward) > 1e-8 ? normalize(toward) : vec3(0.0, -1.0, 0.0);
-    vec3 right = vec3(-toward.y, toward.x, 0.0);
-    float w = aShape.x;
-    vec3 world = base + right * ((sx - 0.5) * w) + vec3(0.0, 0.0, sy * aPos.w);
-    float u = aShape.y < 0.0 ? 1.0 - sx : sx;
-    vUv = vec3(mix(aUv.x, aUv.z, u), mix(aUv.w, aUv.y, sy), aShape.z);
-    vWorld = world;
-    vNormal = toward;
-    vT = sy;
-    vTint = aTint;
-    vTextured = aShape.w;
-    vPush = 0.5 * w + 0.05;
-    gl_Position = uViewProj * vec4(world, 1.0);
-}";
-
-        /// <summary>
-        /// Round X-B: a billboard's colour: the picture's own (textured) or the category colour shaded by the picture's
-        /// luminance (tinted); alpha-tested at 0.5. Lit like foliage: the sky (more towards the top), the sun wrapped
-        /// round (light gets through leaves), its shadows looked up a little towards the sun (past the billboard's own
-        /// sun-facing caster), the artificial lights, fog.
-        /// </summary>
-        public const string BILLBOARD_FS = "#version 330 core\n" + CLIP_GLSL + SUN_GLSL + AO_GLSL + LIGHTS_GLSL + @"
-in vec3 vWorld;
-in vec3 vUv;
-in vec3 vNormal;
-in float vT;
-flat in vec4 vTint;
-flat in float vTextured;
-flat in float vPush;
-uniform sampler2DArray uBillboards;
-uniform vec3 uEye;
-uniform vec3 uFogColor;
-uniform float uFogDensity;
-out vec4 oColor;
-void main()
-{
-    if (sectionCut(vWorld)) discard;
-    vec4 t = texture(uBillboards, vUv);
-    if (t.a < 0.5) discard;
-    vec3 albedo;
-    if (vTextured > 0.5)
-    {
-        albedo = t.rgb;
-    }
-    else
-    {
-        float lum = dot(t.rgb, vec3(0.299, 0.587, 0.114)) * vTint.a;
-        albedo = vTint.rgb * clamp(mix(1.0, lum, 0.7), 0.45, 1.5);
-    }
-    vec3 n = normalize(vNormal);
-    vec3 c;
-    if (uSun == 1)
-    {
-        vec3 level = vec3(uSunDir.x, uSunDir.y, 0.0);
-        level = dot(level, level) > 1e-8 ? normalize(level) : vec3(0.0);
-        vec3 vis = sunVisibility(vWorld + level * vPush, uSunDir, uEye);
-        vis = mix(vec3(1.0), vis, uShadowStrength * 0.85); // a little light gets through leaves and past edges
-        float wrap = 0.6 + 0.4 * max(dot(n, uSunDir), 0.0);
-        c = albedo * (uSkyColor * (0.8 + 0.35 * vT) + uSunColor * (0.8 * wrap) * vis);
-    }
-    else
-    {
-        c = albedo * (0.62 + 0.3 * vT);
-    }
-    if (uLightCount + uFarCount > 0) c += albedo * artificialLight(vWorld, n, 1.0);
-    float dist = length(vWorld - uEye);
-    float fog = clamp(1.0 - exp(-dist * uFogDensity), 0.0, 0.65);
-    oColor = vec4(shoulder(mix(c, uFogColor, fog)), 1.0);
-}";
-
-        /// <summary>Round X-B: a billboard in the sun's shadow maps: depth only, cut out by the picture's alpha.</summary>
-        public const string BILLBOARD_SHADOW_FS = @"#version 330 core
-in vec3 vUv;
-uniform sampler2DArray uBillboards;
-out vec4 oColor;
-void main()
-{
-    if (texture(uBillboards, vUv).a < 0.5) discard;
-    oColor = vec4(1.0);
 }";
 
         #endregion

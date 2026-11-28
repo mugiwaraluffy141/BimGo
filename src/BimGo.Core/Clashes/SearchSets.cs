@@ -18,7 +18,7 @@ namespace BimGo.Clashes
         /// <summary>
         /// True when an element belongs to a set: it matches the adding rules and groups (any, or all with
         /// <see cref="SearchSet.MatchAll"/>; none = every element) and no top-level "not" rule (those always take
-        /// elements out). Rules with no value yet and groups without one are left out. Library templates never belong
+        /// elements out). Rules with no value yet and groups without one are left out.
         /// to a set.
         /// </summary>
         /// <param name="set">The set.</param>
@@ -30,7 +30,7 @@ namespace BimGo.Clashes
         /// </param>
         public static bool Matches(SearchSet set, SceneData scene, ElementRecord element, int index = -1)
         {
-            if (set == null || element == null || element.IsLibraryTemplate) { return false; }
+            if (set == null || element == null) { return false; }
 
             bool anyInclude = false, included = set.MatchAll;
             foreach (SetRule rule in set.Rules ?? Enumerable.Empty<SetRule>())
@@ -202,7 +202,7 @@ namespace BimGo.Clashes
         }
 
         /// <summary>
-        /// The indices of a scene's elements in a set (library templates left out).
+        /// The indices of a scene's elements in a set.
         /// </summary>
         public static List<int> ElementsIn(SearchSet set, SceneData scene)
         {
@@ -246,7 +246,7 @@ namespace BimGo.Clashes
 
         /// <summary>
         /// The values a rule field takes in the model (for the rule value picker): stored value, label, element count;
-        /// sorted by label. Library templates are left out. Catalogue values are keys (labelled by their names); the
+        /// sorted by label. Catalogue values are keys (labelled by their names); the
         /// link field's host value is empty (labelled "Host model"), links are their instance UniqueIds (labelled by title).
         /// Colour round A: phase values are "existing" / "new"… (labelled); a parameter's values are its texts, with the
         /// elements that don't have it (or have it empty) as the empty value, labelled "(no value)".
@@ -265,7 +265,7 @@ namespace BimGo.Clashes
             for (int i = 0; i < scene.Elements.Length; i++)
             {
                 ElementRecord e = scene.Elements[i];
-                if (e == null || e.IsLibraryTemplate) { continue; }
+                if (e == null) { continue; }
                 if (!ElementValue(scene, e, i, field, nameIndex, out string value, out string label)) { continue; }
                 counts[value] = counts.TryGetValue(value, out (string Label, int Count) known) ? (known.Label, known.Count + 1) : (label, 1);
             }

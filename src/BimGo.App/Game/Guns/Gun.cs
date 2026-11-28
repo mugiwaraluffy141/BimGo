@@ -24,12 +24,12 @@ namespace BimGo.Game.Guns
     }
 
     /// <summary>
-    /// One element to tint this frame: a static element, or a dynamic (moved / cloned) instance.
+    /// One static element to tint this frame.
     /// </summary>
-    internal readonly record struct Highlight(int Element, int DynamicId, uint Colour, float Strength);
+    internal readonly record struct Highlight(int Element, uint Colour, float Strength);
 
     /// <summary>
-    /// Base class for the tool guns. Markers (measure lines, portals, comments) persist and are drawn
+    /// Base class for the tool guns. Measurements and comments persist and are drawn
     /// whether or not their gun is selected; input only reaches the selected gun.
     /// </summary>
     internal abstract class Gun
@@ -66,9 +66,6 @@ namespace BimGo.Game.Guns
         /// <summary>Element to highlight (-1 for none).</summary>
         public virtual int HighlightElement => -1;
 
-        /// <summary>Dynamic instance to highlight instead of the static element (0 for none).</summary>
-        public virtual int HighlightDynamic => 0;
-
         /// <summary>Highlight strength (alpha of the override colour).</summary>
         public virtual float HighlightStrength => 0.35f;
 
@@ -79,14 +76,13 @@ namespace BimGo.Game.Guns
         public virtual bool CapturesInput => false;
 
         /// <summary>
-        /// Adds this frame's highlights (selected gun only). The default tints <see cref="HighlightElement"/> /
-        /// <see cref="HighlightDynamic"/> in the scan colour.
+        /// Adds this frame's highlights (selected gun only). The default tints <see cref="HighlightElement"/> in the scan colour.
         /// </summary>
         public virtual void CollectHighlights(List<Highlight> highlights)
         {
-            if (HighlightDynamic > 0 || HighlightElement >= 0)
+            if (HighlightElement >= 0)
             {
-                highlights.Add(new Highlight(HighlightElement, HighlightDynamic, UiTheme.SCAN, HighlightStrength));
+                highlights.Add(new Highlight(HighlightElement, UiTheme.SCAN, HighlightStrength));
             }
         }
 
@@ -121,18 +117,9 @@ namespace BimGo.Game.Guns
         /// </summary>
         public virtual void OnReselect() { }
 
-        /// <summary>
-        /// The mouse wheel (polish round): steps the gun's mode by <paramref name="direction"/> (±1).
-        /// </summary>
-        /// <returns>False when the gun has no modes (nothing happens).</returns>
+        /// <summary>The mouse wheel: steps a tool's mode by <paramref name="direction"/> (±1).</summary>
+        /// <returns>False when the tool has no modes (nothing happens).</returns>
         public virtual bool CycleMode(int direction) => false;
-
-        /// <summary>
-        /// Round X-B3: the wheel turned, before it switches guns or modes: a gun may take it (the Place gun resizes the
-        /// aimed billboard while its modifier is held).
-        /// </summary>
-        /// <returns>True when the gun used it (nothing else sees the wheel this frame).</returns>
-        public virtual bool OnWheel(Platform.InputState input) => false;
 
         /// <summary>Called when deselected.</summary>
         public virtual void OnDeselect() { }

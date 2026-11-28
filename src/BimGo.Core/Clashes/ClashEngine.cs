@@ -8,22 +8,12 @@ using BimGo.Utilities;
 namespace BimGo.Clashes
 {
     /// <summary>
-    /// One thing to test: an element's triangles, where they are now. A static element uses the snapshot's
-    /// coordinates; a moved original, clone or placement carries its rigid transform (the walkthrough "as walked").
+    /// One thing to test: an element's triangles and bounds in the snapshot.
     /// </summary>
     public struct ClashItem
     {
         /// <summary>Index into <see cref="SceneData.Elements"/> (the source of the triangles).</summary>
         public int Element;
-
-        /// <summary>The walkthrough clone key of a clone / placement, else 0 (a model element, moved or not).</summary>
-        public int CloneKey;
-
-        /// <summary>True when <see cref="Transform"/> applies.</summary>
-        public bool HasTransform;
-
-        /// <summary>Snapshot → current position (row-vector convention, as <c>Vector3.Transform</c>).</summary>
-        public Matrix4x4 Transform;
 
         /// <summary>The current bounds (scene-local metres).</summary>
         public Aabb Bounds;
@@ -32,19 +22,9 @@ namespace BimGo.Clashes
         public static ClashItem Static(SceneData scene, int element) => new()
         {
             Element = element,
-            Transform = Matrix4x4.Identity,
             Bounds = scene.Elements[element].Bounds
         };
 
-        /// <summary>A moved element, clone or placement: the source element's triangles under a transform.</summary>
-        public static ClashItem Moved(int element, Matrix4x4 transform, Aabb bounds, int cloneKey) => new()
-        {
-            Element = element,
-            CloneKey = cloneKey,
-            HasTransform = true,
-            Transform = transform,
-            Bounds = bounds
-        };
     }
 
     /// <summary>
@@ -55,7 +35,7 @@ namespace BimGo.Clashes
         /// <summary>The snapshot (triangles, element data).</summary>
         public SceneData Scene { get; init; }
 
-        /// <summary>Everything that can take part (one entry per element as walked; demolished / deleted left out).</summary>
+        /// <summary>Everything that can take part, one entry per extracted element.</summary>
         public ClashItem[] Items { get; init; }
 
         /// <summary>Set A: indices into <see cref="Items"/>.</summary>
@@ -340,7 +320,6 @@ namespace BimGo.Clashes
         private static bool Skipped(SceneData scene, in ClashItem a, in ClashItem b)
         {
             ElementRecord ea = scene.Elements[a.Element], eb = scene.Elements[b.Element];
-            if (a.CloneKey != 0 || b.CloneKey != 0) { return a.CloneKey == b.CloneKey && a.Element == b.Element; }
             if (a.Element == b.Element) { return true; }
             if (ea.Link != eb.Link) { return false; }
             return (ea.HostId != 0 && ea.HostId == eb.ElementId) || (eb.HostId != 0 && eb.HostId == ea.ElementId);
@@ -678,12 +657,6 @@ namespace BimGo.Clashes
                 for (int k = Math.Max(0, start); k + 2 < end; k += 3)
                 {
                     Vector3 p0 = vertices[indices[k]].Position, p1 = vertices[indices[k + 1]].Position, p2 = vertices[indices[k + 2]].Position;
-                    if (item.HasTransform)
-                    {
-                        p0 = Vector3.Transform(p0, item.Transform);
-                        p1 = Vector3.Transform(p1, item.Transform);
-                        p2 = Vector3.Transform(p2, item.Transform);
-                    }
                     Vector3 min = Vector3.Min(p0, Vector3.Min(p1, p2)), max = Vector3.Max(p0, Vector3.Max(p1, p2));
                     if (min.X > query.Max.X || max.X < query.Min.X || min.Y > query.Max.Y || max.Y < query.Min.Y || min.Z > query.Max.Z || max.Z < query.Min.Z) { continue; }
                     output.Add(ClashTriangle.Make(p0 - centre, p1 - centre, p2 - centre));
@@ -697,7 +670,7 @@ namespace BimGo.Clashes
                 int triangles = (e.OpaqueCount + e.TransparentCount) / 3;
                 if (triangles < TREE_MIN_TRIANGLES) { return null; }
 
-                // Keyed by item (a moved original and its clone sit in different places)
+                // Keyed by item index.
                 if (_trees.TryGetValue(itemIndex, out Lazy<TriangleTree> existing)) { return existing.Value; }
                 if (Interlocked.Read(ref _treeTriangles) + triangles > TREE_TRIANGLE_BUDGET) { return null; }
 

@@ -5,7 +5,7 @@ namespace BimGo.Scene
 {
     /// <summary>
     /// Where a snapshot came from. Written into every .bimgo manifest so a file can be matched back to its model
-    /// (by <see cref="ModelKey"/>) and so journal edits can later be pushed into a live session of the same model.
+    /// (by <see cref="ModelKey"/>), so clash data can be matched to the originating model.
     /// </summary>
     public sealed class ModelProvenance
     {

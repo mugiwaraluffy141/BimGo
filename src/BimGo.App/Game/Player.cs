@@ -75,13 +75,7 @@ namespace BimGo.Game
         /// Applies mouse look.
         /// </summary>
         /// <summary>
-        /// Gamepad sprint (build B): the stick click toggles it while moving; the session clears it when the stick
-        /// comes back to the centre.
-        /// </summary>
-        public bool PadSprint { get; set; }
-
-        /// <summary>
-        /// Turns by angles (radians; gamepad look): positive yaw turns left, positive pitch looks up.
+        /// Turns by angles (radians): positive yaw turns left, positive pitch looks up.
         /// </summary>
         public void Turn(float yaw, float pitch)
         {
@@ -151,7 +145,7 @@ namespace BimGo.Game
         /// <param name="dt">Tick length.</param>
         /// <param name="input">This frame's input.</param>
         /// <param name="inputEnabled">False freezes the player's own keys.</param>
-        /// <param name="upAction">What flies up (clash mode uses its own keys so the gamepad's A still clicks).</param>
+        /// <param name="upAction">What flies up.</param>
         /// <param name="downAction">What flies down / crouches.</param>
         /// <param name="moves">Round K-B: the move and run actions (forward, back, left, right, run), or null for the walking
         /// ones (the path editor flies on its own: its ← / → pick keys).</param>
@@ -164,7 +158,7 @@ namespace BimGo.Game
             bool run = false, up = false, down = false;
             if (inputEnabled)
             {
-                // Keys read 0 or 1 (as before); a gamepad stick anything in between (build B)
+                // Read keyboard and mouse actions.
                 if (moves != null && moves.Length >= 5)
                 {
                     forward = input.Axis(moves[0]) - input.Axis(moves[1]);
@@ -175,7 +169,7 @@ namespace BimGo.Game
                 {
                     forward = input.Axis(InputAction.MoveForward) - input.Axis(InputAction.MoveBack);
                     strafe = input.Axis(InputAction.MoveRight) - input.Axis(InputAction.MoveLeft);
-                    run = input.Down(InputAction.Run) || PadSprint;
+                    run = input.Down(InputAction.Run);
                 }
                 up = input.Down(upAction);
                 down = input.Down(downAction);
@@ -222,19 +216,6 @@ namespace BimGo.Game
             _visualZ = feet.Z;
             if (yaw.HasValue) { Yaw = yaw.Value; }
             if (pitch.HasValue) { Pitch = pitch.Value; }
-        }
-
-        /// <summary>
-        /// Rotates the horizontal velocity (portals keep relative motion).
-        /// </summary>
-        public void RotateVelocity(float angle, float minimumSpeedAlong, Vector3 exitDirection)
-        {
-            Vector3 v = Controller.Velocity;
-            float c = MathF.Cos(angle), s = MathF.Sin(angle);
-            var rotated = new Vector3(v.X * c - v.Y * s, v.X * s + v.Y * c, v.Z);
-            float along = Vector3.Dot(new Vector3(rotated.X, rotated.Y, 0f), exitDirection);
-            if (along < minimumSpeedAlong) { rotated += exitDirection * (minimumSpeedAlong - along); }
-            Controller.Velocity = rotated;
         }
 
         /// <summary>

@@ -357,8 +357,8 @@ namespace BimGo.Game
             if (element >= 0 && element < Scene.Elements.Length)
             {
                 ElementRecord found = Scene.Elements[element];
-                record.ElementId = found.IsLinked || found.IsLibraryTemplate ? -1 : found.ElementId;
-                record.ElementUniqueId = found.IsLinked || found.IsLibraryTemplate || string.IsNullOrEmpty(found.UniqueId) ? null : found.UniqueId;
+                record.ElementId = found.IsLinked ? -1 : found.ElementId;
+                record.ElementUniqueId = found.IsLinked || string.IsNullOrEmpty(found.UniqueId) ? null : found.UniqueId;
             }
         }
 
@@ -379,7 +379,7 @@ namespace BimGo.Game
                         for (int e = 0; e < Scene.Elements.Length; e++)
                         {
                             string guid = Scene.Elements[e].IfcGuid;
-                            if (!string.IsNullOrEmpty(guid) && !Scene.Elements[e].IsLibraryTemplate) { byIfcGuid.TryAdd(guid, e); }
+                            if (!string.IsNullOrEmpty(guid)) { byIfcGuid.TryAdd(guid, e); }
                         }
                     }
                     if (byIfcGuid.TryGetValue(component.IfcGuid, out int index)) { return index; }

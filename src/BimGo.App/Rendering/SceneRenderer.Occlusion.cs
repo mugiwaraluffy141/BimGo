@@ -8,7 +8,7 @@ namespace BimGo.Rendering
     /// <summary>
     /// Round Y-D1: occlusion culling of the main view, with GL occlusion queries.
     /// <list type="bullet">
-    /// <item>Each frame (main view only: never photos, videos, clash pictures, probes, reflections or shadows), after
+    /// <item>Each frame (main view only: never thumbnails, clash pictures, probes, reflections or shadows), after
     /// the opaque scene, the dynamic elements, the section caps and the ground are drawn, every chunk in view that is due
     /// (<see cref="OcclusionState"/>) gets an <c>ANY_SAMPLES_PASSED</c> query of its box (grown by
     /// <see cref="OcclusionState.MARGIN"/>), with colour and depth writes off.</item>
@@ -116,7 +116,7 @@ namespace BimGo.Rendering
 
         /// <summary>
         /// Starts a frame. For the main view (<paramref name="mainView"/>, culling on): reads the answers that are in and
-        /// lets the opaque, AO and transparent passes skip the hidden chunks. Other frames (photos, videos, clash
+        /// lets the opaque, AO and transparent passes skip the hidden chunks. Other frames (thumbnails, clash
         /// pictures) draw everything and leave the state alone. Call before <see cref="UpdateScreenEffects"/>.
         /// </summary>
         public void BeginOcclusionFrame(FpsCamera camera, bool mainView)

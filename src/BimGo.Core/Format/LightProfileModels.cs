@@ -67,14 +67,12 @@ namespace BimGo.Format
 
         /// <summary>
         /// A fixture's key: its UniqueId (or "id:" + ElementId), after its link instance's UniqueId and a "/" when it comes
-        /// from a link (the pattern of <see cref="EntourageSlot.InstanceKey"/>); null for an element without an
-        /// identity (a family library template).
+        /// from a link (the pattern is "link/element"); null for an element without a stable identity.
         /// </summary>
         public static string InstanceKeyOf(SceneData scene, int element)
         {
             if (scene?.Elements == null || element < 0 || element >= scene.Elements.Length) { return null; }
             ElementRecord e = scene.Elements[element];
-            if (e.IsLibraryTemplate) { return null; }
             string id = !string.IsNullOrEmpty(e.UniqueId) ? e.UniqueId : e.ElementId > 0 ? "id:" + e.ElementId.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
             if (id == null) { return null; }
             if (!e.IsLinked) { return id; }

@@ -451,9 +451,6 @@ namespace BimGo.Extraction
             /// <summary>The link's record in the snapshot (null for the host).</summary>
             public LinkInfo Info { get; init; }
 
-            /// <summary>Why linked elements can't be moved or copied (shown by the Gizmo / Clone guns).</summary>
-            public string ReadOnlyReason { get; init; }
-
             /// <summary>Material colours and glow by material id (ids are per document).</summary>
             public Dictionary<long, MaterialLook> MaterialLooks { get; } = new();
 
@@ -520,8 +517,7 @@ namespace BimGo.Extraction
                 Link = index,
                 Phases = phases,
                 Info = info,
-                LinkInstanceId = candidate.InstanceId,
-                ReadOnlyReason = $"In linked model “{info.Label}” (read-only)"
+                LinkInstanceId = candidate.InstanceId
             };
         }
 
@@ -695,8 +691,6 @@ namespace BimGo.Extraction
             int transparentStart = _indices.Count;
             foreach (int index in _tmpTransparent) { _indices.Add((uint)(index + vertexBase)); }
 
-            string blockReason = MoveBlockReasonOf(element, out Vector3 pivot);
-
             var record = new ElementRecord
             {
                 ElementId = element.Id.Ext_Value(),
@@ -714,9 +708,6 @@ namespace BimGo.Extraction
                 TransparentCount = _tmpTransparent.Count,
                 Bounds = bounds,
                 IsProxy = isProxy,
-                Movable = blockReason == null,
-                MoveBlockReason = blockReason,
-                Pivot = pivot,
                 Phase = PhaseResolver.RoleOf(element, _src.Phases),
                 Link = _src.Link
             };
@@ -1341,41 +1332,6 @@ namespace BimGo.Extraction
 
         /// <summary>Feet to metres without the scene offset (Revit internal / shared coordinates).</summary>
         private static Vector3 ToMetres(XYZ p) => p == null ? Vector3.Zero : new Vector3((float)(p.X * FT), (float)(p.Y * FT), (float)(p.Z * FT));
-
-        #endregion
-
-        #region Movability
-
-        /// <summary>
-        /// Decides whether the Gizmo / Clone guns may transform the element, and captures its rotation pivot.
-        /// Only point-based loadable family instances that Revit will let us move freely in plan qualify.
-        /// </summary>
-        /// <param name="element">The element.</param>
-        /// <param name="pivot">The location point in scene coordinates (zero when not movable).</param>
-        /// <returns>Null when movable, else a short reason for the HUD.</returns>
-        private string MoveBlockReasonOf(Element element, out Vector3 pivot)
-        {
-            pivot = Vector3.Zero;
-            if (_src.Link > 0) { return _src.ReadOnlyReason; }
-            try
-            {
-                if (element is not FamilyInstance instance) { return "Not a loadable family"; }
-                if (instance.Symbol?.Family is Family family && family.IsInPlace) { return "In-place family"; }
-                if (instance.SuperComponent != null) { return "Nested in another family"; }
-                if (element.GroupId != ElementId.InvalidElementId) { return "Part of a group"; }
-                if (element.Pinned) { return "Pinned"; }
-                if (instance.Host is Wall) { return "Hosted by a wall"; }
-                if (element.Location is not LocationPoint location) { return "No location point"; }
-
-                pivot = ToScenePoint(location.Point);
-                return null;
-            }
-            catch (Exception ex)
-            {
-                Utilities.Log_Utils.Write($"Movability check failed for {element.Id.Ext_Value()}: {ex.Message}");
-                return "Unknown";
-            }
-        }
 
         #endregion
 

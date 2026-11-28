@@ -7,9 +7,9 @@ using BimGo.Scene;
 namespace BimGo.Game
 {
     /// <summary>
-    /// Eye-height presets (tour round): standing, seated / wheelchair and child, picked in the pause menu (right column)
-    /// and remembered in settings with each preset's height. The capsule follows the eye (collision, headroom, crouch);
-    /// the step-up height stays the same. Bookmarks keep the eye height they were saved at: GO and the tour use it.
+    /// Eye-height presets: standing, seated / wheelchair and child, picked in the pause menu (right column) and
+    /// remembered in settings with each preset's height. The capsule follows the eye (collision, headroom, crouch);
+    /// the step-up height stays the same. Bookmarks keep the eye height they were saved at.
     /// </summary>
     internal sealed partial class GameSession
     {

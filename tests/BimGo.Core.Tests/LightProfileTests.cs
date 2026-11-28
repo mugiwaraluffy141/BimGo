@@ -540,8 +540,7 @@ TILT=NONE
                     new ElementRecord { ElementId = 11, UniqueId = "host-uid" },
                     new ElementRecord { ElementId = 12, UniqueId = "linked-uid", Link = 1 },
                     new ElementRecord { ElementId = 13, UniqueId = "other-uid", Link = 2 },
-                    new ElementRecord { ElementId = 14, UniqueId = "" },
-                    new ElementRecord { IsLibraryTemplate = true }
+                    new ElementRecord { ElementId = 14, UniqueId = "" }
                 },
                 Links = new[] { new LinkInfo { Index = 1, InstanceUniqueId = "link-instance" }, new LinkInfo { Index = 2 } }
             };
@@ -549,7 +548,7 @@ TILT=NONE
             Assert.AreEqual("link-instance/linked-uid", LightProfileDocument.InstanceKeyOf(scene, 1));
             Assert.AreEqual("link:2/other-uid", LightProfileDocument.InstanceKeyOf(scene, 2));
             Assert.AreEqual("id:14", LightProfileDocument.InstanceKeyOf(scene, 3));
-            Assert.IsNull(LightProfileDocument.InstanceKeyOf(scene, 4), "library templates have no identity");
+            Assert.IsNull(LightProfileDocument.InstanceKeyOf(scene, 4));
             Assert.IsNull(LightProfileDocument.InstanceKeyOf(scene, 9));
         }
 

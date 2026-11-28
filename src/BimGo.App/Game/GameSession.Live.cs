@@ -30,7 +30,7 @@ namespace BimGo.Game
         #region Host requests
 
         /// <summary>
-        /// Ends the session for a reason (the app switches model or reloads). Unsaved changes are still confirmed;
+        /// Ends the session for a reason (the app switches model or reloads). Unsaved review changes are confirmed;
         /// cancelling keeps the session running.
         /// </summary>
         public void RequestEnd(SessionEndReason reason)
@@ -92,7 +92,7 @@ namespace BimGo.Game
 
             if (_live.SnapshotReady && !_endRequested && !_reloadAnnounced)
             {
-                bool busy = EditsPending > 0 || _guns[_activeGun].CapturesInput || IsEditingComment;
+                bool busy = _guns[_activeGun].CapturesInput || IsEditingComment;
                 if (busy) { return; }
 
                 _reloadAnnounced = true;
@@ -115,11 +115,6 @@ namespace BimGo.Game
                 Toast("Not connected to Revit", important: true);
                 return;
             }
-            if (EditsPending > 0)
-            {
-                Toast("Waiting for Revit to finish your edits first");
-                return;
-            }
             if (_live.Refreshing)
             {
                 Toast("Revit is already extracting a fresh snapshot…");
@@ -137,8 +132,7 @@ namespace BimGo.Game
         /// Selects and shows an element in Revit (Scan gun, R).
         /// </summary>
         /// <param name="element">The source element index.</param>
-        /// <param name="dynamicId">The dynamic instance id, or 0 for a static element.</param>
-        public void ShowInRevit(int element, int dynamicId)
+        public void ShowInRevit(int element)
         {
             if (element < 0) { return; }
             if (_live == null)
@@ -164,14 +158,9 @@ namespace BimGo.Game
                 }
                 revitId = link.InstanceId;
             }
-            if (dynamicId > 0)
-            {
-                DynamicInstance instance = Dynamics.Find(dynamicId);
-                revitId = instance?.RevitId ?? 0;
-            }
             if (revitId <= 0)
             {
-                Toast("That clone hasn't been created in Revit yet");
+                Toast("That element has no Revit id");
                 return;
             }
 

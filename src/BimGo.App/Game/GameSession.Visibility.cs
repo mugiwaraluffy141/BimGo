@@ -7,7 +7,7 @@ namespace BimGo.Game
 {
     /// <summary>
     /// Walkthrough-only visibility: elements hidden with the Scan gun (I), category isolation (Shift+I), and the
-    /// category / link toggles of the pause menu. None of it edits the model or enters the journal; it is saved with
+    /// category / link toggles of the pause menu. None of it edits the model; it is saved with
     /// the model (visibility.json in a .bimgo, or a sidecar beside the Revit model in live sessions) and restored on
     /// open. SHOW ALL in the pause menu brings everything back.
     /// </summary>
@@ -132,13 +132,11 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Replaces what is hidden with a saved state (bookmark GO and the tour): everything is shown, then the state's
+        /// Replaces what is hidden with a saved state (bookmark GO): everything is shown, then the state's
         /// categories, links and elements are hidden. The ground plane and the section are left alone.
         /// </summary>
         /// <param name="saved">The state (an empty one shows everything).</param>
-        /// <param name="record">True to record the change for saving (GO); false for the tour, which puts the
-        /// walkthrough's own state back when it ends.</param>
-        private void ApplyVisibility(VisibilitySettings saved, bool record)
+        private void ApplyVisibility(VisibilitySettings saved)
         {
             for (int e = 0; e < _userHidden.Length && _userHiddenCount > 0; e++)
             {
@@ -149,7 +147,7 @@ namespace BimGo.Game
             _isolateBackup = null;
             ApplyHiddenLists(saved);
             RefreshMasks();
-            if (record) { VisibilityChanged(); }
+            VisibilityChanged();
         }
 
         /// <summary>
@@ -262,9 +260,9 @@ namespace BimGo.Game
             _userHidden[element] = hidden;
             _userHiddenCount += hidden ? 1 : -1;
             _sceneRevision++;
-            _renderer.SetElementHidden(element, hidden || _hidden[element] || ProfileHides(element));
+            _renderer.SetElementHidden(element, hidden || ProfileHides(element));
 
-            bool visible = !hidden && !_hidden[element] && !ProfileHides(element) && _groupVisible[Rendering.SceneBatches.GroupOf(Scene.Elements[element])];
+            bool visible = !hidden && !ProfileHides(element) && _groupVisible[Rendering.SceneBatches.GroupOf(Scene.Elements[element])];
             _pickMask[element] = visible;
             _collisionMask[element] = visible && Scene.Elements[element].CategoryIndex != _doorCategory;
         }
@@ -273,17 +271,9 @@ namespace BimGo.Game
         /// Scan gun, I: hides the target in the walkthrough only.
         /// </summary>
         /// <param name="element">The element.</param>
-        /// <param name="dynamicId">The moved / cloned instance under the crosshair, or 0.</param>
-        public void HideElement(int element, int dynamicId)
+        public void HideElement(int element)
         {
             if (element < 0) { return; }
-            if (dynamicId > 0)
-            {
-                Sound.Play(SoundId.Error);
-                Toast("Moved or cloned elements can't be hidden: demolish the clone, or undo the move", important: true);
-                return;
-            }
-
             SetUserHidden(element, true);
             VisibilityChanged();
             Sound.Play(SoundId.UiClick);

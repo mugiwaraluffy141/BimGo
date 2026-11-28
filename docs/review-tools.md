@@ -14,7 +14,7 @@ saved with the model and in bookmarks, comments and BCF.
 
 **Shift+C** shows the active colour profile; **SETTINGS → APPEARANCE → Colour profiles** sets them up. Colour by a field
 (category, family, type, level, phase, model) or any extracted Revit parameter, by number ranges, or by clash search
-set; make the rest ghosted, normal or one colour; rows can be see-through or hidden. The legend can go into photos.
+set; make the rest ghosted, normal or one colour; rows can be see-through or hidden. The legend can go into screenshots.
 
 ![A colour profile by fire rating](images/review-colour-profile.png)
 

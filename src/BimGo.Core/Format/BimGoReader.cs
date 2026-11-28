@@ -2,7 +2,6 @@ using System.IO.Compression;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using BimGo.Edits;
 using BimGo.Scene;
 
 // The class belongs to the Format namespace
@@ -120,10 +119,10 @@ namespace BimGo.Format
                 }
 
                 ModelDto model = ReadJson<ModelDto>(zip, BimGoFormat.ENTRY_MODEL, required: true);
-                ElementsDto elements = ReadJson<ElementsDto>(zip, BimGoFormat.ENTRY_ELEMENTS, required: true);
+                ElementsDto elements = ReadElements(zip, out bool[] legacyTemplates);
+                bool hasLegacyTemplates = legacyTemplates.Any(x => x);
                 ParametersDto parameters = ReadJson<ParametersDto>(zip, BimGoFormat.ENTRY_PARAMETERS, required: false);
                 CommentDocument comments = ReadJson<CommentDocument>(zip, BimGoFormat.ENTRY_COMMENTS, required: false) ?? new CommentDocument();
-                JournalDto journal = ReadJson<JournalDto>(zip, BimGoFormat.ENTRY_JOURNAL, required: false) ?? new JournalDto();
                 BookmarkDocument bookmarks = (ReadJson<BookmarkDocument>(zip, BimGoFormat.ENTRY_BOOKMARKS, required: false) ?? new BookmarkDocument()).Clean();
                 SunSettings sun = ReadJson<SunSettings>(zip, BimGoFormat.ENTRY_SUN, required: false)?.Clean();
                 VisibilitySettings visibility = ReadJson<VisibilitySettings>(zip, BimGoFormat.ENTRY_VISIBILITY, required: false)?.Clean();
@@ -131,30 +130,26 @@ namespace BimGo.Format
                 ReadIesTexts(zip, lighting); // Round X-D1
                 LightProfileDocument lightProfiles = ReadOptionalJson<LightProfileDocument>(zip, BimGoFormat.ENTRY_LIGHT_PROFILES)?.Clean(); // Round X-D1
                 MaterialsDto materials = ReadOptionalJson<MaterialsDto>(zip, BimGoFormat.ENTRY_MATERIALS);
-                LibraryDto library = ReadOptionalJson<LibraryDto>(zip, BimGoFormat.ENTRY_LIBRARY);
                 GridsDto grids = ReadOptionalJson<GridsDto>(zip, BimGoFormat.ENTRY_GRIDS); // grids round A
                 RoomDataDto roomData = ReadOptionalJson<RoomDataDto>(zip, BimGoFormat.ENTRY_ROOMS); // Round Z-A
-                EntourageSlotsDto slots = ReadOptionalJson<EntourageSlotsDto>(zip, BimGoFormat.ENTRY_ENTOURAGE_SLOTS); // Round X-B2
-                CameraPathDocument paths = ReadOptionalJson<CameraPathDocument>(zip, BimGoFormat.ENTRY_PATHS)?.Clean(); // Round K
                 MeasurementDocument measurements = ReadOptionalJson<MeasurementDocument>(zip, BimGoFormat.ENTRY_MEASUREMENTS)?.Clean(); // Round Y-A
-                EntourageDocument entourage = ReadOptionalJson<EntourageDocument>(zip, BimGoFormat.ENTRY_ENTOURAGE)?.Clean(); // Round X-B
-                var entourageImages = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-                if (entourage != null)
-                {
-                    foreach (EntourageType type in entourage.Types)
-                    {
-                        byte[] png = ReadBytes(zip, BimGoFormat.ENTOURAGE_FOLDER + type.Image);
-                        if (png != null && png.Length <= BimGoFormat.MAX_ENTOURAGE_IMAGE_BYTES) { entourageImages[type.Image] = png; }
-                    }
-                }
                 progress?.Step(0.1);
                 progress?.ThrowIfCancelled();
                 ReadGeometry(zip, out SceneVertex[] vertices, out uint[] indices, progress);
                 progress?.ThrowIfCancelled();
 
-                MaterialData materialData = ReadMaterials(zip, materials, vertices.Length);
-                SceneData scene = BuildScene(path, manifest, model, elements, parameters, vertices, indices, settings ?? new LaunchSettings(), lighting, materialData,
-                    records => BuildLibrary(zip, library, records, vertices.Length), grids, slots, roomData);
+                int oldVertexCount = vertices.Length;
+                int[] vertexMap = null;
+                if (hasLegacyTemplates)
+                {
+                    SanitizeLegacyTemplates(elements, legacyTemplates, parameters, lighting, model, ref vertices, ref indices,
+                        out vertexMap);
+                }
+
+                MaterialData materialData = ReadMaterials(zip, materials, oldVertexCount, vertices.Length,
+                    hasLegacyTemplates ? vertexMap : null);
+                if (hasLegacyTemplates) { RemapEmissive(lighting, vertexMap); }
+                SceneData scene = BuildScene(path, manifest, model, elements, parameters, vertices, indices, settings ?? new LaunchSettings(), lighting, materialData, grids, roomData);
                 comments.Comments ??= new List<CommentRecord>();
                 comments.Comments.RemoveAll(c => c == null || string.IsNullOrWhiteSpace(c.Text));
                 foreach (CommentRecord comment in comments.Comments)
@@ -171,17 +166,13 @@ namespace BimGo.Format
                 }
 
                 Utilities.Log_Utils.Write($"Read {path}: {scene.Elements.Length} elements, {scene.TriangleCount} triangles, " +
-                    $"{comments.Comments.Count} comments, {journal.Entries?.Count ?? 0} journal entries, {bookmarks.Bookmarks.Count} bookmarks (format {manifest.FormatVersion}).");
+                    $"{comments.Comments.Count} comments, {bookmarks.Bookmarks.Count} bookmarks (format {manifest.FormatVersion}).");
 
                 return new BimGoDocument
                 {
                     Scene = scene,
                     Comments = comments,
-                    Journal = new EditJournal(journal.Entries),
                     Bookmarks = bookmarks,
-                    Paths = paths,
-                    Entourage = entourage,
-                    EntourageImages = entourageImages,
                     LightProfiles = lightProfiles,
                     Measurements = measurements,
                     Sun = sun,
@@ -204,10 +195,153 @@ namespace BimGo.Format
 
         #region Scene
 
+        /// <summary>Reads element records and detects only the retired dedicated-library marker in legacy JSON.</summary>
+        private static ElementsDto ReadElements(ZipArchive zip, out bool[] legacyTemplates)
+        {
+            ZipArchiveEntry entry = zip.GetEntry(BimGoFormat.ENTRY_ELEMENTS)
+                ?? throw new InvalidDataException($"The file is incomplete ({BimGoFormat.ENTRY_ELEMENTS} is missing).");
+            using Stream stream = entry.Open();
+            using JsonDocument document = JsonDocument.Parse(stream, new JsonDocumentOptions
+            {
+                AllowTrailingCommas = true,
+                CommentHandling = JsonCommentHandling.Skip
+            });
+            ElementsDto dto = document.RootElement.Deserialize<ElementsDto>(BimGoFormat.JSON_INDENTED)
+                ?? throw new InvalidDataException($"The file is damaged ({BimGoFormat.ENTRY_ELEMENTS} is empty).");
+            dto.Elements ??= new List<ElementDto>();
+            legacyTemplates = new bool[dto.Elements?.Count ?? 0];
+            JsonElement elements = default;
+            foreach (JsonProperty property in document.RootElement.EnumerateObject())
+            {
+                if (property.Name.Equals("elements", StringComparison.OrdinalIgnoreCase)) { elements = property.Value; break; }
+            }
+            if (elements.ValueKind == JsonValueKind.Array)
+            {
+                int index = 0;
+                foreach (JsonElement element in elements.EnumerateArray())
+                {
+                    if (element.ValueKind == JsonValueKind.Object && IsLegacyTemplate(element))
+                    {
+                        if (index < legacyTemplates.Length) { legacyTemplates[index] = true; }
+                    }
+                    index++;
+                }
+            }
+            return dto;
+        }
+
+        private static bool IsLegacyTemplate(JsonElement element)
+        {
+            foreach (JsonProperty property in element.EnumerateObject())
+            {
+                if ((property.Name.Equals("library", StringComparison.OrdinalIgnoreCase)
+                    || property.Name.Equals("isLibraryTemplate", StringComparison.OrdinalIgnoreCase))
+                    && property.Value.ValueKind == JsonValueKind.True) { return true; }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Removes old dedicated library-template records and compacts geometry and aligned payloads. The marker is
+        /// intentionally transient: no legacy library model is loaded or written.
+        /// </summary>
+        private static void SanitizeLegacyTemplates(ElementsDto elements, bool[] legacyTemplates, ParametersDto parameters, LightingDto lighting,
+            ModelDto model, ref SceneVertex[] vertices, ref uint[] indices, out int[] vertexMap)
+        {
+            List<ElementDto> source = elements.Elements;
+            SceneVertex[] sourceVertices = vertices;
+            uint[] sourceIndices = indices;
+            int[] localElementMap = Enumerable.Repeat(-1, source.Count).ToArray();
+            var kept = new List<ElementDto>(source.Count);
+            var compactIndices = new List<uint>(sourceIndices.Length);
+            var oldToNewVertex = Enumerable.Repeat(-1, sourceVertices.Length).ToArray();
+            var compactVertices = new List<SceneVertex>(sourceVertices.Length);
+            int[][] oldRows = parameters?.Rows;
+            var newRows = oldRows == null ? null : new List<int[]>();
+
+            for (int i = 0; i < source.Count; i++)
+            {
+                ElementDto dto = source[i] ?? new ElementDto();
+                if (i < legacyTemplates.Length && legacyTemplates[i]) { continue; }
+                localElementMap[i] = kept.Count;
+                kept.Add(dto);
+                if (newRows != null) { newRows.Add(i < oldRows.Length ? oldRows[i] : null); }
+                RemapRange(dto, true);
+                RemapRange(dto, false);
+            }
+
+            void RemapRange(ElementDto dto, bool opaque)
+            {
+                int[] range = opaque ? dto.Opaque : dto.Transparent;
+                if (range == null || range.Length < 2) { return; }
+                (int start, int count) = ValidRange(range, sourceIndices.Length);
+                int newStart = compactIndices.Count;
+                for (int n = start; n < start + count; n++)
+                {
+                    uint oldIndex = sourceIndices[n];
+                    if (oldIndex >= (uint)sourceVertices.Length)
+                    {
+                        throw new InvalidDataException($"The file is damaged (a triangle index points past the end of the vertex list: {oldIndex} of {sourceVertices.Length}).");
+                    }
+                    if (oldToNewVertex[oldIndex] < 0)
+                    {
+                        oldToNewVertex[oldIndex] = compactVertices.Count;
+                        compactVertices.Add(sourceVertices[oldIndex]);
+                    }
+                    compactIndices.Add((uint)oldToNewVertex[oldIndex]);
+                }
+                if (opaque) { dto.Opaque = count > 0 ? new[] { newStart, count } : null; }
+                else { dto.Transparent = count > 0 ? new[] { newStart, count } : null; }
+            }
+
+            if (newRows != null) { parameters.Rows = newRows.ToArray(); }
+            if (lighting?.Lights != null)
+            {
+                lighting.Lights = lighting.Lights.Where(light => light != null && light.Element >= 0 && light.Element < localElementMap.Length
+                        && localElementMap[light.Element] >= 0)
+                    .Select(light => { light.Element = localElementMap[light.Element]; return light; }).ToList();
+            }
+            elements.Elements = kept;
+            vertexMap = oldToNewVertex;
+            vertices = compactVertices.ToArray();
+            indices = compactIndices.ToArray();
+
+            if (model != null)
+            {
+                var bounds = Aabb.Empty;
+                foreach (ElementDto dto in kept) { bounds.Include(dto.BoundsMin); bounds.Include(dto.BoundsMax); }
+                if (bounds.IsValid) { model.BoundsMin = bounds.Min; model.BoundsMax = bounds.Max; }
+            }
+        }
+
+        private static void RemapEmissive(LightingDto lighting, int[] vertexMap)
+        {
+            if (lighting?.Emissive == null) { return; }
+            var colours = new uint[vertexMap.Length];
+            foreach (long[] run in lighting.Emissive)
+            {
+                if (run == null || run.Length < 3 || run[0] < 0 || run[1] <= 0) { continue; }
+                long end = Math.Min(vertexMap.Length, run[0] + run[1]);
+                for (long old = run[0]; old < end; old++)
+                {
+                    int mapped = vertexMap[old];
+                    if (mapped >= 0) { colours[mapped] = (uint)run[2]; }
+                }
+            }
+            var compact = new List<long[]>();
+            for (int i = 0; i < colours.Length;)
+            {
+                if (colours[i] == 0) { i++; continue; }
+                int start = i++;
+                while (i < colours.Length && colours[i] == colours[start]) { i++; }
+                compact.Add(new long[] { start, i - start, colours[start] });
+            }
+            lighting.Emissive = compact;
+        }
+
         private static SceneData BuildScene(string path, ManifestDto manifest, ModelDto model, ElementsDto elementsDto, ParametersDto parametersDto,
             SceneVertex[] vertices, uint[] indices, LaunchSettings settings, LightingDto lightingDto, MaterialData materials,
-            Func<ElementRecord[], LibraryData> buildLibrary = null, GridsDto gridsDto = null, EntourageSlotsDto slotsDto = null,
-            RoomDataDto roomDataDto = null)
+            GridsDto gridsDto = null, RoomDataDto roomDataDto = null)
         {
             IReadOnlyList<CategoryDef> catalog = CategoryCatalog.All;
             int genericIndex = CategoryCatalog.Find(CategoryCatalog.KEY_GENERIC)?.Index ?? 0;
@@ -259,14 +393,9 @@ namespace BimGo.Format
                     TransparentCount = transparentCount,
                     Bounds = new Aabb(dto.BoundsMin, dto.BoundsMax),
                     IsProxy = dto.Proxy,
-                    Movable = dto.Movable,
-                    MoveBlockReason = dto.Movable ? null : (dto.MoveBlockReason ?? "Not movable"),
-                    Pivot = dto.Pivot,
                     Phase = BimGoFormat.ParsePhaseRole(dto.Phase),
-                    Link = ValidLink(dto.Link, links.Length),
-                    IsLibraryTemplate = dto.Library == true
+                    Link = ValidLink(dto.Link, links.Length)
                 };
-                if (records[e].IsLibraryTemplate) { continue; } // hidden templates aren't part of the model's counts
                 counts[category]++;
                 loaded[category] = true;
             }
@@ -338,7 +467,7 @@ namespace BimGo.Format
             if (!bounds.IsValid)
             {
                 bounds = Aabb.Empty;
-                foreach (ElementRecord record in records) { if (!record.IsLibraryTemplate) { bounds.Include(record.Bounds); } }
+                foreach (ElementRecord record in records) { bounds.Include(record.Bounds); }
                 if (!bounds.IsValid) { bounds = new Aabb(new Vector3(-10, -10, 0), new Vector3(10, 10, 3)); }
             }
 
@@ -350,7 +479,6 @@ namespace BimGo.Format
                 Elements = records,
                 Levels = levels,
                 Grids = GridFiles.FromDto(gridsDto, links.Length),
-                EntourageSlots = EntourageSlots.FromDto(slotsDto, records.Length), // Round X-B2
                 Rooms = rooms.ToArray(),
                 Links = links,
                 PhaseId = model.PhaseId,
@@ -368,7 +496,6 @@ namespace BimGo.Format
                 Parameters = BuildParameters(parametersDto, records.Length),
                 Lighting = BuildLighting(lightingDto, vertices.Length, records.Length),
                 Materials = materials ?? MaterialData.Empty,
-                Library = buildLibrary?.Invoke(records) ?? LibraryData.Empty,
                 CategoryLoaded = loaded,
                 CategoryElementCounts = counts,
                 Settings = settings,
@@ -377,64 +504,6 @@ namespace BimGo.Format
                 SkippedCount = extraction.SkippedCount,
                 ExtractionTime = TimeSpan.FromSeconds(Math.Max(0, extraction.ExtractionSeconds))
             };
-        }
-
-        /// <summary>
-        /// The optional family library, validated: entries with a template must point at a template element (else
-        /// they are listed but not placeable), categories map onto this build's catalog (unknown ones are dropped),
-        /// previews are read once from library/. A damaged library is dropped, never failing the load.
-        /// </summary>
-        private static LibraryData BuildLibrary(ZipArchive zip, LibraryDto dto, ElementRecord[] records, int vertexCount)
-        {
-            if (dto?.Entries == null || dto.Entries.Count == 0) { return LibraryData.Empty; }
-            try
-            {
-                var entries = new List<LibraryEntry>();
-                var previews = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-                bool anyTemplate = false;
-                foreach (LibraryEntry entry in dto.Entries)
-                {
-                    if (entry == null || string.IsNullOrWhiteSpace(entry.TypeUniqueId)) { continue; }
-                    CategoryDef def = CategoryCatalog.Find(entry.Category);
-                    if (def == null) { continue; }
-                    entry.CategoryIndex = def.Index;
-                    entry.Family ??= string.Empty;
-                    entry.Type ??= string.Empty;
-                    entry.Placement ??= LibraryPlacement.OTHER;
-
-                    if (entry.Element >= 0 && (entry.Element >= records.Length || !records[entry.Element].IsLibraryTemplate))
-                    {
-                        entry.Element = -1;
-                    }
-                    if (entry.Element < 0 && entry.Placeable)
-                    {
-                        entry.Placeable = false;
-                        entry.Reason ??= "No geometry was captured for this type";
-                    }
-                    anyTemplate |= entry.Element >= 0;
-
-                    if (entry.Preview != null && !previews.ContainsKey(entry.Preview))
-                    {
-                        byte[] bytes = entry.Preview.StartsWith(BimGoFormat.LIBRARY_FOLDER, StringComparison.Ordinal) ? ReadBytes(zip, entry.Preview) : null;
-                        if (bytes != null) { previews[entry.Preview] = bytes; }
-                    }
-                    if (entry.Preview != null && !previews.ContainsKey(entry.Preview)) { entry.Preview = null; }
-                    entries.Add(entry);
-                }
-                if (entries.Count == 0) { return LibraryData.Empty; }
-
-                return new LibraryData
-                {
-                    Entries = entries.ToArray(),
-                    Previews = previews,
-                    VertexStart = anyTemplate ? BimGo.NumericCompat.Clamp(dto.VertexStart, 0, vertexCount) : vertexCount
-                };
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Utilities.Log_Utils.Write($"Family library ignored (damaged): {ex.Message}");
-                return LibraryData.Empty;
-            }
         }
 
         /// <summary>
@@ -536,7 +605,7 @@ namespace BimGo.Format
         /// count (else everything is dropped), indices past the table read as no material, and a texture whose image
         /// entry is missing reads as missing. Never throws: materials are decoration, never worth a failed load.
         /// </summary>
-        private static MaterialData ReadMaterials(ZipArchive zip, MaterialsDto dto, int vertexCount)
+        private static MaterialData ReadMaterials(ZipArchive zip, MaterialsDto dto, int sourceVertexCount, int vertexCount, int[] vertexMap)
         {
             if (dto?.Materials == null || dto.Materials.Count == 0) { return MaterialData.Empty; }
             try
@@ -557,14 +626,24 @@ namespace BimGo.Format
                     if (header.ReadInt32() > BimGoFormat.MATERIAL_VERSION) { throw new InvalidDataException("material.bin from a newer BimGo"); }
                     int count = header.ReadInt32();
                     int flags = header.ReadInt32();
-                    if (count != vertexCount) { throw new InvalidDataException($"material.bin has {count} vertices, the geometry {vertexCount}"); }
+                    if (count != sourceVertexCount) { throw new InvalidDataException($"material.bin has {count} vertices, the geometry {sourceVertexCount}"); }
 
-                    indices = new ushort[count];
-                    stream.ReadExactly(MemoryMarshal.AsBytes(indices.AsSpan()));
+                    ushort[] sourceIndices = new ushort[count];
+                    stream.ReadExactly(MemoryMarshal.AsBytes(sourceIndices.AsSpan()));
+                    indices = vertexMap == null ? sourceIndices : new ushort[vertexCount];
+                    if (vertexMap != null)
+                    {
+                        for (int i = 0; i < vertexMap.Length; i++) { if (vertexMap[i] >= 0) { indices[vertexMap[i]] = sourceIndices[i]; } }
+                    }
                     if ((flags & 1) != 0)
                     {
-                        uvs = new Vector2[count];
-                        stream.ReadExactly(MemoryMarshal.AsBytes(uvs.AsSpan()));
+                        Vector2[] sourceUvs = new Vector2[count];
+                        stream.ReadExactly(MemoryMarshal.AsBytes(sourceUvs.AsSpan()));
+                        uvs = vertexMap == null ? sourceUvs : new Vector2[vertexCount];
+                        if (vertexMap != null)
+                        {
+                            for (int i = 0; i < vertexMap.Length; i++) { if (vertexMap[i] >= 0) { uvs[vertexMap[i]] = sourceUvs[i]; } }
+                        }
                         for (int i = 0; i < uvs.Length; i++)
                         {
                             if (!BimGo.NumericCompat.IsFinite(uvs[i].X) || !BimGo.NumericCompat.IsFinite(uvs[i].Y)) { uvs[i] = Vector2.Zero; }

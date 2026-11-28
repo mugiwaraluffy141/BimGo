@@ -14,14 +14,9 @@ namespace BimGo.Scene
         ScanGun,
         MeasureGun,
         CommentGun,
-        DemolishGun,
-        GizmoGuns,
-        Holding,
         Markup,
         SectionEditor,
-        PhotoMode,
         SunPanel,
-        Tour,
 
         /// <summary>Clash mode (Round C-B): the docked clash list, free cursor, flying.</summary>
         Clashes,
@@ -29,11 +24,6 @@ namespace BimGo.Scene
         /// <summary>The Settings panel's own key.</summary>
         PauseMenu,
 
-        /// <summary>The 3D camera path editor (flythroughs).</summary>
-        PathEditor,
-
-        /// <summary>Round Z-C: kiosk mode (opened from a kiosk shortcut): visitors walk, fly and look; this leaves it.</summary>
-        Kiosk,
 
         /// <summary>Keys that can't be rebound (Esc, menus and panels' mouse, Alt+F4). Listed for reference and clash checks.</summary>
         Fixed,
@@ -71,7 +61,7 @@ namespace BimGo.Scene
         None = 0,
 
         // General
-        Help, Fullscreen, Screenshot, HideUi, Minimap, Refresh, Save, SaveAs, Undo, Redo,
+        Help, Fullscreen, Screenshot, HideUi, Minimap, Refresh, Save, SaveAs,
         RevitViewNew, RevitViewUpdate, // Round X-E: a Revit view from here (live)
 
         // Movement
@@ -79,51 +69,37 @@ namespace BimGo.Scene
         LookUp, LookDown, LookLeft, LookRight,
 
         // Guns
-        Gun1, Gun2, Gun3, Gun4, Gun5, Gun6, Gun7, Gun8, Gun9, PreviousGun, NextGun, GunPrimary, GunSecondary, ClearMarkers, GunWheel,
-        GunModePrevious, GunModeNext, Unarmed,
+        Gun1, Gun2, Gun4, GunPrimary, GunSecondary, ClearMarkers, Unarmed,
 
         // Views and tools
         AddBookmark, Bookmark1, Bookmark2, Bookmark3, Bookmark4, Bookmark5, Bookmark6, Bookmark7, Bookmark8, Bookmark9,
-        Coordinates, Lights, Shadows, SunPanel, SunEarlier, SunEarlierFine, SunLater, SunLaterFine, SunStudy, PhotoMode,
+        Coordinates, Lights, Shadows, SunPanel, SunEarlier, SunEarlierFine, SunLater, SunLaterFine,
         SectionBox, SectionPlane, SectionClear, ClashMode, GridsPanel, GridsCycle, ColourProfile,
-        MediaPanel, // Round K-A
-        PathEditMode, // Round K-B
         FixtureProfile, // Round Y-C2: the aimed fixture's own light profile
         RoomTags, // Round Z-A: floating room tags on / off
 
         // Gun keys
-        ScanSelectInRevit, ScanHide, ScanIsolate, MeasureNormal, CommentEdit, DemolishMode, GizmoSnap, GizmoDrop,
+        ScanSelectInRevit, ScanHide, ScanIsolate, MeasureNormal, CommentEdit,
         MeasureShowAll, MeasureExport, // Round Y-A: saved measurements
-
-        // Holding an element (Gizmo / Clone / Place locked on)
-        HoldUp, HoldDown, HoldRotate, HoldStepDown, HoldStepUp, HoldFine, HoldSnapInvert,
-        HoldScale, // Round X-B3: the Place gun (entourage): hold + wheel resizes the aimed billboard
 
         // Markup editor
         MarkupArrow, MarkupBox, MarkupEllipse, MarkupPen, MarkupText,
         MarkupColour1, MarkupColour2, MarkupColour3, MarkupColour4, MarkupColour5, MarkupUndo, MarkupRedo, MarkupSave,
 
-        // Section box editor, photo mode, sun panel, tour
-        SectionFreeDrag, PhotoTake, SunPlay, TourPause, TourNext, TourPrevious,
+        // Section box editor and sun panel
+        SectionFreeDrag, SunPlay,
 
         // Clash mode (Round C-B)
         ClashNext, ClashPrevious, ClashFrame, ClashStatusNew, ClashStatusActive, ClashStatusReviewed, ClashStatusApproved,
         ClashStatusResolved, ClashSelectInRevit, ClashFlyUp, ClashFlyDown, ClashView, ClashSectionToggle,
         ClashSelectAll, ClashPictures, ClashGroup, ClashUngroup,
-        ClashPickPoints, ClashStatusCycle, // polish round P-B
+        ClashPickPoints,
 
         // Settings panel
         MenuPreview,
 
-        // Path editor
-        PathAddKey, PathDeleteKey, PathPreview, PathPreviousKey, PathNextKey,
-        PathSetKey, PathMoveForward, PathMoveBack, PathMoveLeft, PathMoveRight, PathFlyUp, PathFlyDown, PathFlyFast, PathUndo, // Round K-B
-
-        // Kiosk mode (Round Z-C)
-        KioskExit,
-
         // Fixed (not rebindable)
-        Back, CloseWindow, Click, DragLook, FineAdjust, PhotoZoom, OpenFile, PadClick, PadMenuBack,
+        Back, CloseWindow, Click, DragLook, FineAdjust, OpenFile,
 
         // Clash setup (appended to preserve existing numeric action values too)
         SetupRename, SetupCopy, SetupPaste, SetupDelete, SetupContextMenu,
@@ -171,9 +147,6 @@ namespace BimGo.Scene
 
         /// <summary>Default bindings (primary first).</summary>
         public IReadOnlyList<KeyChord> Defaults { get; }
-
-        /// <summary>Default gamepad binding (build B; None when the gamepad has none).</summary>
-        public KeyChord PadDefault { get; internal set; }
 
         /// <summary>True when it can't be rebound.</summary>
         public bool IsFixed { get; }
@@ -230,8 +203,8 @@ namespace BimGo.Scene
     }
 
     /// <summary>
-    /// One row of the generated F1 sheet (polish round P-B): a short label and the actions whose keys it shows. Several
-    /// actions read as one row (move: WASD / LS; status 1–5); <see cref="KeyText"/> stands in for the key column when the
+    /// One row of the generated F1 sheet: a short label and the actions whose keys it shows. Several
+    /// actions read as one row (move: WASD; status 1–5); <see cref="KeyText"/> stands in for the key column when the
     /// keyboard side isn't a binding (looking with the mouse).
     /// </summary>
     public sealed class HelpEntry
@@ -249,12 +222,12 @@ namespace BimGo.Scene
         /// <summary>Fixed key-column text (null: the actions' keys).</summary>
         public string KeyText { get; }
 
-        /// <summary>The actions shown (their keys and gamepad buttons).</summary>
+        /// <summary>The actions shown by this row.</summary>
         public IReadOnlyList<InputAction> Actions { get; }
     }
 
     /// <summary>
-    /// A default that changed in a controls defaults version (polish round P-B): a new action, or new keys or gamepad
+    /// A default that changed in a controls defaults version: a new action or new keys
     /// binding for an existing one. The app shows a one-time toast and NEW / CHANGED tags for the versions a user hasn't
     /// seen (settings <c>ControlsDefaultsVersion</c>).
     /// </summary>
@@ -295,8 +268,13 @@ namespace BimGo.Scene
         // Exact names only (Enum.TryParse would also take numbers and comma lists)
         private static readonly Dictionary<string, InputAction> BY_ID = DEFS.ToDictionary(d => d.Id, d => d.Action, StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>The gun selection action for gun slot 0–8.</summary>
-        public static InputAction GunAction(int index) => (InputAction)((int)InputAction.Gun1 + BimGo.NumericCompat.Clamp(index, 0, 8));
+        /// <summary>The selection action for one of the three retained tools.</summary>
+        public static InputAction GunAction(int index) => index switch
+        {
+            <= 0 => InputAction.Gun1,
+            1 => InputAction.Gun2,
+            _ => InputAction.Gun4
+        };
 
         /// <summary>The go-to-bookmark action for bookmark 0–8.</summary>
         public static InputAction BookmarkAction(int index) => (InputAction)((int)InputAction.Bookmark1 + BimGo.NumericCompat.Clamp(index, 0, 8));
@@ -324,8 +302,6 @@ namespace BimGo.Scene
             Add(InputAction.Refresh, c, "Refresh from Revit (live)", P, "F5");
             Add(InputAction.Save, c, "Save", P, "Ctrl+S");
             Add(InputAction.SaveAs, c, "Save as", P, "Ctrl+Shift+S");
-            Add(InputAction.Undo, c, "Undo (files)", P, "Ctrl+Z");
-            Add(InputAction.Redo, c, "Redo (files)", P, "Ctrl+Y", "Ctrl+Shift+Z");
             Add(InputAction.RevitViewNew, c, "New Revit view from here (live)", P, "Shift+F5"); // Round X-E
             Add(InputAction.RevitViewUpdate, c, "Update Revit's active view to here (live)", P, "Alt+F5");
 
@@ -358,24 +334,19 @@ namespace BimGo.Scene
             Add(InputAction.LookLeft, c, "Look left", H);
             Add(InputAction.LookRight, c, "Look right", H);
 
-            // Legacy movement actions remain bound for kiosk mode.
             Add(InputAction.Jump, c, "Jump (flying: up)", H, "Space");
             Add(InputAction.Crouch, c, "Crouch (flying: down)", H, "Ctrl");
             Add(InputAction.Fly, c, "Fly / walk (no-clip)", P, "V");
 
             // Review tools
             c = InputContext.Guns;
-            string[] guns = { "Scan", "Measure (again: next mode)", "Portal", "Comment", "Teleport", "Demolish", "Gizmo", "Clone", "Place" };
-            for (int i = 0; i < 9; i++) { Add(GunAction(i), c, "Tool " + (i + 1) + ": " + guns[i], P, (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)); }
-            Add(InputAction.PreviousGun, c, "Previous review tool", P, "Shift+WheelUp");
-            Add(InputAction.NextGun, c, "Next review tool", P, "Shift+WheelDown");
-            Add(InputAction.GunModePrevious, c, "Previous Measure mode", P, "WheelUp");
-            Add(InputAction.GunModeNext, c, "Next Measure mode", P, "WheelDown");
+            Add(InputAction.Gun1, c, "Tool 1: Scan", P, "1");
+            Add(InputAction.Gun2, c, "Tool 2: Measure (again: next mode)", P, "2");
+            Add(InputAction.Gun4, c, "Tool 4: Comment", P, "4");
             Add(InputAction.Unarmed, c, "Review tools idle / select tool", P, "0");
             Add(InputAction.GunPrimary, c, "Primary tool action", P, "LMB");
             Add(InputAction.GunSecondary, c, "Secondary tool action", P, "RMB");
             Add(InputAction.ClearMarkers, c, "Clear this tool's markers", P, "X");
-            Add(InputAction.GunWheel, c, "Review tool wheel (legacy binding)", H, "MMB");
 
             // Views and tools
             c = InputContext.Tools;
@@ -389,8 +360,6 @@ namespace BimGo.Scene
             Add(InputAction.SunEarlierFine, c, "Sun time −1 min", R, "Shift+[");
             Add(InputAction.SunLater, c, "Sun time +5 min", R, "]");
             Add(InputAction.SunLaterFine, c, "Sun time +1 min", R, "Shift+]");
-            Add(InputAction.SunStudy, c, "Sun / daylight study", P, "J");
-            Add(InputAction.PhotoMode, c, "Photo mode", P, "M");
             Add(InputAction.SectionBox, c, "Section box editor", P, "P");
             Add(InputAction.SectionPlane, c, "Cut at the aimed surface", P, "Shift+P");
             Add(InputAction.SectionClear, c, "Clear all cuts", P, "Ctrl+P");
@@ -398,8 +367,6 @@ namespace BimGo.Scene
             Add(InputAction.GridsPanel, c, "Grids panel (also in clash mode)", P, "Shift+G");
             Add(InputAction.GridsCycle, c, "Grids: off / level underfoot / all levels (also in clash mode)", P, "C");
             Add(InputAction.ColourProfile, c, "Colour profile on / off (also in clash mode)", P, "Shift+C");
-            Add(InputAction.MediaPanel, c, "Media panel: photo, tour, camera paths, video", P, "Shift+M"); // Round K-A
-            Add(InputAction.PathEditMode, c, "Camera path editor in 3D on / off", P, "Shift+K"); // Round K-B
             Add(InputAction.FixtureProfile, c, "Light profile of the aimed fixture (dock)", P, "Ctrl+K"); // Round Y-C2
             Add(InputAction.RoomTags, c, "Room tags on / off (options: Find room → ROOM DATA)", P, "Shift+N"); // Round Z-A (N is the Measure gun's normal)
 
@@ -413,21 +380,6 @@ namespace BimGo.Scene
             Add(InputAction.MeasureExport, InputContext.MeasureGun, "Export the measurements (CSV)", P, "E");
             Add(InputAction.MeasureCopyInfo, InputContext.MeasureGun, "Copy current measurement information", P, "Ctrl+C");
             Add(InputAction.CommentEdit, InputContext.CommentGun, "Edit the hovered comment", P, "E");
-            Add(InputAction.DemolishMode, InputContext.DemolishGun, "Demolish / delete mode", P, "T");
-            Add(InputAction.GizmoSnap, InputContext.GizmoGuns, "Snap on / off", P, "G");
-            Add(InputAction.GizmoDrop, InputContext.GizmoGuns, "Drop onto the surface below", P, "F");
-
-            // Holding an element (Gizmo / Clone / Place locked on; the move keys move it)
-            c = InputContext.Holding;
-            Add(InputAction.HoldUp, c, "Move it up", H, "E");
-            Add(InputAction.HoldDown, c, "Move it down", H, "Q");
-            Add(InputAction.HoldRotate, c, "Move ↔ rotate", P, "R");
-            Add(InputAction.HoldStepDown, c, "Smaller snap step", P, "Z");
-            Add(InputAction.HoldStepUp, c, "Larger snap step", P, "X");
-            Add(InputAction.HoldFine, c, "Fine moves (hold)", H, "Shift");
-            Add(InputAction.HoldSnapInvert, c, "Flip snapping (hold)", H, "Ctrl");
-            Add(InputAction.HoldScale, InputContext.GizmoGuns, "Resize the aimed billboard (hold + wheel; Place gun, entourage)", H, "Alt"); // Round X-B3
-
             // Markup editor
             c = InputContext.Markup;
             Add(InputAction.MarkupArrow, c, "Arrow", P, "A");
@@ -442,11 +394,7 @@ namespace BimGo.Scene
 
             // Editors
             Add(InputAction.SectionFreeDrag, InputContext.SectionEditor, "Drag a handle without snapping (hold)", H, "Shift");
-            Add(InputAction.PhotoTake, InputContext.PhotoMode, "Take the photo", P, "Enter");
             Add(InputAction.SunPlay, InputContext.SunPanel, "Play / pause the day", P, "Space");
-            Add(InputAction.TourPause, InputContext.Tour, "Pause / play", P, "Space");
-            Add(InputAction.TourNext, InputContext.Tour, "Next stop", P, "Right", "PageDown", "LMB");
-            Add(InputAction.TourPrevious, InputContext.Tour, "Previous stop (or this stop's start)", P, "Left", "PageUp", "RMB");
 
             // Clash mode (Round C-B: Y or MORE → CLASHES; the move keys fly, RMB-drag looks)
             c = InputContext.Clashes;
@@ -471,27 +419,6 @@ namespace BimGo.Scene
             Add(InputAction.ClashGroup, c, "Group the selected clashes", P, "Ctrl+G");
             Add(InputAction.ClashUngroup, c, "Ungroup the picked group / take the selected clashes out of their groups", P, "Ctrl+Shift+G");
             Add(InputAction.ClashPickPoints, c, "Pick points: click dots or rows to pick, then group them (again or Esc leaves)", P, "K"); // P-B
-            Add(InputAction.ClashStatusCycle, c, "Status: next (new → active → reviewed → approved → resolved)", P); // P-B: gamepad LB+A
-
-            // Path editor (the 3D editor reads them)
-            c = InputContext.PathEditor;
-            Add(InputAction.PathAddKey, c, "Add a key at this view (on the path: inserted there)", P, "K");
-            Add(InputAction.PathDeleteKey, c, "Delete the selected key", P, "Delete");
-            Add(InputAction.PathPreview, c, "Preview the flythrough (play / pause)", P, "Space");
-            Add(InputAction.PathPreviousKey, c, "Previous key (the camera snaps into it)", R, "Left");
-            Add(InputAction.PathNextKey, c, "Next key (the camera snaps into it)", R, "Right");
-            Add(InputAction.PathSetKey, c, "Set the selected key to this view", P, "Enter");
-            Add(InputAction.PathMoveForward, c, "Fly forward", H, "W");
-            Add(InputAction.PathMoveBack, c, "Fly back", H, "S");
-            Add(InputAction.PathMoveLeft, c, "Fly left", H, "A");
-            Add(InputAction.PathMoveRight, c, "Fly right", H, "D");
-            Add(InputAction.PathFlyUp, c, "Fly up (hold)", H, "E");
-            Add(InputAction.PathFlyDown, c, "Fly down (hold)", H, "Q");
-            Add(InputAction.PathFlyFast, c, "Fly faster · drag a handle without snapping (hold)", H, "Shift");
-            Add(InputAction.PathUndo, c, "Undo the last path change", P, "Ctrl+Z");
-
-            // Kiosk mode (Round Z-C): held, so a visitor mashing keys doesn't fall out of it
-            Add(InputAction.KioskExit, InputContext.Kiosk, "Leave kiosk mode (hold " + KIOSK_EXIT_HOLD_SECONDS.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s)", ActionKind.Hold, "Ctrl+Shift+Q");
 
             // Settings panel
             Add(InputAction.MenuPreview, InputContext.PauseMenu, "Close the Settings panel", P, "Tab");
@@ -500,110 +427,9 @@ namespace BimGo.Scene
             Fixed(InputAction.Back, "Back · cancel · stop", P, true, InputContext.Fixed, "Esc");
             Fixed(InputAction.CloseWindow, "Close the window", P, true, InputContext.Fixed, "Alt+F4");
             Fixed(InputAction.Click, "Menus, panels, handles, markup", P, false, InputContext.Fixed, "LMB");
-            Fixed(InputAction.DragLook, "Look around (drag; photo, section box, study)", H, false, InputContext.Fixed, "RMB");
+            Fixed(InputAction.DragLook, "Look around (drag; section box)", H, false, InputContext.Fixed, "RMB");
             Fixed(InputAction.FineAdjust, "Finer slider and stepper changes (hold)", H, false, InputContext.Fixed, "Shift");
-            Fixed(InputAction.PhotoZoom, "Field of view (photo mode)", P, false, InputContext.PhotoMode, "WheelUp", "WheelDown");
             Fixed(InputAction.OpenFile, "Open a file (start screen)", P, false, InputContext.Fixed, "Ctrl+O");
-            Fixed(InputAction.PadClick, "Gamepad: click where the cursor is (menus, panels, editors)", P, false, InputContext.Fixed);
-            Fixed(InputAction.PadMenuBack, "Gamepad: back (menus, panels, editors)", P, false, InputContext.Fixed);
-
-            // Gamepad (build B; Xbox-style, a secondary input: the keyboard and mouse keys above are unchanged). Move on the
-            // left stick and look on the right (SWAP STICKS in CONTROLS), the shoulders as modifiers with the D-pad, the
-            // right stick's click opens the gun wheel, the left stick's click sprints.
-            var byAction = new Dictionary<InputAction, ActionDef>();
-            foreach (ActionDef def in list) { byAction[def.Action] = def; }
-            void Pad(InputAction action, string chord) => byAction[action].PadDefault = KeyChord.Parse(chord);
-
-            Pad(InputAction.Back, "PadStart");
-            Pad(InputAction.PadClick, "PadA");
-            Pad(InputAction.PadMenuBack, "PadB");
-            Pad(InputAction.Help, "PadLB+PadBack");
-            Pad(InputAction.Minimap, "PadBack");
-            Pad(InputAction.MoveForward, "PadLSUp");
-            Pad(InputAction.MoveBack, "PadLSDown");
-            Pad(InputAction.MoveLeft, "PadLSLeft");
-            Pad(InputAction.MoveRight, "PadLSRight");
-            Pad(InputAction.LookUp, "PadRSUp");
-            Pad(InputAction.LookDown, "PadRSDown");
-            Pad(InputAction.LookLeft, "PadRSLeft");
-            Pad(InputAction.LookRight, "PadRSRight");
-            Pad(InputAction.Jump, "PadA");
-            Pad(InputAction.Crouch, "PadB");
-            Pad(InputAction.Run, "PadLS");
-            Pad(InputAction.Fly, "PadY");
-            Pad(InputAction.LevelUp, "PadUp");
-            Pad(InputAction.LevelDown, "PadDown");
-            Pad(InputAction.GoHome, "PadLB+PadLeft");
-            Pad(InputAction.GunPrimary, "PadRT");
-            Pad(InputAction.GunSecondary, "PadLT");
-            Pad(InputAction.GunWheel, "PadRS");
-            Pad(InputAction.ClearMarkers, "PadRB+PadX");
-            Pad(InputAction.Shadows, "PadLB+PadUp");
-            Pad(InputAction.Lights, "PadLB+PadDown");
-            Pad(InputAction.Coordinates, "PadLB+PadRight");
-            Pad(InputAction.SunEarlier, "PadLeft");
-            Pad(InputAction.SunLater, "PadRight");
-            Pad(InputAction.PhotoMode, "PadRB+PadUp");
-            Pad(InputAction.SectionBox, "PadRB+PadDown");
-            Pad(InputAction.SunStudy, "PadRB+PadLeft");
-            Pad(InputAction.SunPanel, "PadRB+PadRight");
-            Pad(InputAction.ScanHide, "PadX");
-            Pad(InputAction.ScanIsolate, "PadLB+PadX");
-            Pad(InputAction.MeasureNormal, "PadX");
-            Pad(InputAction.DemolishMode, "PadX");
-            Pad(InputAction.GizmoDrop, "PadX");
-            Pad(InputAction.GizmoSnap, "PadLB+PadX");
-            Pad(InputAction.HoldUp, "PadUp");
-            Pad(InputAction.HoldDown, "PadDown");
-            Pad(InputAction.HoldStepDown, "PadLeft");
-            Pad(InputAction.HoldStepUp, "PadRight");
-            Pad(InputAction.HoldRotate, "PadY");
-            Pad(InputAction.HoldFine, "PadRS");
-            Pad(InputAction.PhotoTake, "PadRT");
-            Pad(InputAction.TourPause, "PadA");
-            Pad(InputAction.TourNext, "PadRight");
-            Pad(InputAction.TourPrevious, "PadLeft");
-            Pad(InputAction.ClashNext, "PadRight");
-            Pad(InputAction.ClashPrevious, "PadLeft");
-            Pad(InputAction.ClashFrame, "PadY");
-            Pad(InputAction.ClashSelectInRevit, "PadX");
-            Pad(InputAction.ClashFlyUp, "PadRT");
-            Pad(InputAction.ClashFlyDown, "PadLT");
-            Pad(InputAction.ClashView, "PadUp");               // sky round: the rest of clash mode on the pad
-            Pad(InputAction.ClashSectionToggle, "PadDown");
-            Pad(InputAction.ClashSelectAll, "PadRB+PadX");
-            Pad(InputAction.ClashPictures, "PadBack");
-            Pad(InputAction.Unarmed, "PadRB+PadB");
-            Pad(InputAction.MenuPreview, "PadY");
-
-            // Polish round P-B: the actions that had no gamepad binding. Walking: LB / RB with A, B, Y and Back (the
-            // D-pad chords are full); clash mode: RB+A / RB+B group / ungroup, LB+A the next status. Gun and editor keys
-            // take the free face button (Comment: X like the other guns' tool; sun panel: Y plays).
-            Pad(InputAction.AddBookmark, "PadLB+PadA");
-            Pad(InputAction.GridsCycle, "PadLB+PadY");
-            Pad(InputAction.ColourProfile, "PadRB+PadY");
-            Pad(InputAction.GridsPanel, "PadLB+PadB");
-            Pad(InputAction.ClashMode, "PadRB+PadBack");
-            Pad(InputAction.CommentEdit, "PadX");
-            Pad(InputAction.HoldSnapInvert, "PadLS");
-            Pad(InputAction.SunPlay, "PadY");
-            Pad(InputAction.ClashGroup, "PadRB+PadA");
-            Pad(InputAction.ClashUngroup, "PadRB+PadB");
-            Pad(InputAction.ClashStatusCycle, "PadLB+PadA");
-            Pad(InputAction.PathAddKey, "PadX");
-            Pad(InputAction.PathDeleteKey, "PadLB+PadX");
-            Pad(InputAction.PathPreview, "PadY");
-            Pad(InputAction.PathPreviousKey, "PadLeft");
-            Pad(InputAction.PathNextKey, "PadRight");
-            Pad(InputAction.PathSetKey, "PadRB+PadY"); // Round K-B (the editor itself: MEDIA → PATHS → EDIT IN 3D, DONE)
-            Pad(InputAction.PathMoveForward, "PadLSUp");
-            Pad(InputAction.PathMoveBack, "PadLSDown");
-            Pad(InputAction.PathMoveLeft, "PadLSLeft");
-            Pad(InputAction.PathMoveRight, "PadLSRight");
-            Pad(InputAction.PathFlyUp, "PadRT");
-            Pad(InputAction.PathFlyDown, "PadLT");
-            Pad(InputAction.PathFlyFast, "PadLS");
-
             return list.ToArray();
         }
 
@@ -628,20 +454,10 @@ namespace BimGo.Scene
         /// <summary>Whether an action is available in the clash review controls.</summary>
         public static bool ReviewAction(InputAction action) => action switch
         {
-            InputAction.Undo or InputAction.Redo or InputAction.RevitViewNew or InputAction.RevitViewUpdate
-            or InputAction.PreviousGun or InputAction.NextGun or InputAction.GunModePrevious or InputAction.GunModeNext or InputAction.GunWheel
-            or InputAction.Gun3 or InputAction.Gun5 or InputAction.Gun6 or InputAction.Gun7 or InputAction.Gun8 or InputAction.Gun9
+            InputAction.RevitViewNew or InputAction.RevitViewUpdate
             or InputAction.Lights or InputAction.Shadows or InputAction.SunPanel or InputAction.SunEarlier or InputAction.SunEarlierFine
-            or InputAction.SunLater or InputAction.SunLaterFine or InputAction.SunStudy or InputAction.PhotoMode
-            or InputAction.MediaPanel or InputAction.PathEditMode or InputAction.FixtureProfile
-            or InputAction.DemolishMode or InputAction.GizmoSnap or InputAction.GizmoDrop
-            or InputAction.HoldUp or InputAction.HoldDown or InputAction.HoldRotate or InputAction.HoldStepDown
-            or InputAction.HoldStepUp or InputAction.HoldFine or InputAction.HoldSnapInvert or InputAction.HoldScale
-            or InputAction.PhotoTake or InputAction.SunPlay or InputAction.TourPause or InputAction.TourNext or InputAction.TourPrevious
-            or InputAction.PathAddKey or InputAction.PathDeleteKey or InputAction.PathPreview or InputAction.PathPreviousKey
-            or InputAction.PathNextKey or InputAction.PathSetKey or InputAction.PathMoveForward or InputAction.PathMoveBack
-            or InputAction.PathMoveLeft or InputAction.PathMoveRight or InputAction.PathFlyUp or InputAction.PathFlyDown
-            or InputAction.PathFlyFast or InputAction.PathUndo or InputAction.KioskExit or InputAction.PhotoZoom => false,
+            or InputAction.SunLater or InputAction.SunLaterFine or InputAction.FixtureProfile
+            or InputAction.SunPlay => false,
             _ => true
         };
 
@@ -651,9 +467,9 @@ namespace BimGo.Scene
         public static readonly InputContext[] CONTEXT_ORDER =
         {
             InputContext.General, InputContext.Movement, InputContext.Guns, InputContext.Tools,
-            InputContext.ScanGun, InputContext.MeasureGun, InputContext.CommentGun, InputContext.DemolishGun, InputContext.GizmoGuns,
-            InputContext.Holding, InputContext.Markup, InputContext.SectionEditor, InputContext.PhotoMode, InputContext.SunPanel,
-            InputContext.Tour, InputContext.Clashes, InputContext.ClashSetup, InputContext.Issues, InputContext.PauseMenu, InputContext.PathEditor, InputContext.Kiosk, InputContext.Fixed
+            InputContext.ScanGun, InputContext.MeasureGun, InputContext.CommentGun,
+            InputContext.Markup, InputContext.SectionEditor, InputContext.SunPanel,
+            InputContext.Clashes, InputContext.ClashSetup, InputContext.Issues, InputContext.PauseMenu, InputContext.Fixed
         };
 
         /// <summary>A group's heading.</summary>
@@ -666,42 +482,30 @@ namespace BimGo.Scene
             InputContext.ScanGun => "Scan tool",
             InputContext.MeasureGun => "Measure tool",
             InputContext.CommentGun => "Comment tool",
-            InputContext.DemolishGun => "Demolish tool",
-            InputContext.GizmoGuns => "Gizmo, Clone and Place tools",
-            InputContext.Holding => "Holding an element",
             InputContext.Markup => "Markup editor",
             InputContext.SectionEditor => "Section box editor",
-            InputContext.PhotoMode => "Photo mode",
             InputContext.SunPanel => "Sun panel",
-            InputContext.Tour => "Bookmark tour and camera paths",
             InputContext.Clashes => "Clash mode",
             InputContext.ClashSetup => "Clash Tests and Sets",
             InputContext.Issues => "Issues list and details",
             InputContext.PauseMenu => "Settings panel",
-            InputContext.PathEditor => "Path editor",
-            InputContext.Kiosk => "Kiosk mode",
             _ => "Fixed (not rebindable)"
         };
 
         /// <summary>A group's one-line note (what else is live there), or null.</summary>
         public static string ContextNote(InputContext context) => context switch
         {
-            InputContext.ScanGun or InputContext.MeasureGun or InputContext.CommentGun or InputContext.DemolishGun or InputContext.GizmoGuns
+            InputContext.ScanGun or InputContext.MeasureGun or InputContext.CommentGun
                 => "While the tool is selected (movement keys remain active).",
-            InputContext.Holding => "While Gizmo, Clone or Place holds an element: the move keys move it (left / right turn it in rotate mode), secondary action commits, Esc cancels.",
             InputContext.Markup => "After a comment's picture is taken. Text typing keeps Enter / Backspace / Esc.",
             InputContext.SectionEditor => "The section box key or Esc closes it; clear all cuts still works.",
-            InputContext.PhotoMode => "The photo mode key or Esc closes it; the sun time keys work.",
             InputContext.SunPanel => "Shadows / sun panel or Esc closes it; the sun time keys work.",
-            InputContext.Tour => "While a bookmark tour or a camera path plays (Esc stops it).",
             InputContext.Clashes => "Clash detection's docked list (the clash mode key or Esc leaves): RMB orbits, MMB pans, the wheel zooms off the dock and scrolls the list over it.",
             InputContext.ClashSetup => "Only while a Test / Set is selected in its setup panel, outside text editing, dialogs and menus. Conflicting setup shortcuts are suppressed; resolve red conflicts in CONTROLS. Paste accepts configurations copied in the same model/session only.",
             InputContext.Issues => "The paused Issues list/detail panel, outside editors, dialogs and menus. Commands target the detail record, a filtered list anchor or explicit selection; no hovered/implicit first-row target. Delete keeps its existing arming or selected-issues confirmation. Conflicts are suppressed; resolve red bindings in CONTROLS. These are not reply-edit or markup commands.",
             InputContext.Movement => "Desktop review: WASD moves freely, RMB orbits, MMB pans and the wheel zooms; MORE → FIT VIEW frames the model.",
             InputContext.PauseMenu => "While the Settings panel is open.",
-            InputContext.Kiosk => "A file opened from a kiosk shortcut: visitors walk, fly and look only (no menus, tools, panels or saving); after two minutes without input the bookmark tour plays. Leaving it goes to the normal walkthrough.",
-            InputContext.PathEditor => "The 3D camera path editor (the path editor key, or MEDIA → PATHS → EDIT IN 3D; Esc leaves): free cursor, RMB-drag looks, click a key or a handle, drag the handles; the scrubber at the bottom drives the camera.",
-            InputContext.Fixed => "Text boxes also keep Enter, Tab, Backspace, ↑ / ↓, Ctrl+V and Esc. Gamepad in menus and editors: the look stick moves the cursor, the move stick scrolls (menus) or looks (editors); over menus and docks the D-pad moves the focus ring and LB / RB tapped alone switch tabs; A with LB / RB held is a chord, not a click.",
+            InputContext.Fixed => "Text boxes also keep Enter, Tab, Backspace, ↑ / ↓, Ctrl+V and Esc.",
             _ => null
         };
 
@@ -714,29 +518,17 @@ namespace BimGo.Scene
         public const string SIT_SCAN = "Walking with the Scan gun";
         public const string SIT_MEASURE = "Walking with the Measure gun";
         public const string SIT_COMMENT = "Walking with the Comment gun";
-        public const string SIT_DEMOLISH = "Walking with the Demolish gun";
-        public const string SIT_GIZMO = "Walking with the Gizmo, Clone or Place gun";
-        public const string SIT_HOLDING = "Holding an element";
         public const string SIT_MARKUP = "Markup editor";
         public const string SIT_SECTION = "Section box editor";
-        public const string SIT_PHOTO = "Photo mode";
         public const string SIT_SUN_PANEL = "Sun panel";
-        public const string SIT_STUDY = "Sun / daylight study";
-        public const string SIT_TOUR = "Bookmark tour";
         public const string SIT_CLASHES = "Clash mode";
         public const string SIT_GRIDS = "Grids panel";
-        public const string SIT_VIDEO = "Recording a video";
         public const string SIT_START = "Start screen";
         public const string SIT_PAUSE = "Viewer panels";
         public const string SIT_SETTINGS = "Settings panel";
         public const string SIT_CLASH_SETUP = "Selected clash Test / Set";
         public const string SIT_ISSUES = "Issues list / detail";
-        public const string SIT_PATH = "Path editor";
         public const string SIT_FIXTURE = "Fixture light profile";
-        public const string SIT_KIOSK = "Kiosk mode";
-
-        /// <summary>Round Z-C: how long the kiosk exit key is held to leave kiosk mode (seconds).</summary>
-        public const float KIOSK_EXIT_HOLD_SECONDS = 2f;
 
         /// <summary>
         /// Every state of the app and what can fire in it. Mirrors <c>GameSession.UpdateFrame</c>: change both together.
@@ -783,7 +575,6 @@ namespace BimGo.Scene
             InputContext[] With(InputContext gun) => walking.Append(gun).ToArray();
             InputAction[] sunTime = { InputAction.SunEarlier, InputAction.SunEarlierFine, InputAction.SunLater, InputAction.SunLaterFine };
             InputAction[] Join(InputAction[] a, params InputAction[] b) => a.Concat(b).ToArray();
-            InputAction[] padMenu = { InputAction.PadClick, InputAction.PadMenuBack };
 
             // F1 rows (polish round P-B): most used first
             static HelpEntry H(string label, params InputAction[] actions) => new(label, null, actions);
@@ -792,7 +583,7 @@ namespace BimGo.Scene
             HelpEntry look = HK("Look", "MOUSE", InputAction.LookUp, InputAction.LookDown, InputAction.LookLeft, InputAction.LookRight);
             HelpEntry dragLook = H("Look (drag)", InputAction.DragLook);
             HelpEntry reviewCamera = HK("Orbit · pan · zoom", "RMB · MMB · wheel");
-            HelpEntry click = H("Click · back", InputAction.Click, InputAction.PadClick, InputAction.PadMenuBack);
+            HelpEntry click = H("Click", InputAction.Click);
             HelpEntry sunTimeRow = H("Sun time −/+ 5 min", InputAction.SunEarlier, InputAction.SunLater);
             HelpEntry sunFineRow = H("Sun time −/+ 1 min", InputAction.SunEarlierFine, InputAction.SunLaterFine);
             HelpEntry fine = H("Finer slider steps (hold)", InputAction.FineAdjust);
@@ -816,7 +607,7 @@ namespace BimGo.Scene
                     H("Bookmark this view", InputAction.AddBookmark),
                     H("Shadows · sun panel", InputAction.Shadows, InputAction.SunPanel),
                     sunTimeRow,
-                    H("Section box · photo · media · paths", InputAction.SectionBox, InputAction.PhotoMode, InputAction.MediaPanel, InputAction.PathEditMode),
+                    H("Section box", InputAction.SectionBox),
                     H("Clash mode", InputAction.ClashMode),
                     H("Grids · colour profile · room tags", InputAction.GridsCycle, InputAction.ColourProfile, InputAction.RoomTags),
                     H("Minimap · hide the UI", InputAction.Minimap, InputAction.HideUi),
@@ -830,8 +621,8 @@ namespace BimGo.Scene
             {
                 H("Previous · next clash", InputAction.ClashPrevious, InputAction.ClashNext),
                 H("Go to it again", InputAction.ClashFrame),
-                H("Status 1–5 · next status", InputAction.ClashStatusNew, InputAction.ClashStatusActive, InputAction.ClashStatusReviewed,
-                    InputAction.ClashStatusApproved, InputAction.ClashStatusResolved, InputAction.ClashStatusCycle),
+                H("Status 1–5", InputAction.ClashStatusNew, InputAction.ClashStatusActive, InputAction.ClashStatusReviewed,
+                    InputAction.ClashStatusApproved, InputAction.ClashStatusResolved),
                 H("Move around model", InputAction.MoveForward, InputAction.MoveLeft, InputAction.MoveBack, InputAction.MoveRight),
                 H("Fly up · down", InputAction.ClashFlyUp, InputAction.ClashFlyDown),
                 reviewCamera,
@@ -862,31 +653,7 @@ namespace BimGo.Scene
                     H("Delete all (twice)", InputAction.ClearMarkers))),
                 new InputSituation(SIT_COMMENT, With(InputContext.CommentGun), Array.Empty<InputAction>(), Walk(
                     H("Edit the hovered comment", InputAction.CommentEdit))),
-                new InputSituation(SIT_DEMOLISH, With(InputContext.DemolishGun), Array.Empty<InputAction>(), Walk(
-                    H("Demolish / delete", InputAction.DemolishMode))),
-                new InputSituation(SIT_GIZMO, With(InputContext.GizmoGuns), Array.Empty<InputAction>(), Walk(
-                    H("Drop onto the surface · snap", InputAction.GizmoDrop, InputAction.GizmoSnap),
-                    H("Billboard size (hold + wheel)", InputAction.HoldScale))),
-                new InputSituation(SIT_HOLDING, new[] { InputContext.Holding, InputContext.GizmoGuns }, new[]
-                {
-                    InputAction.MoveForward, InputAction.MoveBack, InputAction.MoveLeft, InputAction.MoveRight,
-                    InputAction.Minimap, InputAction.HideUi, InputAction.Help, InputAction.Fullscreen, InputAction.Screenshot,
-                    InputAction.GunPrimary, InputAction.GunSecondary, InputAction.LookUp, InputAction.LookDown, InputAction.LookLeft, InputAction.LookRight
-                }, new[]
-                {
-                    H("Move it", InputAction.MoveForward, InputAction.MoveLeft, InputAction.MoveBack, InputAction.MoveRight),
-                    H("Up · down", InputAction.HoldUp, InputAction.HoldDown),
-                    H("Move ↔ rotate", InputAction.HoldRotate),
-                    H("Snap step smaller · larger", InputAction.HoldStepDown, InputAction.HoldStepUp),
-                    H("Fine moves (hold)", InputAction.HoldFine),
-                    H("Flip snapping (hold)", InputAction.HoldSnapInvert),
-                    H("Snap on / off", InputAction.GizmoSnap),
-                    H("Drop onto the surface", InputAction.GizmoDrop),
-                    H("Commit", InputAction.GunSecondary),
-                    look,
-                    H("Cancel", InputAction.Back)
-                }),
-                new InputSituation(SIT_MARKUP, new[] { InputContext.Markup }, Join(padMenu, InputAction.Fullscreen, InputAction.Click), new[]
+                new InputSituation(SIT_MARKUP, new[] { InputContext.Markup }, Join(Array.Empty<InputAction>(), InputAction.Fullscreen, InputAction.Click), new[]
                 {
                     H("Arrow · box · ellipse · pen · text", InputAction.MarkupArrow, InputAction.MarkupBox, InputAction.MarkupEllipse,
                         InputAction.MarkupPen, InputAction.MarkupText),
@@ -896,27 +663,17 @@ namespace BimGo.Scene
                     H("Save the markup", InputAction.MarkupSave),
                     click
                 }),
-                new InputSituation(SIT_SECTION, new[] { InputContext.SectionEditor }, Join(padMenu,
+                new InputSituation(SIT_SECTION, new[] { InputContext.SectionEditor }, Join(Array.Empty<InputAction>(),
                     InputAction.SectionBox, InputAction.SectionClear, InputAction.Fullscreen, InputAction.Screenshot, InputAction.Click, InputAction.DragLook), new[]
                 {
-                    H("Drag a handle · back", InputAction.Click, InputAction.PadClick, InputAction.PadMenuBack),
+                    H("Drag a handle", InputAction.Click),
                     H("Without snapping (hold)", InputAction.SectionFreeDrag),
                     dragLook,
                     H("Clear all cuts", InputAction.SectionClear),
                     H("Close the editor", InputAction.SectionBox)
                 }),
-                new InputSituation(SIT_PHOTO, new[] { InputContext.PhotoMode },
-                    Join(sunTime, InputAction.PhotoMode, InputAction.Fullscreen, InputAction.Click, InputAction.DragLook, InputAction.PadClick, InputAction.PadMenuBack), new[]
-                {
-                    H("Take the photo", InputAction.PhotoTake),
-                    H("Field of view", InputAction.PhotoZoom),
-                    dragLook,
-                    sunTimeRow,
-                    H("Close photo mode", InputAction.PhotoMode),
-                    click
-                }),
                 new InputSituation(SIT_SUN_PANEL, new[] { InputContext.SunPanel },
-                    Join(sunTime, InputAction.Shadows, InputAction.SunPanel, InputAction.Fullscreen, InputAction.Click, InputAction.FineAdjust, InputAction.PadClick, InputAction.PadMenuBack), new[]
+                    Join(sunTime, InputAction.Shadows, InputAction.SunPanel, InputAction.Fullscreen, InputAction.Click, InputAction.FineAdjust), new[]
                 {
                     H("Play / pause the day", InputAction.SunPlay),
                     sunTimeRow,
@@ -926,26 +683,11 @@ namespace BimGo.Scene
                     H("Close the sun panel", InputAction.SunPanel),
                     click
                 }),
-                new InputSituation(SIT_STUDY, Array.Empty<InputContext>(), Join(padMenu,
-                    InputAction.SunStudy, InputAction.Fullscreen, InputAction.Screenshot, InputAction.Click, InputAction.DragLook, InputAction.FineAdjust), new[]
-                {
-                    H("Pick surfaces · back", InputAction.Click, InputAction.PadClick, InputAction.PadMenuBack),
-                    dragLook,
-                    fine,
-                    H("Screenshot", InputAction.Screenshot),
-                    H("Close the study", InputAction.SunStudy)
-                }),
-                new InputSituation(SIT_TOUR, new[] { InputContext.Tour }, new[] { InputAction.Fullscreen }, new[]
-                {
-                    H("Pause / play", InputAction.TourPause),
-                    H("Previous · next stop", InputAction.TourPrevious, InputAction.TourNext),
-                    H("Stop the tour", InputAction.Back)
-                }),
-                new InputSituation(SIT_CLASHES, new[] { InputContext.Clashes }, Join(padMenu,
+                new InputSituation(SIT_CLASHES, new[] { InputContext.Clashes }, Join(Array.Empty<InputAction>(),
                     InputAction.MoveForward, InputAction.MoveBack, InputAction.MoveLeft, InputAction.MoveRight, InputAction.Run,
                     InputAction.ClashMode, InputAction.Help, InputAction.HideUi, InputAction.Fullscreen, InputAction.Screenshot,
                     InputAction.Click, InputAction.DragLook, InputAction.GridsPanel, InputAction.GridsCycle, InputAction.ColourProfile), clashHelp),
-                new InputSituation(SIT_GRIDS, Array.Empty<InputContext>(), Join(padMenu,
+                new InputSituation(SIT_GRIDS, Array.Empty<InputContext>(), Join(Array.Empty<InputAction>(),
                     InputAction.GridsPanel, InputAction.GridsCycle, InputAction.Fullscreen, InputAction.Click, InputAction.FineAdjust), new[]
                 {
                     H("Grids: off / underfoot / all", InputAction.GridsCycle),
@@ -955,50 +697,29 @@ namespace BimGo.Scene
                 }),
 
                 // Round Y-C2: the aimed fixture's light profile dock (the player stands still, like the grids panel)
-                new InputSituation(SIT_FIXTURE, Array.Empty<InputContext>(), Join(padMenu,
+                new InputSituation(SIT_FIXTURE, Array.Empty<InputContext>(), Join(Array.Empty<InputAction>(),
                     InputAction.FixtureProfile, InputAction.Fullscreen, InputAction.Click), new[]
                 {
                     H("Close the fixture dock", InputAction.FixtureProfile),
                     click
                 }),
-                // Round Z-C: kiosk mode (walk, fly and look; GameSession.UpdateKiosk). The idle tour inside it plays without keys
-                // (any input hands control back), so it isn't a situation of its own
-                new InputSituation(SIT_KIOSK, new[] { InputContext.Kiosk }, new[]
-                {
-                    InputAction.MoveForward, InputAction.MoveBack, InputAction.MoveLeft, InputAction.MoveRight, InputAction.Jump, InputAction.Run,
-                    InputAction.Crouch, InputAction.Fly, InputAction.LookUp, InputAction.LookDown, InputAction.LookLeft, InputAction.LookRight
-                }, new[]
-                {
-                    move,
-                    look,
-                    H("Fly / walk", InputAction.Fly),
-                    H("Jump · crouch", InputAction.Jump, InputAction.Crouch),
-                    H("Run", InputAction.Run),
-                    H("Leave kiosk mode (hold)", InputAction.KioskExit)
-                }),
-                new InputSituation(SIT_VIDEO, Array.Empty<InputContext>(), new[] { InputAction.Fullscreen }, new[]
-                {
-                    H("Stop recording", InputAction.Back),
-                    H("Fullscreen", InputAction.Fullscreen)
-                }),
-                new InputSituation(SIT_START, Array.Empty<InputContext>(), Join(padMenu, InputAction.OpenFile, InputAction.Click), new[]
+                new InputSituation(SIT_START, Array.Empty<InputContext>(), Join(Array.Empty<InputAction>(), InputAction.OpenFile, InputAction.Click), new[]
                 {
                     H("Open a file", InputAction.OpenFile),
                     click
                 }),
-                new InputSituation(SIT_PAUSE, Array.Empty<InputContext>(), Join(padMenu,
+                new InputSituation(SIT_PAUSE, Array.Empty<InputContext>(), Join(Array.Empty<InputAction>(),
                     InputAction.Help, InputAction.Fullscreen, InputAction.Screenshot, InputAction.Refresh, InputAction.Save, InputAction.SaveAs,
-                    InputAction.Undo, InputAction.Redo, InputAction.RevitViewNew, InputAction.RevitViewUpdate, InputAction.Click), new[]
+                     InputAction.RevitViewNew, InputAction.RevitViewUpdate, InputAction.Click), new[]
                 {
                     click,
                     H("Save · save as", InputAction.Save, InputAction.SaveAs),
-                    H("Undo · redo (files)", InputAction.Undo, InputAction.Redo),
                     H("Refresh from Revit (live)", InputAction.Refresh),
                     H("New Revit view · update Revit's view (live)", InputAction.RevitViewNew, InputAction.RevitViewUpdate)
                 }),
-                new InputSituation(SIT_CLASH_SETUP, new[] { InputContext.ClashSetup }, Join(padMenu,
+                new InputSituation(SIT_CLASH_SETUP, new[] { InputContext.ClashSetup }, Join(Array.Empty<InputAction>(),
                     InputAction.Help, InputAction.Fullscreen, InputAction.Screenshot, InputAction.Refresh, InputAction.Save, InputAction.SaveAs,
-                    InputAction.Undo, InputAction.Redo, InputAction.RevitViewNew, InputAction.RevitViewUpdate, InputAction.Click), new[]
+                     InputAction.RevitViewNew, InputAction.RevitViewUpdate, InputAction.Click), new[]
                 {
                     H("Rename selected Test / Set", InputAction.SetupRename),
                     H("Copy configuration · paste as copy", InputAction.SetupCopy, InputAction.SetupPaste),
@@ -1009,7 +730,7 @@ namespace BimGo.Scene
                     H("Refresh from Revit (live)", InputAction.Refresh),
                     H("Screenshot", InputAction.Screenshot)
                 }),
-                new InputSituation(SIT_SETTINGS, new[] { InputContext.PauseMenu }, Join(padMenu,
+                new InputSituation(SIT_SETTINGS, new[] { InputContext.PauseMenu }, Join(Array.Empty<InputAction>(),
                     InputAction.MenuPreview, InputAction.Help, InputAction.Fullscreen, InputAction.Screenshot, InputAction.Save, InputAction.SaveAs,
                     InputAction.Click), new[]
                 {
@@ -1017,9 +738,9 @@ namespace BimGo.Scene
                     H("Close Settings", InputAction.MenuPreview),
                     H("Save · save as", InputAction.Save, InputAction.SaveAs)
                 }),
-                new InputSituation(SIT_ISSUES, new[] { InputContext.Issues }, Join(padMenu,
+                new InputSituation(SIT_ISSUES, new[] { InputContext.Issues }, Join(Array.Empty<InputAction>(),
                     InputAction.Help, InputAction.Fullscreen, InputAction.Screenshot, InputAction.Refresh, InputAction.Save, InputAction.SaveAs,
-                    InputAction.Undo, InputAction.Redo, InputAction.RevitViewNew, InputAction.RevitViewUpdate, InputAction.Click), new[]
+                     InputAction.RevitViewNew, InputAction.RevitViewUpdate, InputAction.Click), new[]
                 {
                     H("Copy focused issue / reply / selected issues", InputAction.IssuesCopy),
                     H("Delete focused / selected (confirm)", InputAction.IssuesDelete),
@@ -1030,34 +751,16 @@ namespace BimGo.Scene
                     H("Screenshot", InputAction.Screenshot)
                 }),
 
-                // Round K-B: the 3D path editor. ← / → snap into keys, so it flies on its own WASD / E / Q actions (the walking
-                // moves keep the arrow keys)
-                new InputSituation(SIT_PATH, new[] { InputContext.PathEditor }, Join(padMenu,
-                    InputAction.PathEditMode, InputAction.Help, InputAction.HideUi, InputAction.Fullscreen, InputAction.Screenshot, InputAction.Click,
-                    InputAction.DragLook), new[]
-                {
-                    H("Fly", InputAction.PathMoveForward, InputAction.PathMoveLeft, InputAction.PathMoveBack, InputAction.PathMoveRight),
-                    H("Fly up · down", InputAction.PathFlyUp, InputAction.PathFlyDown),
-                    H("Faster · free drag (hold)", InputAction.PathFlyFast),
-                    dragLook,
-                    H("Add a key · delete it", InputAction.PathAddKey, InputAction.PathDeleteKey),
-                    H("Previous · next key (snap in)", InputAction.PathPreviousKey, InputAction.PathNextKey),
-                    H("Set the key to this view", InputAction.PathSetKey),
-                    H("Preview", InputAction.PathPreview),
-                    H("Undo", InputAction.PathUndo),
-                    H("Leave the editor", InputAction.PathEditMode),
-                    click
-                })
             };
         }
 
         #region Defaults versions
 
         /// <summary>
-        /// The controls defaults version (polish round P-B). 0: the defaults up to P-A2; 1: P-B's hotkey review; 2: Round
-        /// K-A's media panel; 3: Round K-B's path editor; 4: Round X-B3's billboard resize (HoldScale); 5: Round X-E's
+        /// The controls defaults version. 0: the defaults up to P-A2; 1: P-B's hotkey review; 2–4: retired feature
+        /// controls; 5: Round X-E's
         /// Revit views from here (RevitViewNew, RevitViewUpdate); 6: Round Y-A's saved measurements (MeasureShowAll, MeasureExport); 7: Round Y-C2's
-        /// fixture light profile dock (FixtureProfile); 8: Round Z-A's room tags (RoomTags); 9: Round Z-C's kiosk exit (KioskExit);
+        /// fixture light profile dock (FixtureProfile); 8: Round Z-A's room tags (RoomTags); 9: retired feature;
         /// 10: selected clash Test / Set commands; 11: group / result information, group rename and row menus;
         /// 12: Issues copy, delete and context menu; 13: Scan and Measure panel copy. Raise it when a default changes and add the changes to
         /// <see cref="DefaultsChanges"/> (ControlsTests checks the table against the defaults).
@@ -1067,43 +770,8 @@ namespace BimGo.Scene
         /// <summary>Every default that changed, by version (oldest first). <c>Was</c>: the old binding ("none" for none).</summary>
         public static readonly DefaultsChange[] DefaultsChanges =
         {
-            // Version 1 (P-B): pick points on K, the status cycle, the path editor reserved; gamepad bindings for what had none
+            // Version 1 (P-B): pick points on K
             new(1, InputAction.ClashPickPoints, true, null),
-            new(1, InputAction.ClashStatusCycle, true, null),
-            new(1, InputAction.PathAddKey, true, null),
-            new(1, InputAction.PathDeleteKey, true, null),
-            new(1, InputAction.PathPreview, true, null),
-            new(1, InputAction.PathPreviousKey, true, null),
-            new(1, InputAction.PathNextKey, true, null),
-            new(1, InputAction.AddBookmark, false, "gamepad: none"),
-            new(1, InputAction.GridsCycle, false, "gamepad: none"),
-            new(1, InputAction.ColourProfile, false, "gamepad: none"),
-            new(1, InputAction.GridsPanel, false, "gamepad: none"),
-            new(1, InputAction.ClashMode, false, "gamepad: none"),
-            new(1, InputAction.CommentEdit, false, "gamepad: none"),
-            new(1, InputAction.HoldSnapInvert, false, "gamepad: none"),
-            new(1, InputAction.SunPlay, false, "gamepad: none"),
-            new(1, InputAction.ClashGroup, false, "gamepad: none"),
-            new(1, InputAction.ClashUngroup, false, "gamepad: none"),
-
-            // Version 2 (Round K-A): the media panel (photo, tour, camera paths, video)
-            new(2, InputAction.MediaPanel, true, null),
-
-            // Version 3 (Round K-B): the 3D path editor and its own fly keys
-            new(3, InputAction.PathEditMode, true, null),
-            new(3, InputAction.PathSetKey, true, null),
-            new(3, InputAction.PathMoveForward, true, null),
-            new(3, InputAction.PathMoveBack, true, null),
-            new(3, InputAction.PathMoveLeft, true, null),
-            new(3, InputAction.PathMoveRight, true, null),
-            new(3, InputAction.PathFlyUp, true, null),
-            new(3, InputAction.PathFlyDown, true, null),
-            new(3, InputAction.PathFlyFast, true, null),
-            new(3, InputAction.PathUndo, true, null),
-
-            // Version 4 (Round X-B3): hold + wheel resizes the aimed billboard
-            new(4, InputAction.HoldScale, true, null),
-
             // Version 5 (Round X-E): a new Revit view from here, or Revit's active view updated to here
             new(5, InputAction.RevitViewNew, true, null),
             new(5, InputAction.RevitViewUpdate, true, null),
@@ -1117,9 +785,6 @@ namespace BimGo.Scene
 
             // Version 8 (Round Z-A): Shift+N shows / hides the floating room tags
             new(8, InputAction.RoomTags, true, null),
-
-            // Version 9 (Round Z-C): Ctrl+Shift+Q held leaves kiosk mode
-            new(9, InputAction.KioskExit, true, null),
 
             // Version 10: contextual Test / Set commands (existing overrides remain untouched)
             new(10, InputAction.SetupRename, true, null),

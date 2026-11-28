@@ -18,7 +18,7 @@ namespace BimGo.Game
     /// the most light where you stand are used (Round Y-C1: ranked by output ÷ distance², distance at least 1 m; the
     /// lights used last frame count <see cref="RANK_KEEP"/> times more, so they don't swap shadow maps back and forth as
     /// you walk). When there are more, the weakest of them fade out so lights don't pop.</item>
-    /// <item>Lights follow moved fixtures, clones bring their own, and hidden / demolished fixtures go dark.</item>
+    /// <item>Locally hidden fixtures go dark.</item>
     /// <item>Daylight: with the sun up, fixtures matter less next to it (light × 0.35, glow × 0.6 at full day).</item>
     /// </list>
     /// </summary>
@@ -65,13 +65,13 @@ namespace BimGo.Game
         private readonly Vector4[] _viewPlanes = new Vector4[6];
         private int _pickCount, _candidateCount;
 
-        // Round X-C1: all fixtures (photos, videos, stills; live with the setting): every light in view this frame, and
+        // Round X-C1: all fixtures (stills; live with the setting): every light in view this frame, and
         // whether to collect them
         private readonly List<(int Light, Vector3 Position, float Score, long Key, float Code)> _allCandidates = new();
         private bool _collectAll;
         private static readonly Comparison<(int Light, Vector3 Position, float Score, long Key, float Code)> BY_SCORE = (a, b) => b.Score.CompareTo(a.Score); // Y-C1: strongest first
 
-        /// <summary>Round X-C1: light every fixture in view live too (photos, videos and stills always do). Saved.</summary>
+        /// <summary>Round X-C1: light every fixture in view live too (stills always do). Saved.</summary>
         private bool _allLightsLive;
 
         #endregion
@@ -168,7 +168,7 @@ namespace BimGo.Game
                 fadeHigh = fadeLow * 2.04f;
             }
 
-            // Round Y-D2: light quality (photos, videos and every-fixture views: High). The strongest get shadow maps (the
+            // Round Y-D2: light quality (stills and every-fixture views: High). The strongest get shadow maps (the
             // first of them 4-tap soft shadows, the rest 1 tap); the rest of the picks light unshadowed (no map, no taps)
             LightQualityLimits(allFixtures ? LIGHT_QUALITY_HIGH : _lightQuality, out int shadowed, out int softTaps);
             LightSource[] lights = Scene.Lighting.Lights;
@@ -205,7 +205,7 @@ namespace BimGo.Game
 
         /// <summary>
         /// Chooses the strongest lights (Y-C1: output ÷ distance², see the class notes) whose sphere touches the view:
-        /// fixtures where they stand (or where they were moved to), plus clones of fixtures. Hidden fixtures and hidden
+        /// fixtures where extracted, with local hidden fixtures and hidden
         /// categories / links are skipped.
         /// </summary>
         private void PickLights()
@@ -241,27 +241,7 @@ namespace BimGo.Game
                 int e = lights[i].Element;
                 if (_userHidden[e] || ProfileHides(e) || !_groupVisible[SceneBatches.GroupOf(elements[e])]) { continue; }
 
-                if (!_hidden[e])
-                {
-                    Consider(i, lights[i].Position, i, LightCodeOf(i));
-                    continue;
-                }
-
-                // Hidden in the static scene: moved (follow it) or removed (dark)
-                DynamicInstance moved = Dynamics.FindOriginal(e);
-                if (moved == null || !Dynamics.IsActive(moved)) { continue; }
-                Consider(i, Vector3.Transform(lights[i].Position, moved.Model), ((long)moved.Id << 32) | (uint)i, LightCodeOf(i, moved.Model));
-            }
-
-            foreach (DynamicInstance instance in Dynamics.Instances)
-            {
-                if (!instance.IsClone || !Dynamics.IsActive(instance)) { continue; }
-                if (!_lightOfElement.TryGetValue(instance.Element, out int first)) { continue; }
-                // X-D1 r3: a fixture can hold several light sources (nested up / down halves): consecutive lights
-                for (int i = first; i < lights.Length && lights[i].Element == instance.Element; i++)
-                {
-                    Consider(i, Vector3.Transform(lights[i].Position, instance.Model), ((long)instance.Id << 32) | (uint)i, LightCodeOf(i, instance.Model));
-                }
+                Consider(i, lights[i].Position, i, LightCodeOf(i));
             }
         }
 
@@ -272,7 +252,7 @@ namespace BimGo.Game
         /// <param name="light">Index into the scene's lights.</param>
         /// <param name="position">Where it is now.</param>
         /// <param name="key">Its identity across frames (its shadow map is cached under it).</param>
-        /// <param name="code">X-D1: its downward share, or its profile code (turned with a moved / cloned fixture).</param>
+        /// <param name="code">X-D1: its downward share, or its profile code.</param>
         private void Consider(int light, Vector3 position, long key, float code)
         {
             float radius = _lightRadius[light];
@@ -368,12 +348,12 @@ namespace BimGo.Game
             }
             y += S(46);
 
-            // Round X-C1: every fixture in view, live (photos, videos and stills always do)
+            // Round X-C1: every fixture in view, live (stills always do)
             bool all = Checkbox(f, input, x, y, w, "All fixtures live (slower)", _allLightsLive);
             if (all != _allLightsLive)
             {
                 _allLightsLive = all;
-                Toast(all ? "Every fixture in view is lit (the nearest 32 cast shadows): slower with many fixtures" : "The nearest 32 fixtures are lit live (photos and videos still light them all)", 3f);
+                Toast(all ? "Every fixture in view is lit (the nearest 32 cast shadows): slower with many fixtures" : "The nearest 32 fixtures are lit live (thumbnails and clash pictures still light them all)", 3f);
             }
             y += S(32);
 

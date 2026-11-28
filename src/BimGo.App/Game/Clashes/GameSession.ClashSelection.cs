@@ -1,7 +1,6 @@
 using System.Numerics;
 using BimGo.Audio;
 using BimGo.Clashes;
-using BimGo.Physics;
 using BimGo.Platform;
 using BimGo.Rendering;
 using BimGo.Scene;
@@ -32,7 +31,6 @@ namespace BimGo.Game
 
         // C-B4: elements that are A in one selected clash and B in another (drawn amber)
         private readonly List<int> _clashMultiBoth = new();
-        private readonly List<DynamicInstance> _clashMultiDynamicBoth = new();
 
         // C-B4: above this many selected clashes the section box stays off (it would be most of the building)
         private const int CLASH_FOCUS_BOX_CAP = 200;
@@ -47,9 +45,8 @@ namespace BimGo.Game
         private string _clashAllLabel;
         private int _clashAllLabelSelected = -1, _clashAllLabelShown = -1;
 
-        // Every selected pair as walked (static elements and moved / cloned instances), drawn together
+        // Every selected pair's static elements, drawn together
         private readonly List<int> _clashMultiA = new(), _clashMultiB = new();
-        private readonly List<DynamicInstance> _clashMultiDynamicA = new(), _clashMultiDynamicB = new();
 
         // True while a single clash's picture renders (the selection is set aside)
         private bool _clashMultiSuspended;
@@ -152,11 +149,8 @@ namespace BimGo.Game
             _clashSelected.Clear();
             _clashSelectedLookup.Clear();
             _clashMultiBoth.Clear();
-            _clashMultiDynamicBoth.Clear();
             _clashMultiA.Clear();
             _clashMultiB.Clear();
-            _clashMultiDynamicA.Clear();
-            _clashMultiDynamicB.Clear();
         }
 
         /// <summary>
@@ -175,7 +169,7 @@ namespace BimGo.Game
                 ClearClashSelection();
                 return;
             }
-            if (_clashSelected.Count != before || _clashMultiA.Count + _clashMultiDynamicA.Count + _clashMultiB.Count + _clashMultiDynamicB.Count == 0)
+            if (_clashSelected.Count != before || _clashMultiA.Count + _clashMultiB.Count == 0)
             {
                 ResolveSelectedClashes(out _, out _, out _);
             }
@@ -246,8 +240,8 @@ namespace BimGo.Game
         {
             if (_clashSelected.Count < 2) { return; }
             if (_clashCurrent == null || !_clashSelectedLookup.Contains(_clashCurrent)) { _clashCurrent = _clashSelected[^1]; }
-            ResolveClashElement(_clashCurrent.A, out _clashElementA, out _clashDynamicA);
-            ResolveClashElement(_clashCurrent.B, out _clashElementB, out _clashDynamicB);
+            ResolveClashElement(_clashCurrent.A, out _clashElementA);
+            ResolveClashElement(_clashCurrent.B, out _clashElementB);
 
             ResolveSelectedClashes(out Aabb region, out Aabb boxesA, out Aabb boxesB);
             Vector3 centre = region.Center;
@@ -291,29 +285,22 @@ namespace BimGo.Game
         {
             _clashMultiA.Clear();
             _clashMultiB.Clear();
-            _clashMultiDynamicA.Clear();
-            _clashMultiDynamicB.Clear();
             _clashMultiBoth.Clear();
-            _clashMultiDynamicBoth.Clear();
             var seenA = new HashSet<int>();
             var seenB = new HashSet<int>();
-            var seenDynamicA = new HashSet<DynamicInstance>();
-            var seenDynamicB = new HashSet<DynamicInstance>();
             region = Aabb.Empty;
             boxesA = Aabb.Empty;
             boxesB = Aabb.Empty;
             Vector3 origin = Scene.OriginOffset;
             foreach (ClashRecord clash in _clashSelected)
             {
-                ResolveClashElement(clash.A, out int a, out DynamicInstance da);
-                ResolveClashElement(clash.B, out int b, out DynamicInstance db);
+                ResolveClashElement(clash.A, out int a);
+                ResolveClashElement(clash.B, out int b);
                 if (a >= 0 && seenA.Add(a)) { _clashMultiA.Add(a); }
-                if (da != null && seenDynamicA.Add(da)) { _clashMultiDynamicA.Add(da); }
                 if (b >= 0 && seenB.Add(b)) { _clashMultiB.Add(b); }
-                if (db != null && seenDynamicB.Add(db)) { _clashMultiDynamicB.Add(db); }
 
                 var point = new Vector3((float)(clash.X - origin.X), (float)(clash.Y - origin.Y), (float)(clash.Z - origin.Z));
-                Aabb boxA = ClashBoundsOf(a, da, point), boxB = ClashBoundsOf(b, db, point);
+                Aabb boxA = ClashBoundsOf(a, point), boxB = ClashBoundsOf(b, point);
                 Aabb section = ClashFraming.SectionFor(boxA, boxB, point);
                 region.Include(section.Min);
                 region.Include(section.Max);
@@ -328,19 +315,10 @@ namespace BimGo.Game
             {
                 if (seenB.Contains(element)) { _clashMultiBoth.Add(element); }
             }
-            foreach (DynamicInstance instance in _clashMultiDynamicA)
-            {
-                if (seenDynamicB.Contains(instance)) { _clashMultiDynamicBoth.Add(instance); }
-            }
             if (_clashMultiBoth.Count > 0)
             {
                 _clashMultiA.RemoveAll(seenB.Contains);
                 _clashMultiB.RemoveAll(seenA.Contains);
-            }
-            if (_clashMultiDynamicBoth.Count > 0)
-            {
-                _clashMultiDynamicA.RemoveAll(seenDynamicB.Contains);
-                _clashMultiDynamicB.RemoveAll(seenDynamicA.Contains);
             }
         }
 
@@ -348,11 +326,8 @@ namespace BimGo.Game
         private void DrawSelectedClashPairs(in SceneDrawParams q)
         {
             foreach (int element in _clashMultiA) { _renderer.DrawElementHighlight(q, element, CLASH_A_TINT); }
-            foreach (DynamicInstance instance in _clashMultiDynamicA) { _renderer.DrawDynamicHighlight(q, instance, CLASH_A_TINT); }
             foreach (int element in _clashMultiB) { _renderer.DrawElementHighlight(q, element, CLASH_B_TINT); }
-            foreach (DynamicInstance instance in _clashMultiDynamicB) { _renderer.DrawDynamicHighlight(q, instance, CLASH_B_TINT); }
             foreach (int element in _clashMultiBoth) { _renderer.DrawElementHighlight(q, element, CLASH_BOTH_TINT); }
-            foreach (DynamicInstance instance in _clashMultiDynamicBoth) { _renderer.DrawDynamicHighlight(q, instance, CLASH_BOTH_TINT); }
         }
 
         #endregion

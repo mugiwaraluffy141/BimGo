@@ -30,8 +30,7 @@ namespace BimGo.Game
         private bool CommentCommandsHaveFocus => _commentsOpen && _paused && !_editing && !IsEditingComment
             && _window.IsActive && !OverlayOpen && !IsMarkupOpen && !_menuPreview && !IsCapturingKey
             && !IsControlsPanelOpen && !IsColourProfilesPanelOpen && !IsGeometryPanelOpen
-            && !IsBookmarksPanelOpen && !IsEntouragePanelOpen && !IsTexturesPanelOpen
-            && !IsLibraryPanelOpen && !IsRoomsPanelOpen && !IsClashesPanelOpen;
+            && !IsBookmarksPanelOpen && !IsTexturesPanelOpen && !IsRoomsPanelOpen && !IsClashesPanelOpen;
 
         /// <summary>Call after editor/key-capture/markup routing, before global actions. No implicit first-row target.</summary>
         private bool UpdateCommentCommands(InputState input)

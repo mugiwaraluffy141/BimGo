@@ -254,18 +254,6 @@ namespace BimGo.Native
         [DllImport("user32.dll")]
         public static extern bool ClientToScreen(nint hwnd, ref POINT point);
 
-        /// <summary>Screen → client coordinates (gamepad cursor).</summary>
-        [DllImport("user32.dll")]
-        public static extern bool ScreenToClient(nint hwnd, ref POINT point);
-
-        /// <summary>The cursor's screen position (gamepad cursor).</summary>
-        [DllImport("user32.dll")]
-        public static extern bool GetCursorPos(out POINT point);
-
-        /// <summary>Moves the cursor (screen coordinates; gamepad cursor).</summary>
-        [DllImport("user32.dll")]
-        public static extern bool SetCursorPos(int x, int y);
-
         [DllImport("user32.dll")]
         public static extern bool ClipCursor(RECT* rect);
 
