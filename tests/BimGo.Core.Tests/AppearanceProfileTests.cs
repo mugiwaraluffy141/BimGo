@@ -20,11 +20,11 @@ namespace BimGo.Tests
 
         /// <summary>
         /// Four elements: two walls (Level 1, fire rating "60/60/60" and "-/120/120"), a door (Level 2, "60/60/60", a
-        /// blank mark, new phase) and a linked column with no parameters; plus a library template (never coloured).
+        /// blank mark, new phase) and a linked column with no parameters.
         /// </summary>
         private static SceneData Scene()
         {
-            ElementRecord Element(string catalog, string familyType, string level, PhaseRole phase = PhaseRole.Existing, int link = 0, bool template = false)
+            ElementRecord Element(string catalog, string familyType, string level, PhaseRole phase = PhaseRole.Existing, int link = 0)
             {
                 CategoryDef def = CategoryCatalog.Find(catalog);
                 return new ElementRecord
@@ -34,8 +34,7 @@ namespace BimGo.Tests
                     FamilyType = familyType,
                     LevelName = level,
                     Phase = phase,
-                    Link = link,
-                    IsLibraryTemplate = template
+                    Link = link
                 };
             }
 
@@ -52,7 +51,6 @@ namespace BimGo.Tests
             builder.Add("Width", "900 mm");
             builder.EndElement();
             builder.EndElement(); // the linked column has none
-            builder.EndElement(); // the template
 
             return new SceneData
             {
@@ -63,8 +61,7 @@ namespace BimGo.Tests
                     Element("walls", "Basic Wall: Fire 60", "Level 1"),
                     Element("walls", "Basic Wall: Fire 120", "Level 1"),
                     Element(CategoryCatalog.KEY_DOORS, "Single: 820", "Level 2", PhaseRole.New),
-                    Element("structcolumns", "UC: 150", "Level 2", PhaseRole.Unphased, link: 1),
-                    Element("walls", "Basic Wall: Fire 60", "Level 1", template: true)
+                    Element("structcolumns", "UC: 150", "Level 2", PhaseRole.Unphased, link: 1)
                 },
                 Levels = new[] { new LevelInfo("Level 1", 0f), new LevelInfo("Level 2", 3f) },
                 Links = new[] { new LinkInfo { Index = 1, Name = "Structure.rvt : 1", Title = "Structure", InstanceUniqueId = "link-uid" } },
@@ -185,7 +182,6 @@ namespace BimGo.Tests
             Assert.AreEqual(AppearanceProfiler.Pack(0xFF0000, AppearanceProfiler.CODE_COLOUR), result.Codes[0]);
             Assert.AreEqual(0xFF0000FFu, result.Codes[0], "R in the low byte, the code in the high byte");
             Assert.AreEqual((uint)AppearanceProfiler.CODE_GHOST << 24, result.Codes[2], "an off row leaves its elements unmatched");
-            Assert.AreEqual(0u, result.Codes[4], "templates keep their look");
             CollectionAssert.AreEqual(new[] { 2, 2 }, result.RuleCounts, "counts include off rows (the legend shows them)");
             Assert.AreEqual(2, result.Unmatched);
             Assert.IsTrue(result.AnyGhost);

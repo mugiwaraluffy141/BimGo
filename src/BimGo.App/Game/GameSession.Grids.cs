@@ -119,8 +119,7 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Opens the panel. Walking: one panel at a time, the cursor is freed and the player stands still (like the sun
-        /// panel). Clash mode keeps its cursor, flying and keys; the panel sits beside the dock.
+        /// Opens the panel. Walking: one panel at a time, the cursor is freed and the player stands still. Clash mode keeps its cursor, flying and keys; the panel sits beside the dock.
         /// </summary>
         private void OpenGridsPanel()
         {
@@ -128,9 +127,7 @@ namespace BimGo.Game
             CountGrids();
             if (!_clashModeOn)
             {
-                CloseSunPanel();
                 CloseSectionEditor();
-                CloseFixtureDock(); // Round Y-C2
                 _window.SetCaptured(false);
                 _window.Input.ReleaseAll();
             }
@@ -214,14 +211,13 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// The grid lines (main view, with the markers: not with the UI hidden; P-C: in photo mode and photos when "Grid
-        /// lines in the photo" is ticked, <paramref name="widthScale"/> keeping their width on 2–4× stills).
+        /// The grid lines (main view, with the markers: not with the UI hidden).
         /// </summary>
-        private void DrawGrids(float widthScale = 1f)
+        private void DrawGrids()
         {
             UpdateGridLevels();
             if (_gridLevels.Count == 0) { return; }
-            _gridOverlay.Draw(Camera, _grids.DepthIndex, _grids.Opacity, _grids.Width * widthScale, _grids.DashDot);
+            _gridOverlay.Draw(Camera, _grids.DepthIndex, _grids.Opacity, _grids.Width, _grids.DashDot);
             DrawGridNodes(); // grids round B
         }
 

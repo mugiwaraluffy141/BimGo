@@ -46,7 +46,6 @@ namespace BimGo.Extraction
 
         // Per-element temporary buffers (reused)
         private readonly List<SceneVertex> _tmpVertices = new(4096);
-        private readonly List<uint> _tmpEmissive = new(4096);
         private readonly List<int> _tmpOpaque = new(8192);
         private readonly List<int> _tmpTransparent = new(1024);
         private Vector3[] _normalAccumulator = new Vector3[1024];
@@ -98,11 +97,7 @@ namespace BimGo.Extraction
             _extractMaterials = settings.ExtractTextures || resolveOnly;
             _resolveOnly = resolveOnly;
             _textureCap = MaterialData.NearestTextureSize(settings.TextureMaxSize);
-            ReflectivityReader.Configure(settings); // QOL round: water / glass overrides
-            _emissiveKeywords = (settings.EmissiveKeywords ?? LaunchSettings.DefaultEmissiveKeywords())
-                .Select(k => k.Trim().ToLowerInvariant())
-                .Where(k => k.Length > 0)
-                .ToArray();
+            GlassDetection.Configure(settings); // QOL round: glass override
             if (settings.SkipHelperGeometry)
             {
                 _helperKeywords = (settings.HelperSubcategoryKeywords ?? new List<string>())
@@ -177,7 +172,6 @@ namespace BimGo.Extraction
             _progress?.Begin("Reading levels and rooms", 0.08, 0.12);
             _progress?.ThrowIfCancelled();
             LevelInfo[] levels = CollectLevels();
-            _levelElevations = levels.Select(l => l.Elevation).ToArray();
             Phase phase = _phases.New;
             var rooms = new List<RoomInfo>(CollectRooms(host, phase));
             foreach (SourceModel source in sources)
@@ -264,9 +258,8 @@ namespace BimGo.Extraction
                 ModelTitle = _doc.Title,
                 CommentsPath = ResolveCommentsPath(),
                 Provenance = BuildProvenance(),
-                Site = BuildSite(uiDoc),
+                Site = BuildSite(),
                 Parameters = _parameters?.Build() ?? ParameterTable.Empty,
-                Lighting = BuildLighting(),
                 Materials = BuildMaterials(),
                 CategoryLoaded = loaded,
                 CategoryElementCounts = counts,
@@ -431,6 +424,14 @@ namespace BimGo.Extraction
         #region Linked models
 
         /// <summary>
+        /// A material's colour, cached per document.
+        /// </summary>
+        /// <param name="Colour">RGBA8 colour (transparency in alpha).</param>
+        /// <param name="Material">The material's index in the Realistic-mode table (<see cref="MaterialData.NONE"/> when
+        /// textures aren't extracted or there is no material).</param>
+        private readonly record struct MaterialLook(uint Colour, ushort Material);
+
+        /// <summary>
         /// The model an element is being extracted from: the host, or one link instance (its document, total transform
         /// and phases), with the per-document caches (material and category colours, level names).
         /// </summary>
@@ -451,10 +452,7 @@ namespace BimGo.Extraction
             /// <summary>The link's record in the snapshot (null for the host).</summary>
             public LinkInfo Info { get; init; }
 
-            /// <summary>Why linked elements can't be moved or copied (shown by the Gizmo / Clone guns).</summary>
-            public string ReadOnlyReason { get; init; }
-
-            /// <summary>Material colours and glow by material id (ids are per document).</summary>
+            /// <summary>Material colours and table indices by material id (ids are per document).</summary>
             public Dictionary<long, MaterialLook> MaterialLooks { get; } = new();
 
             /// <summary>Realistic-mode material table indices by material id (textures extracted only).</summary>
@@ -520,8 +518,7 @@ namespace BimGo.Extraction
                 Link = index,
                 Phases = phases,
                 Info = info,
-                LinkInstanceId = candidate.InstanceId,
-                ReadOnlyReason = $"In linked model “{info.Label}” (read-only)"
+                LinkInstanceId = candidate.InstanceId
             };
         }
 
@@ -641,14 +638,12 @@ namespace BimGo.Extraction
 
             // Reset per-element state
             _tmpVertices.Clear();
-            _tmpEmissive.Clear();
             _tmpOpaque.Clear();
             _tmpTransparent.Clear();
             ResetMaterialStreams();
             _tmpTriangles = 0;
             _overLimit = false;
             _thresholdActive = def.ThresholdApplies;
-            BeginFixture(element);
 
             uint fallback = FallbackColour(element);
             Walk(geometry, _src.Transform ?? Transform.Identity, fallback);
@@ -657,7 +652,6 @@ namespace BimGo.Extraction
             if (_overLimit)
             {
                 _tmpVertices.Clear();
-                _tmpEmissive.Clear();
                 _tmpOpaque.Clear();
                 _tmpTransparent.Clear();
                 ResetMaterialStreams();
@@ -676,12 +670,8 @@ namespace BimGo.Extraction
             // Nothing to draw
             if (_tmpOpaque.Count == 0 && _tmpTransparent.Count == 0) { return false; }
 
-            // Fixtures without a glowing material: guess the lens (downward faces at the bottom of a raised fixture)
-            if (_fixture && !isProxy) { MarkFallbackLens(); }
-
             // Commit
             int vertexBase = _vertices.Count;
-            CommitEmissive(vertexBase);
             CommitMaterialStreams();
             Aabb bounds = Aabb.Empty;
             foreach (SceneVertex vertex in _tmpVertices)
@@ -694,8 +684,6 @@ namespace BimGo.Extraction
             foreach (int index in _tmpOpaque) { _indices.Add((uint)(index + vertexBase)); }
             int transparentStart = _indices.Count;
             foreach (int index in _tmpTransparent) { _indices.Add((uint)(index + vertexBase)); }
-
-            string blockReason = MoveBlockReasonOf(element, out Vector3 pivot);
 
             var record = new ElementRecord
             {
@@ -714,15 +702,11 @@ namespace BimGo.Extraction
                 TransparentCount = _tmpTransparent.Count,
                 Bounds = bounds,
                 IsProxy = isProxy,
-                Movable = blockReason == null,
-                MoveBlockReason = blockReason,
-                Pivot = pivot,
                 Phase = PhaseResolver.RoleOf(element, _src.Phases),
                 Link = _src.Link
             };
 
             if (_parameters != null) { AddParameters(element); }
-            if (_fixture) { AddFixtureLight(_elements.Count, bounds); }
             _elements.Add(record);
             return true;
         }
@@ -748,12 +732,11 @@ namespace BimGo.Extraction
                         if (CountTriangles(mesh.NumTriangles))
                         {
                             MaterialLook look = MaterialLookOf(mesh.MaterialElementId, fallback);
-                            AddMesh(mesh, transform, null, look.Colour, EmissiveOf(look), UvMapping.BOX, look.Material);
+                            AddMesh(mesh, transform, null, look.Colour, UvMapping.BOX, look.Material);
                         }
                         break;
 
                     case GeometryInstance instance:
-                        if (_fixture) { NoteNestedPlacement(instance, transform.Multiply(instance.Transform)); } // X-D1 r5
                         GeometryElement symbolGeometry = instance.GetSymbolGeometry();
                         if (symbolGeometry != null)
                         {
@@ -782,7 +765,7 @@ namespace BimGo.Extraction
                 MaterialLook look = MaterialLookOf(face.MaterialElementId, fallback);
                 XYZ planarNormal = face is PlanarFace planar ? planar.FaceNormal : null;
                 UvMapping mapping = look.Material == MaterialData.NONE ? UvMapping.BOX : MappingOf(face);
-                AddMesh(mesh, transform, planarNormal, look.Colour, EmissiveOf(look), mapping, look.Material);
+                AddMesh(mesh, transform, planarNormal, look.Colour, mapping, look.Material);
             }
         }
 
@@ -809,21 +792,16 @@ namespace BimGo.Extraction
         /// <param name="transform">The accumulated transform to model coordinates.</param>
         /// <param name="planarNormal">The face normal for planar faces (local), or null.</param>
         /// <param name="colour">The RGBA8 colour.</param>
-        /// <param name="emissive">Packed glow (<see cref="LightingData.PackEmissive"/>), or 0. Glowing surfaces are always opaque.</param>
         /// <param name="mapping">How the vertices get surface coordinates (Realistic mode).</param>
         /// <param name="material">The Realistic-mode material index, or <see cref="MaterialData.NONE"/>.</param>
-        private void AddMesh(Mesh mesh, Transform transform, XYZ planarNormal, uint colour, uint emissive, UvMapping mapping, ushort material)
+        private void AddMesh(Mesh mesh, Transform transform, XYZ planarNormal, uint colour, UvMapping mapping, ushort material)
         {
             IList<XYZ> points = mesh.Vertices;
             int vertexCount = points.Count;
             int triangleCount = mesh.NumTriangles;
             int baseIndex = _tmpVertices.Count;
-            if (emissive != 0) { colour |= 0xFF000000u; }
             bool transparent = (colour >> 24) < 250;
 
-            // Per-vertex glow, parallel to _tmpVertices (proxies and boxes add none: padded with 0 here)
-            while (_tmpEmissive.Count < baseIndex) { _tmpEmissive.Add(0u); }
-            for (int i = 0; i < vertexCount; i++) { _tmpEmissive.Add(emissive); }
             List<int> target = transparent ? _tmpTransparent : _tmpOpaque;
             bool identity = transform.IsIdentity;
 
@@ -984,18 +962,16 @@ namespace BimGo.Extraction
         #region Colour
 
         /// <summary>
-        /// Gets a material's colour (with transparency in alpha) and glow (self-illumination, name keywords), cached.
+        /// Gets a material's colour (with transparency in alpha) and table index, cached.
         /// </summary>
         private MaterialLook MaterialLookOf(ElementId materialId, uint fallback)
         {
-            if (materialId == null || materialId == ElementId.InvalidElementId) { return new MaterialLook(fallback, 0u, false, MaterialData.NONE); }
+            if (materialId == null || materialId == ElementId.InvalidElementId) { return new MaterialLook(fallback, MaterialData.NONE); }
 
             long key = materialId.Ext_Value();
             if (_src.MaterialLooks.TryGetValue(key, out MaterialLook cached)) { return cached; }
 
             uint colour = fallback;
-            uint selfIllumination = 0u;
-            bool keyword = false;
             ushort index = MaterialData.NONE;
             if (_src.Doc.GetElement(materialId) is Material material)
             {
@@ -1003,17 +979,15 @@ namespace BimGo.Extraction
                 if (c != null && c.IsValid)
                 {
                     // A material named "mirror" is a mirror even when modelled with a glass appearance: drawn opaque
-                    int alpha = ReflectivityReader.IsMirrorByName(material) ? 255 : NumericCompat.Clamp(255 - (int)(material.Transparency * 2.55), 64, 255);
+                    int alpha = GlassDetection.IsMirrorByName(material) ? 255 : NumericCompat.Clamp(255 - (int)(material.Transparency * 2.55), 64, 255);
                     // QOL round: a glass keyword makes an opaque material see-through (Revit's default glass is ≈ 55 % transparent)
-                    if (alpha >= 250 && ReflectivityReader.IsGlassByName(material)) { alpha = GLASS_KEYWORD_ALPHA; }
+                    if (alpha >= 250 && GlassDetection.IsGlassByName(material)) { alpha = GLASS_KEYWORD_ALPHA; }
                     colour = Pack(c.Red, c.Green, c.Blue, (byte)alpha);
                 }
-                selfIllumination = ReadSelfIllumination(material);
-                keyword = MatchesEmissiveKeyword(material.Name);
                 index = MaterialIndexOf(material);
             }
 
-            var look = new MaterialLook(colour, selfIllumination, keyword, index);
+            var look = new MaterialLook(colour, index);
             _src.MaterialLooks[key] = look;
             return look;
         }
@@ -1122,17 +1096,21 @@ namespace BimGo.Extraction
         }
 
         /// <summary>
-        /// The host's ElementId value (doors and windows in walls, face-hosted families...), or 0. Always 0 for linked
-        /// elements (read-only: nothing cascades from them, and their ids live in another model's namespace).
+        /// The host's ElementId value (doors and windows in walls, face-hosted families...; the pipe or duct that
+        /// insulation or lining wraps), or 0. Ids are only compared within the same model or link.
         /// </summary>
         private long HostIdOf(Element element)
         {
-            if (_src.Link > 0) { return 0; }
             try
             {
                 if (element is FamilyInstance instance && instance.Host is Element host && host is not RevitLinkInstance)
                 {
                     return host.Id.Ext_Value();
+                }
+                if (element is InsulationLiningBase insulation)
+                {
+                    ElementId hostId = insulation.HostElementId;
+                    if (hostId != null && hostId != ElementId.InvalidElementId) { return hostId.Ext_Value(); }
                 }
             }
             catch
@@ -1248,20 +1226,18 @@ namespace BimGo.Extraction
         }
 
         /// <summary>
-        /// True north, project base point, survey point and the internal → shared transform (double precision: the
+        /// Project base point, survey point and the internal → shared transform (double precision: the
         /// shared position of the internal origin and the rotation, for the coordinate readout).
         /// </summary>
-        private SiteInfo BuildSite(UIDocument uiDoc)
+        private SiteInfo BuildSite()
         {
             var site = new SiteInfo();
-            CaptureLocation(site, uiDoc);
             site.ProjectBasePoint = SitePointOf(() => BasePoint.GetProjectBasePoint(_doc));
             site.SurveyPoint = SitePointOf(() => BasePoint.GetSurveyPoint(_doc));
 
             try
             {
                 ProjectPosition position = _doc.ActiveProjectLocation.GetProjectPosition(XYZ.Zero);
-                site.TrueNorthAngle = (float)position.Angle;
                 site.SharedEast = position.EastWest * FT;
                 site.SharedNorth = position.NorthSouth * FT;
                 site.SharedElevation = position.Elevation * FT;
@@ -1276,52 +1252,6 @@ namespace BimGo.Extraction
                 Utilities.Log_Utils.Write($"Shared coordinates unavailable: {ex.Message}");
             }
             return site;
-        }
-
-        /// <summary>
-        /// The site location (latitude, longitude, time zone, place name) and the launch view's sun-study start time,
-        /// for the walkthrough's sun and shadows. Best effort: anything missing is left empty and logged.
-        /// </summary>
-        private void CaptureLocation(SiteInfo site, UIDocument uiDoc)
-        {
-            try
-            {
-                SiteLocation location = _doc.SiteLocation;
-                if (location != null)
-                {
-                    // Revit stores latitude / longitude in radians, east and north positive; the time zone in hours
-                    site.Latitude = location.Latitude * 180.0 / Math.PI;
-                    site.Longitude = location.Longitude * 180.0 / Math.PI;
-                    site.TimeZone = location.TimeZone;
-                    site.PlaceName = location.PlaceName ?? string.Empty;
-                    site.HasLocation = NumericCompat.IsFinite(site.Latitude) && NumericCompat.IsFinite(site.Longitude);
-                }
-            }
-            catch (Exception ex)
-            {
-                Utilities.Log_Utils.Write($"Site location unavailable: {ex.Message}");
-            }
-
-            try
-            {
-                DB.View view = uiDoc?.ActiveView;
-                SunAndShadowSettings sun = view?.SunAndShadowSettings;
-                if (sun != null)
-                {
-                    // Revit hands the study time back as UTC on some versions: convert it to the site's clock time
-                    DateTime start = sun.StartDateAndTime;
-                    if (start.Kind == DateTimeKind.Utc && site.HasLocation) { start = start.AddHours(site.TimeZone); }
-                    site.SunStart = start.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture);
-                }
-            }
-            catch (Exception ex)
-            {
-                Utilities.Log_Utils.Write($"Sun settings unavailable: {ex.Message}");
-            }
-
-            Utilities.Log_Utils.Write(site.HasLocation
-                ? $"Site: {site.PlaceName} ({site.Latitude:0.####}°, {site.Longitude:0.####}°, UTC{site.TimeZone:+0.##;-0.##}); sun start {(string.IsNullOrEmpty(site.SunStart) ? "none" : site.SunStart)}."
-                : "Site: no location.");
         }
 
         private static SitePoint SitePointOf(Func<BasePoint> get)
@@ -1341,41 +1271,6 @@ namespace BimGo.Extraction
 
         /// <summary>Feet to metres without the scene offset (Revit internal / shared coordinates).</summary>
         private static Vector3 ToMetres(XYZ p) => p == null ? Vector3.Zero : new Vector3((float)(p.X * FT), (float)(p.Y * FT), (float)(p.Z * FT));
-
-        #endregion
-
-        #region Movability
-
-        /// <summary>
-        /// Decides whether the Gizmo / Clone guns may transform the element, and captures its rotation pivot.
-        /// Only point-based loadable family instances that Revit will let us move freely in plan qualify.
-        /// </summary>
-        /// <param name="element">The element.</param>
-        /// <param name="pivot">The location point in scene coordinates (zero when not movable).</param>
-        /// <returns>Null when movable, else a short reason for the HUD.</returns>
-        private string MoveBlockReasonOf(Element element, out Vector3 pivot)
-        {
-            pivot = Vector3.Zero;
-            if (_src.Link > 0) { return _src.ReadOnlyReason; }
-            try
-            {
-                if (element is not FamilyInstance instance) { return "Not a loadable family"; }
-                if (instance.Symbol?.Family is Family family && family.IsInPlace) { return "In-place family"; }
-                if (instance.SuperComponent != null) { return "Nested in another family"; }
-                if (element.GroupId != ElementId.InvalidElementId) { return "Part of a group"; }
-                if (element.Pinned) { return "Pinned"; }
-                if (instance.Host is Wall) { return "Hosted by a wall"; }
-                if (element.Location is not LocationPoint location) { return "No location point"; }
-
-                pivot = ToScenePoint(location.Point);
-                return null;
-            }
-            catch (Exception ex)
-            {
-                Utilities.Log_Utils.Write($"Movability check failed for {element.Id.Ext_Value()}: {ex.Message}");
-                return "Unknown";
-            }
-        }
 
         #endregion
 
@@ -1494,11 +1389,10 @@ namespace BimGo.Extraction
                 BottomZ = bottom,
                 TopZ = top,
                 Link = _src.Link,
-                UniqueId = room.UniqueId, // Round Z-A: identity, level, Revit's area and every parameter for the room overlay
+                UniqueId = room.UniqueId, // Round Z-A: identity, level and Revit's area for the room list
                 ElementId = room.Id.Ext_Value(),
                 LevelName = room.Level?.Name,
-                Area = (float)(room.Area * FT * FT),
-                Parameters = ReadRoomParameters(room)
+                Area = (float)(room.Area * FT * FT)
             };
         }
 
@@ -1534,7 +1428,7 @@ namespace BimGo.Extraction
 
         /// <summary>
         /// The comments path in the model's BimGo folder (<c>%LocalAppData%\BimGo\Models\&lt;title&gt;_&lt;hash&gt;\comments.json</c>),
-        /// with the bookmarks, sun and visibility files beside it. Prepares the folder: older sidecars beside the
+        /// with the bookmarks and visibility files beside it. Prepares the folder: older sidecars beside the
         /// model or in the old Comments folder are copied in once, and with sharing on newer shared copies are taken.
         /// </summary>
         public string ResolveCommentsPath() => ModelFolderResolver.PrepareCommentsPath(_doc, _settings);

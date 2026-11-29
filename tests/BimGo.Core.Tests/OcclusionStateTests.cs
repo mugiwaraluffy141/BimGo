@@ -224,16 +224,11 @@ namespace BimGo.Tests
         }
 
         [TestMethod]
-        public void Settings_LightQualityMediumPrepassOn()
+        public void Settings_PrepassOn()
         {
-            Assert.AreEqual(1, new LaunchSettings().LightQuality, "Y-D2: medium");
             Assert.IsTrue(new LaunchSettings().DepthPrepass);
-            LaunchSettings older = System.Text.Json.JsonSerializer.Deserialize<LaunchSettings>("{\"ShowFps\":true}");
-            Assert.AreEqual(1, older.LightQuality, "a settings file from before Y-D2 is medium");
-            Assert.IsTrue(older.DepthPrepass);
-            var odd = new LaunchSettings { LightQuality = -4 };
-            odd.Sanitise();
-            Assert.AreEqual(0, odd.LightQuality);
+            LaunchSettings older = System.Text.Json.JsonSerializer.Deserialize<LaunchSettings>("{\"ShowFps\":true,\"LightQuality\":2}");
+            Assert.IsTrue(older.DepthPrepass, "a settings file from before the prepass setting, or with retired keys, still loads");
         }
     }
 }

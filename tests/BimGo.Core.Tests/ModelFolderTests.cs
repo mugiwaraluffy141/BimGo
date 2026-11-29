@@ -42,7 +42,6 @@ namespace BimGo.Tests
             string comments = Path.Combine(folder, ModelFolders.COMMENTS_FILE);
             Assert.AreEqual(folder, ModelFolders.FolderOf(comments));
             Assert.AreEqual(Path.Combine(folder, "bookmarks.json"), BookmarkFiles.SidecarFor(comments));
-            Assert.AreEqual(Path.Combine(folder, "sun.json"), SunFiles.SidecarFor(comments));
             Assert.AreEqual(Path.Combine(folder, "visibility.json"), VisibilityFiles.SidecarFor(comments));
 
             // Older snapshots still point beside the model
@@ -82,8 +81,8 @@ namespace BimGo.Tests
             var document = new CommentDocument { Comments = new List<CommentRecord> { new() { Id = "a", Text = "Mine" } } };
             Assert.IsTrue(CommentFiles.Write(comments, document, out string error), error);
             Assert.AreEqual("Mine", CommentFiles.Read(beside, out _).Comments[0].Text);
-            Assert.IsTrue(SunFiles.Write(SunFiles.SidecarFor(comments), new SunSettings(), out error), error);
-            Assert.IsTrue(File.Exists(Path.Combine(modelDir, "Tower" + BimGoFormat.SUN_SIDECAR_SUFFIX)));
+            Assert.IsTrue(VisibilityFiles.Write(VisibilityFiles.SidecarFor(comments), new VisibilitySettings(), out error), error);
+            Assert.IsTrue(File.Exists(Path.Combine(modelDir, "Tower" + BimGoFormat.VISIBILITY_SIDECAR_SUFFIX)));
 
             // A colleague's newer file is taken at the next Go
             File.WriteAllText(beside, "{\"comments\":[{\"id\":\"b\",\"text\":\"Theirs\"}]}");

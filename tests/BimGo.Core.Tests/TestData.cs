@@ -5,7 +5,6 @@ using System.IO.Compression;
 using System.Linq;
 using System.Numerics;
 using System.Text;
-using BimGo.Edits;
 using BimGo.Format;
 using BimGo.Scene;
 using BimGo.Utilities;
@@ -76,21 +75,16 @@ namespace BimGo.Tests
         /// A two-element scene: a host wall (opaque) and a door inside a linked model (opaque + transparent),
         /// one level, one room, one link, a parameter table and a geo-located site.
         /// </summary>
-        /// <param name="library">
-        /// Optional family library: a third, template element (one triangle, vertices 9..11, flagged
-        /// <see cref="ElementRecord.IsLibraryTemplate"/>) is added for it (its entries should point at element 2).
-        /// </param>
-        public static SceneData BuildScene(LightingData lighting = null, MaterialData materials = null, LibraryData library = null, GridLine[] grids = null, EntourageSlot[] entourageSlots = null,
+        public static SceneData BuildScene(MaterialData materials = null, GridLine[] grids = null,
             RoomInfo[] rooms = null)
         {
-            // Three triangles: wall (0..2), door opaque (3..5), door glass (6..8); with a library a template (9..11)
-            bool template = library != null;
-            var vertices = new SceneVertex[template ? 12 : 9];
+            // Three triangles: wall (0..2), door opaque (3..5), door glass (6..8)
+            var vertices = new SceneVertex[9];
             for (int i = 0; i < vertices.Length; i++)
             {
                 vertices[i] = new SceneVertex(new Vector3(i, i * 0.5f, i * 0.25f), Vector3.UnitZ, 0xFF000000u | (uint)(i * 1000));
             }
-            uint[] indices = template ? new uint[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 } : new uint[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
+            uint[] indices = new uint[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
 
             int categories = CategoryCatalog.All.Count;
             bool[] loaded = new bool[categories];
@@ -106,7 +100,6 @@ namespace BimGo.Tests
 
             return new SceneData
             {
-                Lighting = lighting ?? LightingData.Empty,
                 Materials = materials ?? MaterialData.Empty,
                 Vertices = vertices,
                 Indices = indices,
@@ -117,7 +110,7 @@ namespace BimGo.Tests
                         ElementId = 101, UniqueId = "wall-uid", HostId = 0, Name = "Basic Wall", CategoryName = "Walls",
                         FamilyType = "Generic - 200mm", LevelName = "Level 1", CategoryIndex = WallsIndex,
                         OpaqueStart = 0, OpaqueCount = 3, Bounds = new Aabb(new Vector3(0, 0, 0), new Vector3(2, 1, 0.5f)),
-                        Movable = true, Pivot = new Vector3(1, 0.5f, 0), Phase = PhaseRole.Existing
+                        Phase = PhaseRole.Existing
                     },
                     new ElementRecord
                     {
@@ -125,22 +118,11 @@ namespace BimGo.Tests
                         FamilyType = "900 x 2100", LevelName = "Level 1", CategoryIndex = DoorsIndex,
                         OpaqueStart = 3, OpaqueCount = 3, TransparentStart = 6, TransparentCount = 3,
                         Bounds = new Aabb(new Vector3(3, 1.5f, 0.75f), new Vector3(8, 4, 2)),
-                        Movable = false, MoveBlockReason = "Linked element", Phase = PhaseRole.New, Link = 1
+                        Phase = PhaseRole.New, Link = 1
                     }
-                }.Concat(template ? new[]
-                {
-                    new ElementRecord
-                    {
-                        ElementId = 0, UniqueId = string.Empty, Name = "Chair", CategoryName = "Furniture", FamilyType = "Chair : Chair",
-                        LevelName = "—", CategoryIndex = CategoryCatalog.Find("furniture").Index, OpaqueStart = 9, OpaqueCount = 3,
-                        Bounds = new Aabb(new Vector3(9, 4.5f, -1997.75f), new Vector3(11, 5.5f, -1997.25f)), Movable = true,
-                        Pivot = new Vector3(10, 5, -1997.75f), Phase = PhaseRole.New, IsLibraryTemplate = true
-                    }
-                } : Array.Empty<ElementRecord>()).ToArray(),
-                Library = library ?? LibraryData.Empty,
+                },
                 Levels = new[] { new LevelInfo("Level 1", 0f), new LevelInfo("Level 2", 3.5f) },
                 Grids = grids ?? Array.Empty<GridLine>(),
-                EntourageSlots = entourageSlots ?? Array.Empty<EntourageSlot>(), // Round X-B2
                 Rooms = rooms ?? new[]
                 {
                     new RoomInfo
@@ -168,8 +150,7 @@ namespace BimGo.Tests
                 Provenance = new ModelProvenance { ModelTitle = "Test Model", ModelKey = "host-key", RevitVersion = "2026" },
                 Site = new SiteInfo
                 {
-                    HasLocation = true, Latitude = -34.9285, Longitude = 138.6007, TimeZone = 9.5, PlaceName = "Adelaide",
-                    SunStart = "2026-03-20T15:00", HasSharedTransform = true, SharedEast = 280000.123456, SharedNorth = 6130000.654321,
+                    HasSharedTransform = true, SharedEast = 280000.123456, SharedNorth = 6130000.654321,
                     SharedElevation = 50.5, SharedAngle = 0.3
                 },
                 Parameters = parameters.Build(),
@@ -184,32 +165,14 @@ namespace BimGo.Tests
         }
 
         /// <summary>
-        /// A document holding <see cref="BuildScene"/> plus every optional part: comments, a three-entry journal,
-        /// bookmarks with a home viewpoint and thumbnail, sun settings and visibility.
+        /// A document holding <see cref="BuildScene"/> plus comments, bookmarks and visibility.
         /// </summary>
-        public static BimGoDocument BuildDocument(LightingData lighting = null, MaterialData materials = null, LibraryData library = null, GridLine[] grids = null,
-            EntourageSlot[] entourageSlots = null, RoomInfo[] rooms = null)
+        public static BimGoDocument BuildDocument(MaterialData materials = null, GridLine[] grids = null,
+            RoomInfo[] rooms = null)
         {
-            var journal = new EditJournal();
-            journal.Add(new JournalEntry
-            {
-                Op = JournalOps.HIDE, Mode = JournalOps.MODE_DEMOLISH, ElementId = 101, UniqueId = "wall-uid",
-                Label = "Demolish wall", Utc = new DateTime(2026, 10, 1, 1, 2, 3, DateTimeKind.Utc), User = "gavin"
-            });
-            journal.Add(new JournalEntry
-            {
-                Op = JournalOps.TRANSFORM, ElementId = 202, UniqueId = "door-uid", Pivot = new Vector3(1, 2, 3),
-                Offset = new Vector3(0.5f, -0.25f, 0), Angle = 1.5707964f, Label = "Move door", AppliedToRevit = true
-            });
-            journal.Add(new JournalEntry
-            {
-                Op = JournalOps.CLONE, ElementId = 202, UniqueId = "door-uid", NewCloneKey = 7, Offset = new Vector3(2, 0, 0),
-                Label = "Clone door", AppliedToRevit = true, RevitElementId = 9001
-            });
-
             return new BimGoDocument
             {
-                Scene = BuildScene(lighting, materials, library, grids, entourageSlots, rooms),
+                Scene = BuildScene(materials, grids, rooms),
                 Comments = new CommentDocument
                 {
                     Model = "Test Model",
@@ -219,7 +182,6 @@ namespace BimGo.Tests
                         new() { Id = "blank", Text = "   " } // dropped on read
                     }
                 },
-                Journal = journal,
                 Bookmarks = new BookmarkDocument
                 {
                     Model = "Test Model",
@@ -228,15 +190,10 @@ namespace BimGo.Tests
                         new()
                         {
                             Id = "b1", Name = "Entry", X = 1.25, Y = 2.5, Z = 1.7, Yaw = 0.75f, Pitch = -0.2f, Flying = true,
-                            Level = "Level 1", Thumbnail = "iVBORw0KGgo=", Sun = new SunTime { Month = 2, Day = 28, Minutes = 600, DaylightSaving = true }
+                            Level = "Level 1", Thumbnail = "iVBORw0KGgo="
                         }
                     },
                     Home = new BookmarkRecord { Id = "home", Name = "Home", X = 0.5, Y = 0.5, Z = 1.7, Thumbnail = "AAAA" }
-                },
-                Sun = new SunSettings
-                {
-                    Enabled = true, Time = new SunTime { Month = 2, Day = 28, Minutes = 900 },
-                    SunIntensity = 1.5f, SkyIntensity = 0.5f, ShadowIntensity = 0.75f, GlassTransmission = 1.25f
                 },
                 Visibility = new VisibilitySettings
                 {

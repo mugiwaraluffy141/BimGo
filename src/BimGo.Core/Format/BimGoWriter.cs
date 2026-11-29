@@ -2,7 +2,6 @@ using System.IO.Compression;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using BimGo.Edits;
 using BimGo.Scene;
 
 // The class belongs to the Format namespace
@@ -62,9 +61,6 @@ namespace BimGo.Format
                     progress?.ThrowIfCancelled();
                     WriteJson(zip, BimGoFormat.ENTRY_COMMENTS, document.Comments ?? new CommentDocument(), BimGoFormat.JSON_INDENTED);
                     WriteCommentSnapshots(zip, document.Comments);
-                    var journal = new JournalDto { Entries = document.Journal?.Entries.ToList() ?? new List<JournalEntry>() };
-                    WriteJson(zip, BimGoFormat.ENTRY_JOURNAL, journal, BimGoFormat.JSON_INDENTED);
-
                     // Optional parts: older readers ignore entries they don't know, so no format bump is needed
                     if (document.Thumbnail != null && document.Thumbnail.Length > 0 && document.Thumbnail.Length <= BimGoFormat.MAX_THUMBNAIL_BYTES)
                     {
@@ -76,36 +72,13 @@ namespace BimGo.Format
                     {
                         WriteJson(zip, BimGoFormat.ENTRY_BOOKMARKS, document.Bookmarks, BimGoFormat.JSON_INDENTED);
                     }
-                    if (document.Paths != null && !document.Paths.IsEmpty) // Round K
-                    {
-                        WriteJson(zip, BimGoFormat.ENTRY_PATHS, document.Paths, BimGoFormat.JSON_INDENTED);
-                    }
-                    if (document.Entourage != null && !document.Entourage.IsEmpty) // Round X-B
-                    {
-                        WriteJson(zip, BimGoFormat.ENTRY_ENTOURAGE, document.Entourage, BimGoFormat.JSON_INDENTED);
-                        foreach (EntourageType type in document.Entourage.Types)
-                        {
-                            if (document.EntourageImages == null || !document.EntourageImages.TryGetValue(type.Image ?? string.Empty, out byte[] png) || png == null) { continue; }
-                            ZipArchiveEntry picture = zip.CreateEntry(BimGoFormat.ENTOURAGE_FOLDER + type.Image, CompressionLevel.NoCompression);
-                            using Stream pictureStream = picture.Open();
-                            pictureStream.Write(png);
-                        }
-                    }
                     if (document.Measurements != null && !document.Measurements.IsEmpty) // Round Y-A
                     {
                         WriteJson(zip, BimGoFormat.ENTRY_MEASUREMENTS, document.Measurements, BimGoFormat.JSON_INDENTED);
                     }
-                    if (document.LightProfiles != null && !document.LightProfiles.IsEmpty) // Round X-D1
-                    {
-                        WriteJson(zip, BimGoFormat.ENTRY_LIGHT_PROFILES, document.LightProfiles, BimGoFormat.JSON_INDENTED);
-                    }
                     if (document.Visibility != null && !document.Visibility.IsEmpty)
                     {
                         WriteJson(zip, BimGoFormat.ENTRY_VISIBILITY, document.Visibility, BimGoFormat.JSON_INDENTED);
-                    }
-                    if (document.Sun != null)
-                    {
-                        WriteJson(zip, BimGoFormat.ENTRY_SUN, document.Sun, BimGoFormat.JSON_INDENTED);
                     }
                     if (document.Clashes != null && document.Clashes.Length > 0)
                     {
@@ -114,27 +87,8 @@ namespace BimGo.Format
                         using Stream clashStream = clashes.Open();
                         clashStream.Write(document.Clashes);
                     }
-                    if (scene.Lighting != null && !scene.Lighting.IsEmpty)
-                    {
-                        WriteJson(zip, BimGoFormat.ENTRY_LIGHTING, BuildLighting(scene.Lighting), BimGoFormat.JSON_COMPACT);
-                        foreach (LightIesFile ies in scene.Lighting.IesFiles) // Round X-D1
-                        {
-                            if (!LightProfiles.IsSafeHash(ies.Hash) || string.IsNullOrEmpty(ies.Text)) { continue; }
-                            ZipArchiveEntry iesEntry = zip.CreateEntry(BimGoFormat.IES_FOLDER + ies.Hash + ".ies", CompressionLevel.Optimal);
-                            using Stream iesStream = iesEntry.Open();
-                            iesStream.Write(System.Text.Encoding.UTF8.GetBytes(ies.Text));
-                        }
-                    }
-                    if (scene.Library != null && !scene.Library.IsEmpty)
-                    {
-                        WriteLibrary(zip, scene);
-                    }
-                    RoomDataDto rooms = RoomDataFiles.ToDto(scene.Rooms); // Round Z-A (optional)
-                    if (rooms != null) { WriteJson(zip, BimGoFormat.ENTRY_ROOMS, rooms, BimGoFormat.JSON_COMPACT); }
                     GridsDto grids = GridFiles.ToDto(scene.Grids); // grids round A (optional)
                     if (grids != null) { WriteJson(zip, BimGoFormat.ENTRY_GRIDS, grids, BimGoFormat.JSON_COMPACT); }
-                    EntourageSlotsDto slots = EntourageSlots.ToDto(scene.EntourageSlots); // Round X-B2 (optional)
-                    if (slots != null) { WriteJson(zip, BimGoFormat.ENTRY_ENTOURAGE_SLOTS, slots, BimGoFormat.JSON_COMPACT); }
                     MaterialData materials = document.Materials ?? scene.Materials;
                     if (materials != null && !materials.IsEmpty && materials.VertexMaterial.Length == scene.Vertices.Length)
                     {
@@ -146,7 +100,7 @@ namespace BimGo.Format
                 if (progress != null) { progress.CanCancel = false; }
                 FileCompat.MoveOverwrite(temp, path);
                 progress?.Step(1.0);
-                Utilities.Log_Utils.Write($"Wrote {path} ({scene.Elements.Length} elements, {document.Journal?.Count ?? 0} journal entries).");
+                Utilities.Log_Utils.Write($"Wrote {path} ({scene.Elements.Length} elements).");
                 return true;
             }
             catch (Exception ex)
@@ -195,7 +149,6 @@ namespace BimGo.Format
                     Levels = scene.Levels.Length,
                     Rooms = scene.Rooms.Length,
                     Comments = document.Comments?.Comments?.Count ?? 0,
-                    JournalEntries = document.Journal?.Count ?? 0,
                     Bookmarks = document.Bookmarks?.Bookmarks?.Count ?? 0,
                     Links = scene.Links?.Length ?? 0
                 }
@@ -266,37 +219,6 @@ namespace BimGo.Format
             return model;
         }
 
-        private static LightingDto BuildLighting(LightingData lighting)
-        {
-            var dto = new LightingDto();
-            foreach (EmissiveRun run in lighting.Emissive)
-            {
-                dto.Emissive.Add(new long[] { run.Start, run.Count, run.Emissive });
-            }
-            foreach (LightSource light in lighting.Lights)
-            {
-                dto.Lights.Add(new LightDto
-                {
-                    Element = light.Element,
-                    Position = light.Position,
-                    Lumens = light.Lumens,
-                    Kelvin = light.Kelvin,
-                    Downward = light.Downward,
-                    Estimated = light.Estimated,
-                    Ies = light.Ies, // Round X-D1
-                    Aim = light.Ies == null && light.Distribution == null && light.Aim == -Vector3.UnitZ ? null : light.Aim,
-                    Across = light.Ies == null && light.Distribution == null && light.Across == Vector3.UnitX ? null : light.Across,
-                    Distribution = light.Distribution // Round Y-C1
-                });
-            }
-            if (lighting.IesFiles.Length > 0)
-            {
-                dto.Ies = new List<LightIesDto>();
-                foreach (LightIesFile ies in lighting.IesFiles) { dto.Ies.Add(new LightIesDto { Hash = ies.Hash, Name = ies.Name }); }
-            }
-            return dto;
-        }
-
         private static ElementsDto BuildElements(SceneData scene)
         {
             var dto = new ElementsDto { Elements = new List<ElementDto>(scene.Elements.Length) };
@@ -314,16 +236,12 @@ namespace BimGo.Format
                     Level = record.LevelName,
                     HostId = record.HostId,
                     Proxy = record.IsProxy,
-                    Movable = record.Movable,
-                    MoveBlockReason = record.MoveBlockReason,
-                    Pivot = record.Pivot,
                     Phase = BimGoFormat.FormatPhaseRole(record.Phase),
                     Link = record.Link > 0 ? record.Link : null,
                     BoundsMin = record.Bounds.Min,
                     BoundsMax = record.Bounds.Max,
                     Opaque = record.OpaqueCount > 0 ? new[] { record.OpaqueStart, record.OpaqueCount } : null,
-                    Transparent = record.TransparentCount > 0 ? new[] { record.TransparentStart, record.TransparentCount } : null,
-                    Library = record.IsLibraryTemplate ? true : null
+                    Transparent = record.TransparentCount > 0 ? new[] { record.TransparentStart, record.TransparentCount } : null
                 });
             }
             return dto;
@@ -410,28 +328,6 @@ namespace BimGo.Format
                 if (!written.Add(record.SnapshotOriginal)) { continue; }
                 ZipArchiveEntry original = zip.CreateEntry(record.SnapshotOriginal, CompressionLevel.NoCompression);
                 using (Stream stream = original.Open()) { stream.Write(record.SnapshotOriginalData); }
-            }
-        }
-
-        /// <summary>
-        /// library.json (the offered types and the first template vertex) and the preview images under library/
-        /// (stored as-is: already PNG).
-        /// </summary>
-        private static void WriteLibrary(ZipArchive zip, SceneData scene)
-        {
-            LibraryData library = scene.Library;
-            var dto = new LibraryDto { VertexStart = scene.ModelVertexCount, Entries = library.Entries.ToList() };
-            WriteJson(zip, BimGoFormat.ENTRY_LIBRARY, dto, BimGoFormat.JSON_COMPACT);
-
-            var written = new HashSet<string>(StringComparer.Ordinal);
-            foreach (LibraryEntry entry in library.Entries)
-            {
-                string name = entry?.Preview;
-                if (name == null || !written.Add(name) || !name.StartsWith(BimGoFormat.LIBRARY_FOLDER, StringComparison.Ordinal)) { continue; }
-                if (!library.Previews.TryGetValue(name, out byte[] bytes) || bytes == null || bytes.Length == 0) { continue; }
-                ZipArchiveEntry image = zip.CreateEntry(name, CompressionLevel.NoCompression);
-                using Stream stream = image.Open();
-                stream.Write(bytes);
             }
         }
 

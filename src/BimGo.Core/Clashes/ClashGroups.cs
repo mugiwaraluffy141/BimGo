@@ -150,7 +150,7 @@ namespace BimGo.Clashes
         public bool HasAutoName => Name == null && (KeyElement != null || !string.IsNullOrWhiteSpace(AutoLabel));
 
         /// <summary>What an automatic name reads from ("e:&lt;key&gt;", "a:&lt;label&gt;"), or null.</summary>
-        internal string Basis => KeyElement != null ? "e:" + KeyElement.Key : !string.IsNullOrWhiteSpace(AutoLabel) ? "a:" + AutoLabel : null;
+        internal string Basis => KeyElement != null && !string.IsNullOrEmpty(KeyElement.Key) ? "e:" + KeyElement.Key : !string.IsNullOrWhiteSpace(AutoLabel) ? "a:" + AutoLabel : null;
     }
 
     /// <summary>
@@ -256,8 +256,7 @@ namespace BimGo.Clashes
             if (element == null) { return "Element"; }
             string name = !string.IsNullOrWhiteSpace(element.FamilyType) ? element.FamilyType.Trim()
                 : !string.IsNullOrWhiteSpace(element.Category) ? element.Category.Trim() : "Element";
-            string id = element.CloneKey > 0 ? "clone " + element.CloneKey
-                : element.ElementId > 0 ? element.ElementId.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+            string id = element.ElementId > 0 ? element.ElementId.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
             return id == null ? name : $"{name} ({id})";
         }
 
@@ -286,6 +285,7 @@ namespace BimGo.Clashes
             foreach (ClashElementRef candidate in new[] { clashes[0].A, clashes[0].B })
             {
                 string key = candidate.Key;
+                if (string.IsNullOrEmpty(key)) { continue; }
                 bool all = true;
                 for (int i = 1; i < clashes.Count && all; i++)
                 {

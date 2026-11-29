@@ -21,17 +21,11 @@ namespace BimGo.Scene
         /// <summary>Alt held.</summary>
         Alt = 4,
 
-        /// <summary>Gamepad left shoulder held (build B: LB + D-pad and other gamepad combinations).</summary>
-        PadLB = 8,
-
-        /// <summary>Gamepad right shoulder held.</summary>
-        PadRB = 16
     }
 
     /// <summary>
-    /// Input codes a binding can use (input round B2). Keyboard keys and mouse buttons are Windows virtual-key codes
-    /// (VK_*, 1–255, so the mouse buttons share the keyboard's state arrays); the wheel has two codes of its own above
-    /// 255. Gamepad codes (build B) start at <see cref="GAMEPAD_FIRST"/>.
+    /// Input codes a binding can use. Keyboard keys and mouse buttons are Windows virtual-key codes (VK_*, 1–255, so
+    /// the mouse buttons share the keyboard's state arrays); the wheel has two codes of its own above 255.
     /// </summary>
     public static class KeyCodes
     {
@@ -55,33 +49,8 @@ namespace BimGo.Scene
         /// <summary>Mouse wheel notches (one press per frame with a notch).</summary>
         public const ushort WHEEL_UP = 0x100, WHEEL_DOWN = 0x101;
 
-        /// <summary>First gamepad code (build B).</summary>
-        public const ushort GAMEPAD_FIRST = 0x200;
-
-        /// <summary>
-        /// Gamepad codes (Xbox-style; build B): the face buttons, shoulders, Back / Start, stick clicks, the D-pad, the
-        /// triggers and each stick's four directions (analog, "pressed" past half way).
-        /// </summary>
-        public const ushort PAD_A = 0x200, PAD_B = 0x201, PAD_X = 0x202, PAD_Y = 0x203, PAD_LB = 0x204, PAD_RB = 0x205;
-        public const ushort PAD_BACK = 0x206, PAD_START = 0x207, PAD_LS = 0x208, PAD_RS = 0x209;
-        public const ushort PAD_UP = 0x20A, PAD_DOWN = 0x20B, PAD_LEFT = 0x20C, PAD_RIGHT = 0x20D, PAD_LT = 0x20E, PAD_RT = 0x20F;
-        public const ushort PAD_LS_UP = 0x210, PAD_LS_DOWN = 0x211, PAD_LS_LEFT = 0x212, PAD_LS_RIGHT = 0x213;
-        public const ushort PAD_RS_UP = 0x214, PAD_RS_DOWN = 0x215, PAD_RS_LEFT = 0x216, PAD_RS_RIGHT = 0x217;
-
-        /// <summary>Number of gamepad codes (from <see cref="GAMEPAD_FIRST"/>).</summary>
-        public const int PAD_COUNT = 24;
-
-        /// <summary>True for gamepad codes.</summary>
-        public static bool IsPad(ushort code) => code >= GAMEPAD_FIRST && code < GAMEPAD_FIRST + PAD_COUNT;
-
-        /// <summary>True for a stick direction (analog).</summary>
-        public static bool IsPadStick(ushort code) => code >= PAD_LS_UP && code <= PAD_RS_RIGHT;
-
         /// <summary>The keyboard modifiers.</summary>
         public const KeyModifiers KEYBOARD_MODIFIERS = KeyModifiers.Shift | KeyModifiers.Ctrl | KeyModifiers.Alt;
-
-        /// <summary>The gamepad modifiers (the shoulders).</summary>
-        public const KeyModifiers PAD_MODIFIERS = KeyModifiers.PadLB | KeyModifiers.PadRB;
 
         /// <summary>The digit key '0'–'9' (n = 0–9).</summary>
         public static ushort Digit(int n) => (ushort)(D0 + n);
@@ -89,8 +58,8 @@ namespace BimGo.Scene
         /// <summary>The letter key 'A'–'Z'.</summary>
         public static ushort Letter(char c) => (ushort)char.ToUpperInvariant(c);
 
-        /// <summary>True for Shift, Ctrl and Alt (which are also usable as keys on their own: Run, Crouch).</summary>
-        public static bool IsModifier(ushort code) => code is SHIFT or CTRL or ALT or PAD_LB or PAD_RB;
+        /// <summary>True for Shift, Ctrl and Alt (which are also usable as keys on their own: Run, Fly down).</summary>
+        public static bool IsModifier(ushort code) => code is SHIFT or CTRL or ALT;
 
         /// <summary>The modifier flag a modifier key stands for (None for other keys).</summary>
         public static KeyModifiers ModifierOf(ushort code) => code switch
@@ -98,8 +67,6 @@ namespace BimGo.Scene
             SHIFT => KeyModifiers.Shift,
             CTRL => KeyModifiers.Ctrl,
             ALT => KeyModifiers.Alt,
-            PAD_LB => KeyModifiers.PadLB,
-            PAD_RB => KeyModifiers.PadRB,
             _ => KeyModifiers.None
         };
 
@@ -129,12 +96,7 @@ namespace BimGo.Scene
             [OEM_1] = ";", [OEM_PLUS] = "=", [OEM_COMMA] = ",", [OEM_MINUS] = "-", [OEM_PERIOD] = ".", [OEM_2] = "/",
             [OEM_3] = "`", [OEM_4] = "[", [OEM_5] = "\\", [OEM_6] = "]", [OEM_7] = "'", [OEM_102] = "\\ (102)",
             [LEFT_MOUSE] = "LMB", [RIGHT_MOUSE] = "RMB", [MIDDLE_MOUSE] = "MMB", [MOUSE4] = "Mouse 4", [MOUSE5] = "Mouse 5",
-            [WHEEL_UP] = "Wheel up", [WHEEL_DOWN] = "Wheel down",
-            [PAD_A] = "A", [PAD_B] = "B", [PAD_X] = "X", [PAD_Y] = "Y", [PAD_LB] = "LB", [PAD_RB] = "RB",
-            [PAD_BACK] = "Back", [PAD_START] = "Start", [PAD_LS] = "LS click", [PAD_RS] = "RS click",
-            [PAD_UP] = "D-pad ↑", [PAD_DOWN] = "D-pad ↓", [PAD_LEFT] = "D-pad ←", [PAD_RIGHT] = "D-pad →", [PAD_LT] = "LT", [PAD_RT] = "RT",
-            [PAD_LS_UP] = "LS ↑", [PAD_LS_DOWN] = "LS ↓", [PAD_LS_LEFT] = "LS ←", [PAD_LS_RIGHT] = "LS →",
-            [PAD_RS_UP] = "RS ↑", [PAD_RS_DOWN] = "RS ↓", [PAD_RS_LEFT] = "RS ←", [PAD_RS_RIGHT] = "RS →"
+            [WHEEL_UP] = "Wheel up", [WHEEL_DOWN] = "Wheel down"
         };
 
         private static Dictionary<ushort, string> BuildStorageNames()
@@ -152,12 +114,7 @@ namespace BimGo.Scene
                 [OEM_1] = ";", [OEM_PLUS] = "=", [OEM_COMMA] = ",", [OEM_MINUS] = "-", [OEM_PERIOD] = ".", [OEM_2] = "/",
                 [OEM_3] = "`", [OEM_4] = "[", [OEM_5] = "\\", [OEM_6] = "]", [OEM_7] = "'", [OEM_102] = "Oem102",
                 [LEFT_MOUSE] = "LMB", [RIGHT_MOUSE] = "RMB", [MIDDLE_MOUSE] = "MMB", [MOUSE4] = "Mouse4", [MOUSE5] = "Mouse5",
-                [WHEEL_UP] = "WheelUp", [WHEEL_DOWN] = "WheelDown",
-                [PAD_A] = "PadA", [PAD_B] = "PadB", [PAD_X] = "PadX", [PAD_Y] = "PadY", [PAD_LB] = "PadLB", [PAD_RB] = "PadRB",
-                [PAD_BACK] = "PadBack", [PAD_START] = "PadStart", [PAD_LS] = "PadLS", [PAD_RS] = "PadRS",
-                [PAD_UP] = "PadUp", [PAD_DOWN] = "PadDown", [PAD_LEFT] = "PadLeft", [PAD_RIGHT] = "PadRight", [PAD_LT] = "PadLT", [PAD_RT] = "PadRT",
-                [PAD_LS_UP] = "PadLSUp", [PAD_LS_DOWN] = "PadLSDown", [PAD_LS_LEFT] = "PadLSLeft", [PAD_LS_RIGHT] = "PadLSRight",
-                [PAD_RS_UP] = "PadRSUp", [PAD_RS_DOWN] = "PadRSDown", [PAD_RS_LEFT] = "PadRSLeft", [PAD_RS_RIGHT] = "PadRSRight"
+                [WHEEL_UP] = "WheelUp", [WHEEL_DOWN] = "WheelDown"
             };
             for (int i = 0; i < 10; i++)
             {
@@ -210,7 +167,8 @@ namespace BimGo.Scene
             text = text.Trim();
             if (PARSE.TryGetValue(text, out code)) { return true; }
             if (text.StartsWith("Key0x", StringComparison.OrdinalIgnoreCase)
-                && ushort.TryParse(text.Substring(5), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out code) && code != NONE)
+                && ushort.TryParse(text.Substring(5), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out code)
+                && code != NONE && code <= WHEEL_DOWN)
             {
                 return true;
             }
@@ -227,7 +185,7 @@ namespace BimGo.Scene
     /// </summary>
     public interface IKeyState
     {
-        /// <summary>How far the key / button / stick direction is in, 0–1 (keys: 0 or 1; build B: sticks and triggers analog).</summary>
+        /// <summary>How far the key or button is held, 0–1.</summary>
         float KeyAnalog(ushort code);
 
         /// <summary>Held now.</summary>
@@ -259,7 +217,7 @@ namespace BimGo.Scene
         public KeyChord(ushort key, KeyModifiers modifiers = KeyModifiers.None)
         {
             Key = key;
-            Modifiers = key == KeyCodes.NONE ? KeyModifiers.None : modifiers & ~KeyCodes.ModifierOf(key) & (KeyCodes.KEYBOARD_MODIFIERS | KeyCodes.PAD_MODIFIERS);
+            Modifiers = key == KeyCodes.NONE ? KeyModifiers.None : modifiers & ~KeyCodes.ModifierOf(key) & KeyCodes.KEYBOARD_MODIFIERS;
         }
 
         /// <summary>No binding.</summary>
@@ -268,13 +226,10 @@ namespace BimGo.Scene
         /// <summary>True when unbound.</summary>
         public bool IsEmpty => Key == KeyCodes.NONE;
 
-        /// <summary>True for a gamepad button, trigger or stick direction.</summary>
-        public bool IsPad => KeyCodes.IsPad(Key);
-
         /// <summary>
         /// Stored form: modifiers in the order Ctrl, Alt, Shift, then the key ("Ctrl+Shift+S"); empty when unbound.
         /// </summary>
-        public override string ToString() => IsEmpty ? string.Empty : ModifierPrefix(Modifiers, display: false) + KeyCodes.StorageName(Key);
+        public override string ToString() => IsEmpty ? string.Empty : ModifierPrefix(Modifiers) + KeyCodes.StorageName(Key);
 
         /// <summary>
         /// Display form ("Ctrl+Shift+S", "Shift+[", "Wheel up"). The app can name keys from the keyboard layout instead
@@ -288,18 +243,15 @@ namespace BimGo.Scene
         }
 
         /// <summary>
-        /// "Ctrl+Alt+Shift+" (then "LB+RB+" for the gamepad shoulders) for the modifiers that are set (empty for none).
-        /// Stored text names the shoulders "PadLB+" / "PadRB+".
+        /// "Ctrl+Alt+Shift+" for the modifiers that are set (empty for none).
         /// </summary>
-        public static string ModifierPrefix(KeyModifiers modifiers, bool display = true)
+        public static string ModifierPrefix(KeyModifiers modifiers)
         {
             if (modifiers == KeyModifiers.None) { return string.Empty; }
             string prefix = string.Empty;
             if ((modifiers & KeyModifiers.Ctrl) != 0) { prefix += "Ctrl+"; }
             if ((modifiers & KeyModifiers.Alt) != 0) { prefix += "Alt+"; }
             if ((modifiers & KeyModifiers.Shift) != 0) { prefix += "Shift+"; }
-            if ((modifiers & KeyModifiers.PadLB) != 0) { prefix += display ? "LB+" : "PadLB+"; }
-            if ((modifiers & KeyModifiers.PadRB) != 0) { prefix += display ? "RB+" : "PadRB+"; }
             return prefix;
         }
 

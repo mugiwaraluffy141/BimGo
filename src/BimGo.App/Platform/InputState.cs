@@ -21,20 +21,61 @@ namespace BimGo.Platform
         private readonly bool[] _repeated = new bool[256];
         private readonly char[] _chars = new char[64];
         private bool _leftReleased;
+        private readonly List<PointerEvent> _pointerEvents = new();
+        public IReadOnlyList<PointerEvent> PointerEvents => _pointerEvents;
+        public int ClickRevision { get; private set; }
+        private Vector2? _pointerPositionAfterFrame;
 
-        // Legacy controller state is retained for stored action-map compatibility; no input path fills it now.
-        private readonly bool[] _padDown = new bool[KeyCodes.PAD_COUNT];
-        private readonly bool[] _padPressed = new bool[KeyCodes.PAD_COUNT];
-        private readonly bool[] _padRepeated = new bool[KeyCodes.PAD_COUNT];
-        private readonly float[] _padAnalog = new float[KeyCodes.PAD_COUNT];
-        private readonly float[] _padRepeatAt = new float[KeyCodes.PAD_COUNT];
-        private readonly float[] _padHeld = new float[KeyCodes.PAD_COUNT];
+        /// <summary>
+        /// Capture the current stream into a reusable PointerEventBatch; apply it with Handled set only for
+        /// messages the caller routed. Only indices below Count are read (arrays may have spare capacity).
+        /// Unhandled messages (including movement and the other button) remain in order. Legacy left/right press
+        /// flags reflect each button's last native press; a handled press is never replayed. Remaining legacy
+        /// mouse hit-tests use the latest pending native press position, restored to the actual cursor at EndFrame.
+        /// Own consumption advances ClickRevision; gesture owners must acknowledge that revision after applying.
+        /// </summary>
+        public void ConsumePointerEvents(PointerEventBatch batch)
+        {
+            _pointerEvents.Clear();
+            bool anyHandled = false, hasPress = false, hasRightPress = false;
+            for (int i = 0; i < batch.Count; i++)
+            {
+                hasPress |= batch.Events[i].Kind == PointerEventKind.Down;
+                hasRightPress |= batch.Events[i].Kind == PointerEventKind.RightDown;
+                if (!batch.Handled[i]) { _pointerEvents.Add(batch.Events[i]); }
+                else { anyHandled = true; }
+            }
+            for (int i = batch.Count - 1; i >= 0; i--)
+            {
+                if (batch.Events[i].Kind != PointerEventKind.Up) { continue; }
+                if (batch.Handled[i]) { _leftReleased = false; }
+                break;
+            }
+            if (hasPress)
+            {
+                _pressed[KeyCodes.LEFT_MOUSE] = batch.PendingPress.HasValue;
+            }
+            if (hasRightPress) { _pressed[KeyCodes.RIGHT_MOUSE] = batch.PendingRightPress.HasValue; }
+            PointerEvent? pending = batch.PendingMousePress;
+            if (pending.HasValue)
+            {
+                _pointerPositionAfterFrame ??= MousePosition;
+                MousePosition = new Vector2(pending.Value.X, pending.Value.Y);
+            }
+            if (anyHandled) { ClickRevision++; }
+        }
 
-        /// <summary>Gamepad held this long starts auto-repeating (stepping keys: sun time, snapped moves).</summary>
-        private const float PAD_REPEAT_DELAY = 0.4f;
+        public void OnPointer(PointerEventKind kind, uint time, int x, int y, bool control, bool shift, bool alt)
+        {
+            MousePosition = new Vector2(x, y);
+            _pointerEvents.Add(new PointerEvent(kind, time, x, y, control, shift, alt));
+        }
 
-        /// <summary>Gamepad auto-repeat interval.</summary>
-        private const float PAD_REPEAT_INTERVAL = 0.1f;
+        private void CancelPointerClicks()
+        {
+            _pointerEvents.Clear();
+            ClickRevision++;
+        }
 
         /// <summary>Raw mouse delta X (counts) this frame.</summary>
         public float MouseDeltaX { get; private set; }
@@ -69,26 +110,11 @@ namespace BimGo.Platform
         /// <summary>Typed characters this frame.</summary>
         public ReadOnlySpan<char> Chars => _chars.AsSpan(0, CharCount);
 
-        /// <summary>A gamepad is connected (build B).</summary>
-        public bool PadConnected { get; private set; }
-
-        /// <summary>The gamepad's left stick after the dead zone (x right, y up; length 0–1).</summary>
-        public Vector2 PadLeftStick { get; private set; }
-
-        /// <summary>The gamepad's right stick after the dead zone (x right, y up; length 0–1).</summary>
-        public Vector2 PadRightStick { get; private set; }
-
-        /// <summary>The last thing used was the gamepad (hints show gamepad buttons then).</summary>
-        public bool LastInputWasPad { get; private set; }
-
         /// <summary>Key held (raw virtual-key code: text boxes and the key capture only).</summary>
         public bool IsDown(int vk) => vk is >= 0 and < 256 && _down[vk];
 
         /// <summary>Key pressed this frame, no auto-repeat (raw virtual-key code: text boxes and the key capture only).</summary>
         public bool IsPressed(int vk) => vk is >= 0 and < 256 && _pressed[vk];
-
-        /// <summary>Key pressed or auto-repeated this frame (raw virtual-key code: text editing).</summary>
-        public bool IsPressedOrRepeated(int vk) => vk is >= 0 and < 256 && (_pressed[vk] || _repeated[vk]);
 
         #region Actions (input round B2)
 
@@ -101,23 +127,20 @@ namespace BimGo.Platform
         /// <summary>One of the action's keys is held (with its modifiers).</summary>
         public bool Down(InputAction action) => Hotkeys.Map.Down(action, this);
 
-        /// <summary>How far the action is held, 0–1 (gamepad sticks and triggers in between; keys 0 or 1).</summary>
+        /// <summary>How far the action is held, 0–1.</summary>
         public float Axis(InputAction action) => Hotkeys.Map.Axis(action, this);
 
-        /// <summary>The action fired this frame from its gamepad binding (build B).</summary>
-        public bool PressedByPad(InputAction action) => Hotkeys.Map.PressedSlot(action, this) == KeyMap.PAD_SLOT;
-
         bool IKeyState.IsKeyDown(ushort code) =>
-            code < 256 ? _down[code] : KeyCodes.IsPad(code) ? _padDown[code - KeyCodes.GAMEPAD_FIRST] : code == KeyCodes.WHEEL_UP ? Wheel > 0 : code == KeyCodes.WHEEL_DOWN && Wheel < 0;
+            code < 256 ? _down[code] : code == KeyCodes.WHEEL_UP ? Wheel > 0 : code == KeyCodes.WHEEL_DOWN && Wheel < 0;
 
         bool IKeyState.IsKeyPressed(ushort code) =>
-            code < 256 ? _pressed[code] : KeyCodes.IsPad(code) ? _padPressed[code - KeyCodes.GAMEPAD_FIRST] : code == KeyCodes.WHEEL_UP ? Wheel > 0 : code == KeyCodes.WHEEL_DOWN && Wheel < 0;
+            code < 256 ? _pressed[code] : code == KeyCodes.WHEEL_UP ? Wheel > 0 : code == KeyCodes.WHEEL_DOWN && Wheel < 0;
 
         bool IKeyState.IsKeyRepeated(ushort code) =>
-            code < 256 ? _repeated[code] : KeyCodes.IsPad(code) && _padRepeated[code - KeyCodes.GAMEPAD_FIRST];
+            code < 256 && _repeated[code];
 
         float IKeyState.KeyAnalog(ushort code) =>
-            code < 256 ? (_down[code] ? 1f : 0f) : KeyCodes.IsPad(code) ? _padAnalog[code - KeyCodes.GAMEPAD_FIRST] : ((IKeyState)this).IsKeyPressed(code) ? 1f : 0f;
+            code < 256 ? (_down[code] ? 1f : 0f) : ((IKeyState)this).IsKeyPressed(code) ? 1f : 0f;
 
         #endregion
 
@@ -126,7 +149,6 @@ namespace BimGo.Platform
         public void OnKey(int vk, bool down, bool wasDown)
         {
             if (vk is < 0 or >= 256) { return; }
-            if (down) { LastInputWasPad = false; }
             if (down)
             {
                 if (!wasDown) { _pressed[vk] = true; }
@@ -142,14 +164,17 @@ namespace BimGo.Platform
 
         public void OnRawMouse(int dx, int dy)
         {
-            if (Math.Abs(dx) + Math.Abs(dy) > 2) { LastInputWasPad = false; }
             MouseDeltaX += dx;
             MouseDeltaY += dy;
         }
 
         public void OnMouseMove(int x, int y) => MousePosition = new Vector2(x, y);
 
-        public void OnWheel(int delta) => Wheel += delta / 120;
+        public void OnWheel(int delta)
+        {
+            Wheel += delta / 120;
+            CancelPointerClicks();
+        }
 
         public void OnLeft(bool down)
         {
@@ -165,126 +190,26 @@ namespace BimGo.Platform
         public void OnButton(ushort code, bool down)
         {
             if (code >= 256) { return; }
-            if (down && !_injectingClick) { LastInputWasPad = false; }
+            if (code != KeyCodes.LEFT_MOUSE && code != KeyCodes.RIGHT_MOUSE && down) { CancelPointerClicks(); }
             if (down && !_down[code]) { _pressed[code] = true; }
             _down[code] = down;
         }
 
         #endregion
 
-        #region Gamepad (build B)
-
-        private bool _injectingClick;
-
-        /// <summary>
-        /// Legacy controller state setter. The current app no longer polls or dispatches controller input.
-        /// </summary>
-        public void SetPad(bool connected, bool[] down, float[] analog, Vector2 left, Vector2 right, float dt)
-        {
-            PadConnected = connected;
-            PadLeftStick = left;
-            PadRightStick = right;
-            bool any = false;
-            for (int i = 0; i < KeyCodes.PAD_COUNT; i++)
-            {
-                bool now = down[i];
-                _padAnalog[i] = analog[i];
-                if (now && !_padDown[i])
-                {
-                    _padPressed[i] = true;
-                    _padHeld[i] = 0f;
-                    _padRepeatAt[i] = PAD_REPEAT_DELAY;
-                    any = true;
-                }
-                else if (now)
-                {
-                    _padHeld[i] += dt;
-                    if (_padHeld[i] >= _padRepeatAt[i])
-                    {
-                        _padRepeated[i] = true;
-                        _padRepeatAt[i] += PAD_REPEAT_INTERVAL;
-                    }
-                }
-                _padDown[i] = now;
-            }
-            if (any || left.LengthSquared() > 0.25f || right.LengthSquared() > 0.25f) { LastInputWasPad = true; }
-        }
-
-        /// <summary>A gamepad code is held (polish round P-A2: menu navigation reads the D-pad and shoulders raw).</summary>
-        public bool PadDown(ushort code) => KeyCodes.IsPad(code) && _padDown[code - KeyCodes.GAMEPAD_FIRST];
-
-        /// <summary>A gamepad code went down this frame or auto-repeated.</summary>
-        public bool PadPressedOrRepeated(ushort code) =>
-            KeyCodes.IsPad(code) && (_padPressed[code - KeyCodes.GAMEPAD_FIRST] || _padRepeated[code - KeyCodes.GAMEPAD_FIRST]);
-
-        /// <summary>Any gamepad code other than these two went down this frame (a shoulder used as a chord modifier).</summary>
-        public bool AnyPadPressedExcept(ushort a, ushort b)
-        {
-            for (int i = 0; i < KeyCodes.PAD_COUNT; i++)
-            {
-                if (!_padPressed[i]) { continue; }
-                int code = i + KeyCodes.GAMEPAD_FIRST;
-                if (code != a && code != b) { return true; }
-            }
-            return false;
-        }
-
-        /// <summary>
-        /// Consumes a gamepad code's press and repeat this frame (menu navigation took the D-pad, so the actions
-        /// bound to it don't also fire). Held state is kept.
-        /// </summary>
-        public void ConsumePad(ushort code)
-        {
-            if (!KeyCodes.IsPad(code)) { return; }
-            _padPressed[code - KeyCodes.GAMEPAD_FIRST] = false;
-            _padRepeated[code - KeyCodes.GAMEPAD_FIRST] = false;
-        }
-
-        /// <summary>The gamepad's click (A in menus) as the left button, without counting as mouse use.</summary>
-        public void InjectLeft(bool down)
-        {
-            _injectingClick = true;
-            OnLeft(down);
-            _injectingClick = false;
-        }
-
-        /// <summary>The gamepad's back (B in menus): an Esc press and the Esc character text boxes read.</summary>
-        public void InjectEscape()
-        {
-            _pressed[KeyCodes.ESCAPE] = true;
-            OnChar((char)27);
-        }
-
-        #endregion
-
-        /// <summary>
-        /// Round Z-C (kiosk idle timer): anything a person did this frame: a key or mouse button down or pressed, the mouse
-        /// moving (raw look input), the wheel, or the gamepad (a button down, a stick or trigger off centre). The caller
-        /// adds cursor moves (<see cref="MousePosition"/>) itself.
-        /// </summary>
-        public bool AnyActivity()
-        {
-            if (MathF.Abs(MouseDeltaX) + MathF.Abs(MouseDeltaY) > 2f || Wheel != 0 || CharCount > 0) { return true; }
-            for (int i = 1; i < 256; i++)
-            {
-                if (_down[i] || _pressed[i]) { return true; }
-            }
-            for (int i = 0; i < KeyCodes.PAD_COUNT; i++)
-            {
-                if (_padDown[i] || _padPressed[i]) { return true; }
-            }
-            return PadLeftStick.LengthSquared() > 0.04f || PadRightStick.LengthSquared() > 0.04f;
-        }
-
         /// <summary>
         /// Clears per-frame edges and deltas.
         /// </summary>
         public void EndFrame()
         {
+            if (_pointerPositionAfterFrame.HasValue)
+            {
+                MousePosition = _pointerPositionAfterFrame.Value;
+                _pointerPositionAfterFrame = null;
+            }
+            _pointerEvents.Clear();
             Array.Clear(_pressed);
             Array.Clear(_repeated);
-            Array.Clear(_padPressed);
-            Array.Clear(_padRepeated);
             MouseDeltaX = MouseDeltaY = 0f;
             Wheel = 0;
             _leftReleased = false;
@@ -296,7 +221,8 @@ namespace BimGo.Platform
         /// </summary>
         public void ReleaseAll()
         {
-            Array.Clear(_down); // (the gamepad is polled, not sent: its held state stays, or pausing with Start would repeat)
+            CancelPointerClicks();
+            Array.Clear(_down);
             EndFrame();
         }
 
@@ -306,10 +232,9 @@ namespace BimGo.Platform
         /// </summary>
         public void ConsumeFrame()
         {
+            CancelPointerClicks();
             Array.Clear(_pressed);
             Array.Clear(_repeated);
-            Array.Clear(_padPressed);
-            Array.Clear(_padRepeated);
             Wheel = 0;
             _leftReleased = false;
             CharCount = 0;
@@ -325,6 +250,7 @@ namespace BimGo.Platform
         /// </summary>
         public void ConsumeClicks()
         {
+            CancelPointerClicks();
             _pressed[KeyCodes.LEFT_MOUSE] = _pressed[KeyCodes.RIGHT_MOUSE] = _pressed[KeyCodes.MIDDLE_MOUSE] = false;
             _pressed[KeyCodes.MOUSE4] = _pressed[KeyCodes.MOUSE5] = false;
             _leftReleased = false;

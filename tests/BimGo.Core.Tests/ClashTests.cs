@@ -21,6 +21,15 @@ namespace BimGo.Tests
     {
         private const float HARD = 0.005f;
 
+        [TestMethod]
+        public void LegacyCloneOnlyReference_HasNoMatchableElementKey()
+        {
+            ClashElementRef reference = System.Text.Json.JsonSerializer.Deserialize<ClashElementRef>(
+                "{\"elementId\":0,\"cloneKey\":7,\"category\":\"Ducts\"}");
+            Assert.IsNotNull(reference);
+            Assert.AreEqual(string.Empty, reference.Key);
+        }
+
         #region Scene building
 
         /// <summary>One element for <see cref="Scene"/>: a box, its category key and identity.</summary>
@@ -240,6 +249,20 @@ namespace BimGo.Tests
         }
 
         [TestMethod]
+        public void Pairs_InsulationOnPipe_SkippedInHardAndClearance_ButNotOtherElements()
+        {
+            BoxSpec pipe = new(new Vector3(0, 0, 0), new Vector3(4, 0.4f, 0.4f), "ducts", Id: 700);
+            BoxSpec insulation = new(new Vector3(0.5f, -0.1f, -0.1f), new Vector3(3.5f, 0.5f, 0.5f), "ducts", Id: 701, HostId: 700);
+            BoxSpec other = new(new Vector3(1, -1, 0.1f), new Vector3(1.4f, 1, 0.3f), "ducts", Id: 702);
+
+            Assert.AreEqual(0, Run(Scene(pipe, insulation), new[] { 0 }, new[] { 1 }).Hits.Count);
+            Assert.AreEqual(0, Run(Scene(pipe, insulation), new[] { 0 }, new[] { 1 }, ClashKind.CLEARANCE, 0.05f).Hits.Count);
+            Assert.AreEqual(1, Run(Scene(pipe, insulation, other), new[] { 1 }, new[] { 2 }).Hits.Count, "still clashes with other elements");
+            Assert.AreEqual(1, Run(Scene(pipe, insulation with { Link = 1 }), new[] { 0 }, new[] { 1 }).Hits.Count, "different links are not skipped");
+            Assert.AreEqual(1, Run(Scene(pipe, insulation with { Link = 1 }), new[] { 0 }, new[] { 1 }, ClashKind.CLEARANCE, 0.05f).Hits.Count);
+        }
+
+        [TestMethod]
         public void Pairs_SelfTestAndSharedMembers_CountOnce()
         {
             BoxSpec d1 = new(new Vector3(0, 0, 0), new Vector3(4, 0.4f, 0.4f));
@@ -249,28 +272,6 @@ namespace BimGo.Tests
             Assert.AreEqual(1, Run(scene, new[] { 0, 1, 2 }, null).Hits.Count);
             Assert.AreEqual(1, Run(scene, new[] { 0, 1 }, new[] { 0, 1, 2 }).Hits.Count, "an element in both sets is paired once");
         }
-
-        [TestMethod]
-        public void Items_AsWalked_MovedElementsAndClones()
-        {
-            SceneData scene = Scene(BEAM, DUCT);
-            ClashItem[] items = Items(scene);
-
-            // The duct moved 3 m along X: clear of the beam
-            Matrix4x4 away = Matrix4x4.CreateTranslation(3f, 0, 0);
-            items[1] = ClashItem.Moved(1, away, Transform(scene.Elements[1].Bounds, away), 0);
-            Assert.AreEqual(0, Run(scene, new[] { 0 }, new[] { 1 }, items: items).Hits.Count);
-
-            // A clone of the duct back where the original was (its own clone key)
-            ClashItem[] withClone = items.Append(ClashItem.Moved(1, Matrix4x4.Identity, scene.Elements[1].Bounds, 7)).ToArray();
-            ClashRunResult result = Run(scene, new[] { 0 }, new[] { 1, 2 }, items: withClone);
-            Assert.AreEqual(1, result.Hits.Count);
-            ClashRecord record = ClashMerge.ToRecords(new ClashJob { Scene = scene, Items = withClone, SetA = new[] { 0 }, SetB = new[] { 1, 2 } }, result, "t")[0];
-            Assert.AreEqual(7, record.B.CloneKey);
-            Assert.AreEqual("/clone:7", record.B.Key);
-        }
-
-        private static Aabb Transform(Aabb box, Matrix4x4 m) => new(Vector3.Transform(box.Min, m), Vector3.Transform(box.Max, m));
 
         [TestMethod]
         public void Run_StopsAtTheLimit()
@@ -684,7 +685,7 @@ namespace BimGo.Tests
         {
             Assert.IsTrue(InputCatalog.LiveTogether(InputAction.ClashNext, InputAction.MoveForward));
             Assert.IsFalse(InputCatalog.LiveTogether(InputAction.ClashStatusNew, InputAction.Gun1), "1–5 are statuses only in clash mode");
-            Assert.IsFalse(InputCatalog.LiveTogether(InputAction.ClashFlyUp, InputAction.Jump));
+            Assert.IsTrue(InputCatalog.LiveTogether(InputAction.ClashFlyUp, InputAction.Gun1), "flying works in every mode");
             Assert.IsTrue(InputCatalog.LiveTogether(InputAction.ClashView, InputAction.ClashSectionToggle));
             Assert.IsFalse(InputCatalog.LiveTogether(InputAction.ClashSectionToggle, InputAction.AddBookmark), "B is the clash box only in clash mode");
             Assert.AreEqual(0, new KeyMap().AllClashes().Count);

@@ -356,8 +356,7 @@ namespace BimGo.Clashes
 
         private static void PairRow(StringBuilder html, string side, ClashElementRef element)
         {
-            string id = element.CloneKey > 0 ? "clone " + element.CloneKey.ToString(CultureInfo.InvariantCulture)
-                : element.ElementId > 0 ? element.ElementId.ToString(CultureInfo.InvariantCulture) : "—";
+            string id = element.ElementId > 0 ? element.ElementId.ToString(CultureInfo.InvariantCulture) : "—";
             html.Append("<tr><td class=\"side s").Append(side).Append("\">").Append(side).Append("</td><td>").Append(H(element.Category)).Append("</td><td>")
                 .Append(H(element.FamilyType)).Append("</td><td>").Append(H(id)).Append("</td><td>").Append(H(string.IsNullOrWhiteSpace(element.Level) ? "—" : element.Level))
                 .Append("</td><td>").Append(string.IsNullOrEmpty(element.Link) ? "host" : "linked").Append("</td></tr>\n");
@@ -614,7 +613,6 @@ footer{margin-top:28px;color:var(--muted);font-size:12px;border-top:1px solid va
             Tag(x, "UniqueId", element.UniqueId);
             if (!string.IsNullOrEmpty(element.IfcGuid)) { Tag(x, "IfcGUID", element.IfcGuid); }
             if (!string.IsNullOrEmpty(element.Link)) { Tag(x, "Link Instance UniqueId", element.Link); }
-            if (element.CloneKey > 0) { Tag(x, "BimGo Clone", element.CloneKey.ToString(CultureInfo.InvariantCulture)); }
             x.WriteEndElement();
             x.WriteEndElement();
         }

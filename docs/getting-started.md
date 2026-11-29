@@ -36,7 +36,7 @@ recent files (with a picture of where you last were) and any live Revit sessions
 
 ![The start screen](images/gs-start-screen.png)
 
-Use WASD to move, right-drag to orbit, middle-drag to pan, and the wheel to zoom. Choose **MORE → FIT VIEW** to frame
+Use WASD to fly (Space and Ctrl go up and down), right-drag to orbit, middle-drag to pan, and the wheel to zoom. Choose **MORE → FIT VIEW** to frame
 the model.
 
 Next: [Clash detection](clash-detection.md).

@@ -185,7 +185,7 @@ namespace BimGo.Game
                 Camera.ViewportHeight = RENDER_H;
                 Camera.Aspect = (float)RENDER_W / RENDER_H;
                 Camera.Update();
-                byte[] pixels = RenderPhotoView(RENDER_W, RENDER_H, sharp: false);
+                byte[] pixels = RenderPhotoView(RENDER_W, RENDER_H);
                 return EncodeJpeg(pixels, RENDER_W, RENDER_H, FILE_THUMB_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_JPEG_QUALITY);
             }
             catch (Exception ex)

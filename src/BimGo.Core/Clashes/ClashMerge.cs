@@ -47,12 +47,12 @@ namespace BimGo.Clashes
         }
 
         /// <summary>
-        /// A model element's key as clashes store it (<see cref="ClashElementRef.Key"/> of an element that isn't a
-        /// clone): link + UniqueId (or ElementId). Lets the app find a clash's elements again.
+        /// A model element's key as clashes store it: link + UniqueId (or ElementId fallback).
         /// </summary>
         public static string ElementKey(SceneData scene, int element)
         {
             ElementRecord e = scene.Elements[element];
+            if (string.IsNullOrEmpty(e.UniqueId) && e.ElementId <= 0) { return string.Empty; }
             return LinkKey(scene, e) + "/" + (!string.IsNullOrEmpty(e.UniqueId) ? e.UniqueId : "id:" + e.ElementId);
         }
 
@@ -72,11 +72,10 @@ namespace BimGo.Clashes
             ElementRecord e = scene.Elements[item.Element];
             return new ClashElementRef
             {
-                UniqueId = item.CloneKey > 0 ? string.Empty : e.UniqueId ?? string.Empty,
-                ElementId = item.CloneKey > 0 ? 0 : e.ElementId,
+                UniqueId = e.UniqueId ?? string.Empty,
+                ElementId = e.ElementId,
                 Link = LinkKey(scene, e),
-                CloneKey = item.CloneKey,
-                IfcGuid = item.CloneKey > 0 || string.IsNullOrEmpty(e.IfcGuid) ? null : e.IfcGuid,
+                IfcGuid = string.IsNullOrEmpty(e.IfcGuid) ? null : e.IfcGuid,
                 Category = e.CategoryName ?? string.Empty,
                 FamilyType = e.FamilyType ?? string.Empty,
                 Level = e.LevelName ?? string.Empty
@@ -101,7 +100,7 @@ namespace BimGo.Clashes
             var existing = new Dictionary<string, ClashRecord>(StringComparer.Ordinal);
             foreach (ClashRecord clash in document.Clashes)
             {
-                if (clash.TestId == test.Id) { existing.TryAdd(clash.Key, clash); }
+                if (clash.TestId == test.Id && !string.IsNullOrEmpty(clash.Key)) { existing.TryAdd(clash.Key, clash); }
             }
 
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -110,8 +109,9 @@ namespace BimGo.Clashes
             {
                 record.TestId = test.Id; // the key includes the test: set it before matching, whatever the caller filled in
                 string key = record.Key;
-                if (!seen.Add(key)) { continue; }
-                if (existing.TryGetValue(key, out ClashRecord known))
+                bool hasStableIdentity = !string.IsNullOrEmpty(key);
+                if (hasStableIdentity && !seen.Add(key)) { continue; }
+                if (hasStableIdentity && existing.TryGetValue(key, out ClashRecord known))
                 {
                     known.A = record.A;
                     known.B = record.B;

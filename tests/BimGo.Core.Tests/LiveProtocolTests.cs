@@ -4,7 +4,6 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
-using BimGo.Edits;
 using BimGo.Live;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -241,49 +240,6 @@ namespace BimGo.Tests
 
             var wrong = new Envelope { Payload = JsonSerializer.SerializeToElement("just a string") };
             Assert.IsNull(wrong.Read<HelloPayload>());
-        }
-
-        [TestMethod]
-        public void JournalApplyPayload_RoundTripsThroughTheChannel()
-        {
-            using var pair = new ChannelPair();
-            var payload = new JournalApplyPayload
-            {
-                DryRun = false, ApplyConflicts = true, ModelKey = "key", FileName = "model.bimgo",
-                KnownClones = new List<CloneRef> { new() { CloneKey = 3, ElementId = 77 } },
-                Entries = new List<JournalEntry> { new() { Seq = 1, Op = JournalOps.HIDE, Mode = JournalOps.MODE_DELETE, ElementId = 5, UniqueId = "u5" } }
-            };
-            pair.App.Send(MessageTypes.JOURNAL_APPLY, payload);
-
-            JournalApplyPayload read = Receive(pair.Revit)[0].Read<JournalApplyPayload>();
-            Assert.AreEqual(payload.RequestId, read.RequestId);
-            Assert.IsFalse(read.DryRun);
-            Assert.IsTrue(read.ApplyConflicts);
-            Assert.AreEqual(5.0, read.ToleranceMm);
-            Assert.AreEqual(77L, read.KnownClones[0].ElementId);
-            Assert.AreEqual(JournalOps.MODE_DELETE, read.Entries[0].Mode);
-        }
-
-        [TestMethod]
-        public void JournalResult_CountTalliesEachStatus()
-        {
-            var result = new JournalResultPayload
-            {
-                Results = new List<JournalEntryResult>
-                {
-                    new() { Status = JournalStatus.APPLIED }, new() { Status = JournalStatus.APPLIED },
-                    new() { Status = JournalStatus.CONFLICT }, new() { Status = JournalStatus.FAILED },
-                    new() { Status = JournalStatus.ALREADY_APPLIED }, new() { Status = JournalStatus.SKIPPED },
-                    new() { Status = "something-new" } // unknown statuses count as skipped
-                }
-            };
-            result.Count();
-
-            Assert.AreEqual(2, result.Applied);
-            Assert.AreEqual(1, result.Conflicts);
-            Assert.AreEqual(1, result.Failed);
-            Assert.AreEqual(1, result.AlreadyApplied);
-            Assert.AreEqual(2, result.Skipped);
         }
 
         [TestMethod]

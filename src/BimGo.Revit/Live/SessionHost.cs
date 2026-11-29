@@ -120,7 +120,6 @@ namespace BimGo.Live
             {
                 Scene = scene,
                 Comments = new CommentDocument { Model = scene.ModelTitle },
-                Journal = new Edits.EditJournal(),
                 CreatedUtc = scene.Provenance.ExtractedUtc,
                 Kind = FileKinds.SNAPSHOT,
                 Path = path

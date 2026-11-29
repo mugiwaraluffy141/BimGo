@@ -4,41 +4,23 @@
 
 | Do this | Keys (default) |
 |---|---|
-| Walk | W A S D or the arrow keys; hold Shift to run |
-| Look | move the mouse (click the window first to capture it) |
-| Jump · crouch | Space · Ctrl |
-| Fly (no-clip: through walls and floors) | V on / off; Space up, Ctrl down while flying |
+| Fly forward, back, left, right | W A S D or the arrow keys |
+| Fly up · down (hold) | Space · Ctrl or Q |
+| Run (hold) | Shift |
 | Level up / down | Page Up / Page Down |
 | Go home · set home here | H · Shift+H |
 | Bookmark this view · go to bookmark 1–9 | B · Shift+1–9 |
-| Find a room | Ctrl+F |
 | Minimap · hide the UI | Tab · U |
+| Find a room | Ctrl+F |
+| Orbit | right-drag |
+| Pan | middle-drag |
+| Zoom | mouse wheel |
 | Keys for what you're doing | F1 |
-| Menu | Esc |
 
-![Walking up a stair](images/move-walk.gif)
-![Flying through a slab](images/move-fly.gif)
+The camera flies through the model like a drone: there is no gravity, no collision and no floor to stand on, so you pass through walls, floors and furniture, and the same controls work everywhere (including clash mode). W A S D fly along where you look, Space and Ctrl fly straight up and down, and right-drag, middle-drag and the wheel orbit, pan and zoom around what is under the pointer. Level up / down, the minimap, **GO** on a bookmark and **Find room** move the camera to that spot.
 
-Doors are always open to walk through. Stairs and ramps are walkable. The status panel (top left) shows the level and
-room you're in; **L** cycles a coordinate readout (shared, project or Revit internal coordinates).
-
-**Eye height:** the pause menu has Standing, Seated and Child presets (each adjustable).
-
-## The menu (Esc)
-
-The left stack is the session: resume, return home, save, push edits into Revit, kiosk shortcut, CONTROLS, close the
-model. The right stack is the review tools: comments, bookmarks, media, entourage, textures, find room, sun hours,
-clashes, the family library, categories and links. Beside them are the display settings and quality profile.
-
-![The pause menu](images/move-pause-menu.png)
+The status panel shows the level and room you're in; **L** cycles a coordinate readout (shared, project or Revit internal coordinates).
 
 ## Bookmarks
 
-**B** saves the view (with the sun time, the section box, what's hidden and the eye height). BOOKMARKS in the menu
-lists them with pictures: go, rename, update, reorder, delete, or play them as a [tour](media.md#bookmark-tour).
-
-## Gamepad
-
-An Xbox-style controller works out of the box: move on the left stick, look on the right, triggers fire the guns,
-Start opens the menu (in menus the right stick moves the cursor, A clicks, B goes back). Other controllers can be set
-up in CONTROLS → MAP BUTTONS. See [Controls](controls.md).
+**B** saves the view. Bookmarks remain available for returning to saved views; see [Controls](controls.md) for current bindings.

@@ -159,7 +159,7 @@ namespace BimGo.Game
         /// <param name="bh">The panel's height.</param>
         private void DrawOverlays(FontAtlas f, InputState input, float bx, float by, float bw, float bh)
         {
-            // Round Y-B: the controls drawn now are overlay focus targets (the gamepad's ring stays among them)
+            // Round Y-B: the controls drawn now are overlay focus targets.
             _dropdownSelectedRect = default;
             try
             {

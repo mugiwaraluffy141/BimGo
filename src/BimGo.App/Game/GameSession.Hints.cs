@@ -37,7 +37,7 @@ namespace BimGo.Game
             if (_guns == null) { return; }
             for (int i = 0; i < _guns.Length; i++)
             {
-                KeyChord chord = Hotkeys.Map.Primary(InputCatalog.GunAction(i == 2 ? 3 : i));
+                KeyChord chord = Hotkeys.Map.Primary(InputCatalog.GunAction(i));
                 _guns[i].Key = chord.IsEmpty ? string.Empty : Hotkeys.Map.Display(chord);
             }
             _gunKeysVersion = Hotkeys.Version;
@@ -45,22 +45,16 @@ namespace BimGo.Game
 
         #endregion
 
-        #region Sun panel, section box
+        #region Section box
 
         // Polish round P-A2: the docks' footer hints (CLOSE is a button beside them)
-        private static readonly KeyHint HINT_SUN_FOOT = new(() => $"{Key(InputAction.Shadows)} / Esc closes");
-        private static readonly KeyHint HINT_SUN_KEYS = new(() =>
-            $"{Hotkeys.Map.DescribeJoined(" ", false, InputAction.SunEarlier, InputAction.SunLater).ToUpperInvariant()} TIME · {KeyUpper(InputAction.SunPlay)} PLAY");
-
-        private static readonly KeyHint HINT_FIXTURE_FOOT = new(() => $"{Key(InputAction.FixtureProfile)} / Esc closes"); // Round Y-C2: the fixture dock
-
         private static readonly KeyHint HINT_SECTION_DRAG = new(() => $"Drag a handle along its arrow ({Key(InputAction.SectionFreeDrag)}: no snap) · RMB-drag to look");
         private static readonly KeyHint HINT_SECTION_CLEAR = new(() => $"CLEAR ALL CUTS ({Key(InputAction.SectionClear)})");
         private static readonly KeyHint HINT_SECTION_FOOT = new(() => $"{Key(InputAction.SectionBox)} / Esc · the cut stays");
 
         #endregion
 
-        #region Markup, bookmarks, tour, library, textures
+        #region Markup, bookmarks and textures
 
         private static readonly KeyHint HINT_MARKUP = new(() =>
             $"Drag on the picture to draw · {Key(InputAction.MarkupArrow)} arrow · {Key(InputAction.MarkupBox)} box · {Key(InputAction.MarkupEllipse)} ellipse · " +
@@ -71,9 +65,6 @@ namespace BimGo.Game
             $"{KeyUpper(InputAction.AddBookmark)} saves where you stand · {Hotkeys.Map.DescribeRange(InputAction.Bookmark1, 9).ToUpperInvariant()} jump to the first nine");
         private static readonly KeyHint HINT_BOOKMARKS_EMPTY = new(() =>
             $"No bookmarks yet. Resume, stand where you want and press {Key(InputAction.AddBookmark)} (or use ADD THIS VIEW below).");
-
-        private static readonly KeyHint HINT_LIBRARY_PICK = new(() =>
-            $"Pick a card: it appears in front of you with Place selected ({Key(InputAction.Gun9)}) · {Key(InputAction.GunSecondary)} commits · Esc discards");
 
         private static readonly KeyHint HINT_TEXTURES_SAVE = new(() => $"Save ({Key(InputAction.Save)}) embeds the picked images in the file");
 

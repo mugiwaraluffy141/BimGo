@@ -24,7 +24,7 @@ namespace BimGo.Rendering
         /// shaded opaque draws that follow; call <see cref="EndDepthPrepass"/> after them.
         /// </summary>
         /// <returns>False when the pre-pass can't run (nothing changed: draw as before).</returns>
-        public bool BeginDepthPrepass(in SceneDrawParams p, bool[] groupVisible, DynamicSet dynamics)
+        public bool BeginDepthPrepass(in SceneDrawParams p, bool[] groupVisible)
         {
             _prepassActive = false;
             if (_prepassFailed || GhostAlpha > 0f) { return false; }
@@ -49,7 +49,6 @@ namespace BimGo.Rendering
                 Gl.Uniform1(_prepassProgram.Uniform("uProfileTex"), PROFILE_UNIT);
             }
 
-            FlushDynamic();
             _prepassProgram.Use();
             Gl.UniformMatrix4(_prepassViewProj, p.ViewProjection);
             Gl.UniformMatrix4(_prepassModel, Matrix4x4.Identity);
@@ -61,7 +60,6 @@ namespace BimGo.Rendering
             Gl.DepthMask(true);
             Gl.ColorMask(false, false, false, false);
             DrawBatches(p.Planes, groupVisible, transparent: false, countStats: false, skip: p.Occlusion ? OcclusionMask : null);
-            if (dynamics != null && dynamics.Instances.Count > 0) { DrawDynamicInstances(dynamics, p.Planes, transparent: false, _prepassModel); }
             Gl.ColorMask(true, true, true, true);
 
             // The shaded opaque draws: only the nearest surface of each pixel passes

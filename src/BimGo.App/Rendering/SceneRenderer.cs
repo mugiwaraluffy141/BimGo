@@ -36,89 +36,43 @@ namespace BimGo.Rendering
         /// <summary>Fog density (0 = none).</summary>
         public float FogDensity;
 
-        /// <summary>Use the renderer's sun lighting (when it is on); false for the plan minimap.</summary>
-        public bool Sun;
-
         /// <summary>Realistic colours: render colours and textures (when the snapshot has materials).</summary>
         public bool Realistic;
-
-        /// <summary>Reflections: glass, mirrors and shiny surfaces (Realistic mode only).</summary>
-        public bool Reflections;
-
-        /// <summary>Lowest reflection tier that reflects, 0.25 or 0.5 (glass and water always reflect).</summary>
-        public float ReflectThreshold;
-
-        /// <summary>Reflection strength multiplier (0.5–2).</summary>
-        public float ReflectGain;
-
-        /// <summary>Debug colours instead of the material: 0 off, 1 reflection tiers, 2 reflection probe cells, 3 SSR hits (X-C1).</summary>
-        public int ReflectDebug;
-
-        /// <summary>Reflect the reflection probes where they exist (else the sky).</summary>
-        public bool Probes;
-
-        /// <summary>Seconds since the session started (water ripples).</summary>
-        public float Time;
 
         /// <summary>How Revit's tint is drawn (Realistic mode only).</summary>
         public TintMode Tint;
 
         /// <summary>Apply the section cut (<see cref="SceneRenderer.SetSection"/>): the player's view and highlights only.</summary>
         public bool Section;
-
-        /// <summary>
-        /// Round X-C1: screen-space reflections (0 off, 1 low, 2 medium, 3 high): the player's view, photos and videos
-        /// only (needs this frame's pre-pass and a history).
-        /// </summary>
-        public int ScreenReflections;
-
-        /// <summary>Round X-C1: glass and mirrors read this frame's mirrored views (the player's view, photos and videos only).</summary>
-        public bool Planar;
     }
 
     /// <summary>
-    /// Owns the static scene buffers and draws sky, batches, ground and highlights, and (when the sun is on) the
-    /// cascaded shadow maps. Lighting comes from <see cref="Lighting"/>: off = the classic fixed light.
-    /// Ambient occlusion and the glow (when on) share a half-resolution geometry pre-pass drawn here and processed by
-    /// <see cref="ScreenEffects"/>. Artificial lights (<see cref="ArtificialLighting"/>) and emissive surfaces are lit
-    /// in the scene and ground shaders.
+    /// Owns the static scene buffers and draws batches, ground and highlights with one fixed directional light plus
+    /// ambient (no shadows).
+    /// Ambient occlusion (when on) uses a half-resolution geometry pre-pass drawn here and processed by
+    /// <see cref="ScreenEffects"/>.
     /// </summary>
     internal sealed unsafe partial class SceneRenderer : IDisposable
     {
         #region Fields
 
-        /// <summary>Sky / fog colour.</summary>
+        /// <summary>Background (clear) and fog colour.</summary>
         public static readonly Vector3 FOG_COLOUR = new(0.80f, 0.85f, 0.89f);
 
         private static readonly Vector3 LIGHT_DIR = Vector3.Normalize(new Vector3(0.35f, 0.22f, 0.91f));
 
-        private ShaderProgram _sceneProgram, _skyProgram, _groundProgram, _shadowDepthProgram, _shadowTransmitProgram;
+        private ShaderProgram _sceneProgram, _groundProgram, _occlusionProgram;
         private ShaderProgram _geometryProgram, _groundGeometryProgram;
         private SceneUniforms _sceneUniforms;
-        private LightUniforms _sceneLight, _groundLight;
         private AoUniforms _sceneAo, _groundAo;
-        private ArtificialUniforms _sceneLights, _groundLights;
         private GeometryUniforms _geometryUniforms, _groundGeometryUniforms;
-        private int _groundGeometryCenter, _groundGeometryHalf, _geometryGlow;
-        private int _skyInvViewProj, _skyEye, _groundViewProj, _groundCenter, _groundHalf, _groundEye, _groundFog;
-        private int _skySun, _skySunDir, _skyZenith, _skyHorizon, _skyDisc, _skySunShape, _skyCloudCover, _skyCloudOffset;
-        private int _skyMoonDir, _skyMoonSun, _skyMoonDisc, _skyMoonGlow, _skyNight, _skyStars, _skyTime, _skyCelestialX, _skyCelestialY, _skyCelestialZ; // W-A
-        private int _depthViewProj, _depthModel, _transmitViewProj, _transmitModel, _transmitGlass, _transmitWhitecard;
+        private int _groundGeometryCenter, _groundGeometryHalf;
+        private int _groundViewProj, _groundCenter, _groundHalf, _groundEye, _groundFog, _occlusionViewProj, _occlusionModel;
 
-        // Sun and shadows
-        private readonly ShadowMaps _shadows = new();
-        private readonly bool[] _cascadeDirty = new bool[ShadowMaps.MAX_CASCADES];
-        private Vector3 _cameraForward = Vector3.UnitX;
-        private bool _shadowsActive;
-        private bool _hasTransparent;
-
-        // Ambient occlusion and glow
+        // Ambient occlusion
         private readonly ScreenEffects _effects = new();
-        private bool _aoActive, _glowActive;
+        private bool _aoActive;
         private Vector3 _aoForward = Vector3.UnitX;
-
-        // Glowing surfaces: a per-vertex RGBA8 stream (attribute 3), only when the model has any
-        private uint _emissiveVbo;
 
         // Realistic mode: per-vertex material index (attribute 4) and surface coordinates (attribute 5), the material
         // table and texture arrays; only when the snapshot was extracted with materials
@@ -134,28 +88,9 @@ namespace BimGo.Rendering
         /// <summary>The material textures (counts and memory for the HUD and log).</summary>
         public MaterialTextures Materials => _materials;
 
-        // Artificial-light shadow maps (cached per light)
-        private readonly LightShadows _lightShadows = new();
-        private readonly int[] _lightSlot = new int[ArtificialLighting.MAX_LIGHTS];
-        private bool _lightShadowsReported;
-        private readonly List<int> _lightsToRender = new(LightShadows.LIGHTS_PER_FRAME);
-
         private uint _vao, _vbo, _ibo, _emptyVao;
 
-        // Reflection probes (Realistic mode, reflections set to probes)
-        private readonly ReflectionProbes _probes = new();
-        private readonly List<(int Probe, int Face)> _probeFaces = new(ReflectionProbes.FACES_PER_FRAME);
         private SceneData _scene;
-        private bool _probesActive, _probeErrorReported;
-
-        /// <summary>The reflection probes (counts, memory, last error).</summary>
-        public ReflectionProbes Probes => _probes;
-
-        /// <summary>This frame's artificial lights and glow strength (set by the session before drawing).</summary>
-        public ArtificialLighting Artificial { get; } = new();
-
-        /// <summary>True if the model has glowing surfaces.</summary>
-        public bool HasEmissive => _emissiveVbo != 0;
 
         private SceneBatches _batches;
         private int[] _drawCounts = Array.Empty<int>();
@@ -164,42 +99,9 @@ namespace BimGo.Rendering
         // Hidden elements: their index ranges are overwritten with degenerate triangles (scratch reused)
         private uint[] _degenerate = Array.Empty<uint>();
 
-        // Dynamic (moved / cloned) geometry: copies of source index ranges drawn with a model matrix
-        private uint _dynamicVao, _dynamicIbo;
-        private readonly List<uint> _dynamicIndices = new();
-        private ElementRange[] _dynamicRanges = Array.Empty<ElementRange>();
-        private bool[] _hasDynamicRange = Array.Empty<bool>();
-        private bool _dynamicDirty;
 
         /// <summary>Chunks drawn last frame (stats).</summary>
         public int ChunksDrawn { get; private set; }
-
-        /// <summary>This frame's sun and sky (Enabled = false: the classic fixed light, no shadows).</summary>
-        public SunLighting Lighting;
-
-        /// <summary>Sky round: clouds and the sun disc's look (set each frame; a look only, lighting unchanged).</summary>
-        public SkyLook Sky = SkyLook.Default;
-
-        /// <summary>Grass round: water's body colour (rgb) and how much it replaces the material's (w; 0 = Revit's).</summary>
-        public Vector4 WaterTint;
-
-        /// <summary>Grass round: water's reflection strength (0–1).</summary>
-        public float WaterReflect = 1f;
-
-        /// <summary>Water round W: ripple strength (0–2, 1 = as before; 0 skips the waves).</summary>
-        public float WaterWaves = 1f;
-
-        /// <summary>Water round W: wave size (0.25–4, 1 = as before; the wavelengths × it).</summary>
-        public float WaveScale = 1f;
-
-        /// <summary>
-        /// Water round W: the water clock (seconds; the session advances it at the ripple speed, so a speed change
-        /// doesn't jump the waves). Drives the ripples instead of the frame time.
-        /// </summary>
-        public float WaterClock;
-
-        /// <summary>The fog / clear colour: the sky's horizon when the sun is on.</summary>
-        public Vector3 FogColour => Lighting.Enabled ? Lighting.Horizon : FOG_COLOUR;
 
         /// <summary>
         /// Clash view (Round C-B): when above 0, scene passes draw as faint grey glass of this opacity (colour-override
@@ -207,52 +109,10 @@ namespace BimGo.Rendering
         /// </summary>
         public float GhostAlpha { get; set; }
 
-        /// <summary>The shadow maps (state, presets, last error).</summary>
-        public ShadowMaps Shadows => _shadows;
-
         /// <summary>Half-size of the ground plane quad (m).</summary>
         private const float GROUND_HALF = 2500f;
 
         #endregion
-
-        /// <summary>
-        /// Uniform locations of the sun / shadow block shared by the scene and ground shaders.
-        /// </summary>
-        private struct LightUniforms
-        {
-            public int Sun, SunDir, SunColor, SkyColor, ShadowStrength, ShadowsOn, TransmitOn, CamForward;
-            public int CascadeCount, CascadeFar, NormalOffset, ShadowTexel, Pcf, ShadowFar;
-            public int ShadowMat0, ShadowMat1, ShadowMat2, ShadowMat3;
-
-            public static LightUniforms From(ShaderProgram p)
-            {
-                // The samplers read fixed texture units (set once)
-                p.Use();
-                Gl.Uniform1(p.Uniform("uShadowMap"), ShadowMaps.DEPTH_UNIT);
-                Gl.Uniform1(p.Uniform("uTransmit"), ShadowMaps.TRANSMIT_UNIT);
-                return new LightUniforms
-                {
-                    Sun = p.Uniform("uSun"),
-                    SunDir = p.Uniform("uSunDir"),
-                    SunColor = p.Uniform("uSunColor"),
-                    SkyColor = p.Uniform("uSkyColor"),
-                    ShadowStrength = p.Uniform("uShadowStrength"),
-                    ShadowsOn = p.Uniform("uShadowsOn"),
-                    TransmitOn = p.Uniform("uTransmitOn"),
-                    CamForward = p.Uniform("uCamForward"),
-                    CascadeCount = p.Uniform("uCascadeCount"),
-                    CascadeFar = p.Uniform("uCascadeFar"),
-                    NormalOffset = p.Uniform("uNormalOffset"),
-                    ShadowTexel = p.Uniform("uShadowTexel"),
-                    Pcf = p.Uniform("uPcf"),
-                    ShadowFar = p.Uniform("uShadowFar"),
-                    ShadowMat0 = p.Uniform("uShadowMat[0]"),
-                    ShadowMat1 = p.Uniform("uShadowMat[1]"),
-                    ShadowMat2 = p.Uniform("uShadowMat[2]"),
-                    ShadowMat3 = p.Uniform("uShadowMat[3]")
-                };
-            }
-        }
 
         /// <summary>
         /// Uniform locations of the ambient occlusion block shared by the scene and ground shaders.
@@ -271,38 +131,6 @@ namespace BimGo.Rendering
                     On = p.Uniform("uAoOn"),
                     Forward = p.Uniform("uAoForward"),
                     Scale = p.Uniform("uAoScale")
-                };
-            }
-        }
-
-        /// <summary>
-        /// Uniform locations of the artificial-light block shared by the scene and ground shaders.
-        /// </summary>
-        private struct ArtificialUniforms
-        {
-            public int Count, Pos, Color, Shadow, Emissive, Shoulder, FarCount;
-
-            public static ArtificialUniforms From(ShaderProgram p)
-            {
-                // The shadow sampler reads a fixed texture unit and the texel size never changes (set once)
-                p.Use();
-                Gl.Uniform1(p.Uniform("uLightShadowMap"), LightShadows.UNIT);
-                Gl.Uniform1(p.Uniform("uLightShadowTexel"), LightShadows.Texel);
-                // Round X-C1: the far lights block reads the shared uniform buffer's binding point
-                uint block = Gl.GetUniformBlockIndex(p.Id, "FarLights");
-                if (block != Gl.INVALID_INDEX) { Gl.UniformBlockBinding(p.Id, block, FAR_LIGHTS_BINDING); }
-                // Round X-D1: the light profile tables
-                uint profiles = Gl.GetUniformBlockIndex(p.Id, "LightProfiles");
-                if (profiles != Gl.INVALID_INDEX) { Gl.UniformBlockBinding(p.Id, profiles, LIGHT_PROFILES_BINDING); }
-                return new ArtificialUniforms
-                {
-                    FarCount = p.Uniform("uFarCount"),
-                    Count = p.Uniform("uLightCount"),
-                    Pos = p.Uniform("uLightPos[0]"),
-                    Color = p.Uniform("uLightColor[0]"),
-                    Shadow = p.Uniform("uLightShadow[0]"),
-                    Emissive = p.Uniform("uEmissive"),
-                    Shoulder = p.Uniform("uShoulder")
                 };
             }
         }
@@ -334,9 +162,7 @@ namespace BimGo.Rendering
         private struct SceneUniforms
         {
             public int ViewProj, Model, Eye, LightDir, FogColor, FogDensity, Whitecard, Plan, ClipZ, Override, Ghost;
-            public int Realistic, Reflections, SkyZenith, SkyHorizon, TintMode;
-            public int ReflectThreshold, ReflectGain, ReflectDebug, Time, CloudCover, CloudOffset, WaterTint, WaterReflect, WaterWaves, WaveScale;
-            public int ProbesOn, ProbeGridOrigin, ProbeGridCell, ProbeGridSize, ProbeMaxLod;
+            public int Realistic, TintMode;
             public int ClipCount, ClipPlanes;
             public int ProfilePass, ProfileDetail;
 
@@ -350,9 +176,6 @@ namespace BimGo.Rendering
                 {
                     Gl.Uniform1(p.Uniform($"uTex{b}"), MaterialTextures.BUCKET_UNIT + b);
                 }
-                Gl.Uniform1(p.Uniform("uProbeArray"), ReflectionProbes.ARRAY_UNIT);
-                Gl.Uniform1(p.Uniform("uProbeGrid"), ReflectionProbes.GRID_UNIT);
-                Gl.Uniform1(p.Uniform("uProbeData"), ReflectionProbes.DATA_UNIT);
                 Gl.Uniform1(p.Uniform("uProfileTex"), PROFILE_UNIT); // colour round A
                 return Locations(p);
             }
@@ -371,25 +194,7 @@ namespace BimGo.Rendering
                 Override = p.Uniform("uOverride"),
                 Ghost = p.Uniform("uGhost"),
                 Realistic = p.Uniform("uRealistic"),
-                Reflections = p.Uniform("uReflections"),
-                SkyZenith = p.Uniform("uSkyZenith"),
-                SkyHorizon = p.Uniform("uSkyHorizon"),
                 TintMode = p.Uniform("uTintMode"),
-                ReflectThreshold = p.Uniform("uReflectThreshold"),
-                ReflectGain = p.Uniform("uReflectGain"),
-                ReflectDebug = p.Uniform("uReflectDebug"),
-                Time = p.Uniform("uTime"),
-                ProbesOn = p.Uniform("uProbesOn"),
-                ProbeGridOrigin = p.Uniform("uProbeGridOrigin"),
-                ProbeGridCell = p.Uniform("uProbeGridCell"),
-                ProbeGridSize = p.Uniform("uProbeGridSize"),
-                ProbeMaxLod = p.Uniform("uProbeMaxLod"),
-                CloudCover = p.Uniform("uCloudCover"),
-                CloudOffset = p.Uniform("uCloudOffset"),
-                WaterTint = p.Uniform("uWaterTint"),
-                WaterReflect = p.Uniform("uWaterReflect"),
-                WaterWaves = p.Uniform("uWaterWaves"),
-                WaveScale = p.Uniform("uWaveScale"),
                 ClipCount = p.Uniform("uClipCount"),
                 ClipPlanes = p.Uniform("uClipPlanes"),
                 ProfilePass = p.Uniform("uProfilePass"),
@@ -410,55 +215,22 @@ namespace BimGo.Rendering
             _scene = scene;
 
             _sceneProgram = ShaderProgram.Create("scene", Shaders.SCENE_VS, Shaders.SCENE_FS);
-            _skyProgram = ShaderProgram.Create("sky", Shaders.FULLSCREEN_VS, Shaders.SKY_FS);
             _groundProgram = ShaderProgram.Create("ground", Shaders.GROUND_VS, Shaders.GROUND_FS);
-            _shadowDepthProgram = ShaderProgram.Create("shadow depth", Shaders.SHADOW_VS, Shaders.SHADOW_DEPTH_FS);
-            _shadowTransmitProgram = ShaderProgram.Create("shadow glass", Shaders.SHADOW_VS, Shaders.SHADOW_TRANSMIT_FS);
+            _occlusionProgram = ShaderProgram.Create("occlusion", Shaders.OCCLUSION_VS, Shaders.OCCLUSION_FS);
             _geometryProgram = ShaderProgram.Create("ao geometry", Shaders.SCENE_VS, Shaders.GEOMETRY_FS);
             _groundGeometryProgram = ShaderProgram.Create("ao ground geometry", Shaders.GROUND_VS, Shaders.GEOMETRY_GROUND_FS);
 
             _sceneUniforms = SceneUniforms.From(_sceneProgram);
-            InitialiseScreenReflections(); // Round X-C1
-            InitialisePlanarReflections();
-            _sceneLight = LightUniforms.From(_sceneProgram);
-            _groundLight = LightUniforms.From(_groundProgram);
             _sceneAo = AoUniforms.From(_sceneProgram);
             _groundAo = AoUniforms.From(_groundProgram);
-            _sceneLights = ArtificialUniforms.From(_sceneProgram);
-            _groundLights = ArtificialUniforms.From(_groundProgram);
-            _geometryGlow = _geometryProgram.Uniform("uGlow");
             _geometryUniforms = GeometryUniforms.From(_geometryProgram);
             _geometryProgram.Use();
             Gl.Uniform1(_geometryProgram.Uniform("uProfileTex"), PROFILE_UNIT); // colour round A (its own unit, as every sampler)
             _groundGeometryUniforms = GeometryUniforms.From(_groundGeometryProgram);
             _groundGeometryCenter = _groundGeometryProgram.Uniform("uCenter");
             _groundGeometryHalf = _groundGeometryProgram.Uniform("uHalf");
-            _skyInvViewProj = _skyProgram.Uniform("uInvViewProj");
-            _skyEye = _skyProgram.Uniform("uEye");
-            _skySun = _skyProgram.Uniform("uSun");
-            _skySunDir = _skyProgram.Uniform("uSunDir");
-            _skyZenith = _skyProgram.Uniform("uZenith");
-            _skyHorizon = _skyProgram.Uniform("uHorizon");
-            _skyDisc = _skyProgram.Uniform("uSunDisc");
-            _skySunShape = _skyProgram.Uniform("uSunShape");
-            _skyCloudCover = _skyProgram.Uniform("uCloudCover");
-            _skyCloudOffset = _skyProgram.Uniform("uCloudOffset");
-            _skyMoonDir = _skyProgram.Uniform("uMoonDir");
-            _skyMoonSun = _skyProgram.Uniform("uMoonSun");
-            _skyMoonDisc = _skyProgram.Uniform("uMoonDisc");
-            _skyMoonGlow = _skyProgram.Uniform("uMoonGlow");
-            _skyNight = _skyProgram.Uniform("uNight");
-            _skyStars = _skyProgram.Uniform("uStars");
-            _skyTime = _skyProgram.Uniform("uTime");
-            _skyCelestialX = _skyProgram.Uniform("uCelestialX");
-            _skyCelestialY = _skyProgram.Uniform("uCelestialY");
-            _skyCelestialZ = _skyProgram.Uniform("uCelestialZ");
-            _depthViewProj = _shadowDepthProgram.Uniform("uViewProj");
-            _depthModel = _shadowDepthProgram.Uniform("uModel");
-            _transmitViewProj = _shadowTransmitProgram.Uniform("uViewProj");
-            _transmitModel = _shadowTransmitProgram.Uniform("uModel");
-            _transmitGlass = _shadowTransmitProgram.Uniform("uGlass");
-            _transmitWhitecard = _shadowTransmitProgram.Uniform("uWhitecard");
+            _occlusionViewProj = _occlusionProgram.Uniform("uViewProj");
+            _occlusionModel = _occlusionProgram.Uniform("uModel");
             Gl.UseProgram(0);
             _groundViewProj = _groundProgram.Uniform("uViewProj");
             _groundCenter = _groundProgram.Uniform("uCenter");
@@ -487,75 +259,24 @@ namespace BimGo.Rendering
             SetVertexLayout();
             Gl.BindVertexArray(0);
 
-            // Dynamic geometry shares the vertex buffer, with its own (small) index buffer
-            _dynamicVao = Gl.GenVertexArray();
-            Gl.BindVertexArray(_dynamicVao);
-            Gl.BindBuffer(Gl.ARRAY_BUFFER, _vbo);
-            _dynamicIbo = Gl.GenBuffer();
-            Gl.BindBuffer(Gl.ELEMENT_ARRAY_BUFFER, _dynamicIbo);
-            SetVertexLayout();
-            Gl.BindVertexArray(0);
-
-            // Glowing surfaces: a second vertex stream on both VAOs (left disabled when there are none: reads as no glow)
-            UploadEmissive(scene);
             UploadMaterials(scene);
-            if (HasMaterials) { RefreshReflectivePlanes(); } // Round X-C1: glass / mirror planes
-            _dynamicRanges = new ElementRange[scene.Elements.Length];
-            _hasDynamicRange = new bool[scene.Elements.Length];
 
             int maxChunks = 1;
             foreach (RenderBatch batch in batches.Batches)
             {
                 maxChunks = Math.Max(maxChunks, batch.ChunkCount);
-                if (batch.Transparent) { _hasTransparent = true; }
             }
             _drawCounts = new int[maxChunks];
             _drawOffsets = new nint[maxChunks];
 
             _emptyVao = Gl.GenVertexArray();
             InitialiseSection();
-            InitialisePhoto();
-            _shadows.Initialise();
             _effects.Initialise();
         }
 
         /// <summary>
-        /// Expands the model's emissive runs to one RGBA8 per vertex and binds it as attribute 3 of both VAOs.
-        /// </summary>
-        private void UploadEmissive(SceneData scene)
-        {
-            EmissiveRun[] runs = scene.Lighting?.Emissive ?? Array.Empty<EmissiveRun>();
-            if (runs.Length == 0) { return; }
-
-            uint[] perVertex = new uint[scene.Vertices.Length];
-            int glowing = 0;
-            foreach (EmissiveRun run in runs)
-            {
-                Array.Fill(perVertex, run.Emissive, run.Start, run.Count);
-                glowing += run.Count;
-            }
-
-            _emissiveVbo = Gl.GenBuffer();
-            Gl.BindBuffer(Gl.ARRAY_BUFFER, _emissiveVbo);
-            fixed (uint* data = perVertex)
-            {
-                Gl.BufferData(Gl.ARRAY_BUFFER, (nint)perVertex.Length * sizeof(uint), data, Gl.STATIC_DRAW);
-            }
-            foreach (uint vao in new[] { _vao, _dynamicVao })
-            {
-                Gl.BindVertexArray(vao);
-                Gl.BindBuffer(Gl.ARRAY_BUFFER, _emissiveVbo);
-                Gl.EnableVertexAttribArray(3);
-                Gl.VertexAttribPointer(3, 4, Gl.UNSIGNED_BYTE, true, sizeof(uint), 0);
-            }
-            Gl.BindVertexArray(0);
-            Gl.BindBuffer(Gl.ARRAY_BUFFER, 0);
-            Utilities.Log_Utils.Write($"Glowing surfaces: {glowing:N0} vertices in {runs.Length:N0} runs.");
-        }
-
-        /// <summary>
         /// Realistic mode: the per-vertex material index (ushort → float, attribute 4) and surface coordinates (float2,
-        /// attribute 5) on both VAOs, then the material table and texture arrays. Skipped when the snapshot has none.
+        /// attribute 5) on the scene VAO, then the material table and texture arrays. Skipped when the snapshot has none.
         /// </summary>
         private void UploadMaterials(SceneData scene)
         {
@@ -576,16 +297,13 @@ namespace BimGo.Rendering
                 Gl.BufferData(Gl.ARRAY_BUFFER, (nint)uv.Length * sizeof(Vector2), data, Gl.STATIC_DRAW);
             }
 
-            foreach (uint vao in new[] { _vao, _dynamicVao })
-            {
-                Gl.BindVertexArray(vao);
-                Gl.BindBuffer(Gl.ARRAY_BUFFER, _materialVbo);
-                Gl.EnableVertexAttribArray(4);
-                Gl.VertexAttribPointer(4, 1, Gl.UNSIGNED_SHORT, false, sizeof(ushort), 0);
-                Gl.BindBuffer(Gl.ARRAY_BUFFER, _uvVbo);
-                Gl.EnableVertexAttribArray(5);
-                Gl.VertexAttribPointer(5, 2, Gl.FLOAT, false, sizeof(Vector2), 0);
-            }
+            Gl.BindVertexArray(_vao);
+            Gl.BindBuffer(Gl.ARRAY_BUFFER, _materialVbo);
+            Gl.EnableVertexAttribArray(4);
+            Gl.VertexAttribPointer(4, 1, Gl.UNSIGNED_SHORT, false, sizeof(ushort), 0);
+            Gl.BindBuffer(Gl.ARRAY_BUFFER, _uvVbo);
+            Gl.EnableVertexAttribArray(5);
+            Gl.VertexAttribPointer(5, 2, Gl.FLOAT, false, sizeof(Vector2), 0);
             Gl.BindVertexArray(0);
             Gl.BindBuffer(Gl.ARRAY_BUFFER, 0);
 
@@ -597,22 +315,6 @@ namespace BimGo.Rendering
         /// missing images" setting). Set before <see cref="Initialise"/>.
         /// </summary>
         public bool AutoProxy { get; set; } = true;
-
-        /// <summary>
-        /// QOL round: the water override (Water asset toggle, keywords, opaque too). Before <see cref="Initialise"/> it
-        /// just sets the rule; afterwards it rebuilds the material table (cheap: images stay).
-        /// </summary>
-        public void SetWaterOverride(bool fromAsset, IReadOnlyList<string> keywords, bool keywordsOpaque)
-        {
-            _materials.WaterFromAsset = fromAsset;
-            _materials.WaterKeywords = keywords ?? Array.Empty<string>();
-            _materials.WaterKeywordsOpaque = keywordsOpaque;
-            _materials.RefreshTable();
-            if (HasMaterials) { RefreshReflectivePlanes(); } // Round X-C1: water no longer counts as glass, or does
-        }
-
-        /// <summary>Water materials in the current table (QOL round: shown under the override).</summary>
-        public int WaterMaterialCount => _materials.Ready ? _materials.WaterCount : 0;
 
         /// <summary>Proxies take the material's colour (see <see cref="MaterialTextures.ProxyMaterialColour"/>).</summary>
         public bool ProxyMaterialColour
@@ -630,7 +332,6 @@ namespace BimGo.Rendering
         {
             if (_materialVbo == 0 || materials == null || materials.IsEmpty) { return null; }
             MaterialWarning = _materials.Initialise(materials, ProxyPack.Shared, AutoProxy);
-            RefreshReflectivePlanes(materials); // Round X-C1
             return MaterialWarning;
         }
 
@@ -688,269 +389,27 @@ namespace BimGo.Rendering
             }
         }
 
-        /// <summary>
-        /// Makes sure an element's triangles are available to the dynamic pass (copied once per source element;
-        /// clones of the same element share them).
-        /// </summary>
-        public void EnsureDynamicGeometry(int element)
-        {
-            if (_hasDynamicRange[element]) { return; }
-
-            ElementRange source = _batches.Ranges[element];
-            var range = new ElementRange
-            {
-                OpaqueStart = _dynamicIndices.Count,
-                OpaqueCount = source.OpaqueCount
-            };
-            for (int i = 0; i < source.OpaqueCount; i++) { _dynamicIndices.Add(_batches.Indices[source.OpaqueStart + i]); }
-            range.TransparentStart = _dynamicIndices.Count;
-            range.TransparentCount = source.TransparentCount;
-            for (int i = 0; i < source.TransparentCount; i++) { _dynamicIndices.Add(_batches.Indices[source.TransparentStart + i]); }
-
-            _dynamicRanges[element] = range;
-            _hasDynamicRange[element] = true;
-            _dynamicDirty = true;
-        }
-
-        /// <summary>
-        /// Uploads the dynamic index buffer if it changed.
-        /// </summary>
-        private void FlushDynamic()
-        {
-            if (!_dynamicDirty) { return; }
-            _dynamicDirty = false;
-            uint[] data = _dynamicIndices.ToArray();
-            Gl.BindVertexArray(_dynamicVao);
-            fixed (uint* pointer = data)
-            {
-                Gl.BufferData(Gl.ELEMENT_ARRAY_BUFFER, (nint)data.Length * sizeof(uint), pointer, Gl.DYNAMIC_DRAW);
-            }
-            Gl.BindVertexArray(0);
-        }
-
-        /// <summary>
-        /// Draws the active dynamic instances of one pass.
-        /// </summary>
-        public void DrawDynamic(in SceneDrawParams p, DynamicSet set, bool transparent)
-        {
-            if (set.Instances.Count == 0) { return; }
-            FlushDynamic();
-
-            _sceneProgram.Use();
-            ApplyUniforms(_sceneUniforms, p, Vector4.Zero, transmit: !transparent);
-            DrawDynamicInstances(set, p.Planes, transparent, _sceneUniforms.Model);
-        }
-
-        /// <summary>
-        /// Draws one dynamic instance with a colour override (highlights).
-        /// </summary>
-        public void DrawDynamicHighlight(in SceneDrawParams p, DynamicInstance instance, Vector4 colour)
-        {
-            if (!_hasDynamicRange[instance.Element]) { return; }
-            FlushDynamic();
-
-            _sceneProgram.Use();
-            ApplyUniforms(_sceneUniforms, p, colour, transmit: true);
-            Gl.BindVertexArray(_dynamicVao);
-            DrawDynamicRange(instance, transparent: false, _sceneUniforms.Model);
-            DrawDynamicRange(instance, transparent: true, _sceneUniforms.Model);
-            Gl.UniformMatrix4(_sceneUniforms.Model, Matrix4x4.Identity);
-            Gl.BindVertexArray(0);
-        }
-
-        /// <summary>
-        /// Draws the active, visible dynamic instances of one pass with the current program.
-        /// </summary>
-        /// <param name="set">The instances.</param>
-        /// <param name="planes">Culling planes.</param>
-        /// <param name="transparent">Which ranges.</param>
-        /// <param name="modelUniform">The current program's uModel location.</param>
-        private void DrawDynamicInstances(DynamicSet set, Vector4[] planes, bool transparent, int modelUniform)
-        {
-            Gl.BindVertexArray(_dynamicVao);
-            foreach (DynamicInstance instance in set.Instances)
-            {
-                if (!set.IsActive(instance) || !_hasDynamicRange[instance.Element]) { continue; }
-                if (!FpsCamera.IsVisible(planes, instance.WorldBounds)) { continue; }
-                DrawDynamicRange(instance, transparent, modelUniform);
-            }
-            Gl.UniformMatrix4(modelUniform, Matrix4x4.Identity);
-            Gl.BindVertexArray(0);
-        }
-
-        private void DrawDynamicRange(DynamicInstance instance, bool transparent, int modelUniform)
-        {
-            ElementRange range = _dynamicRanges[instance.Element];
-            int start = transparent ? range.TransparentStart : range.OpaqueStart;
-            int count = transparent ? range.TransparentCount : range.OpaqueCount;
-            if (count <= 0) { return; }
-            Gl.UniformMatrix4(modelUniform, instance.Model);
-            Gl.DrawElements(Gl.TRIANGLES, count, Gl.UNSIGNED_INT, (nint)start * sizeof(uint));
-        }
-
         #endregion
 
-        #region Sun and shadows
+        #region Ambient occlusion
 
         /// <summary>
-        /// Brings the shadow maps up to date for this frame (call before binding the scene target; <see cref="Lighting"/>
-        /// must already be set). Only cascades whose fit, the sun or the scene changed are re-rendered. With the sun off
-        /// the maps are freed and nothing is drawn.
-        /// </summary>
-        /// <param name="camera">The player camera (updated).</param>
-        /// <param name="sceneBounds">The scene bounds (casters).</param>
-        /// <param name="sceneKey">Changes whenever casters change (hidden / moved elements, category and link toggles).</param>
-        /// <param name="groupVisible">Per visibility group (category × model, <see cref="SceneBatches.GroupOf"/>).</param>
-        /// <param name="dynamics">Moved and cloned elements.</param>
-        /// <param name="whitecard">Whitecard colours (glass casts untinted light).</param>
-        /// <param name="preset">The quality preset.</param>
-        /// <returns>Null, or a reason shadows could not be shown (the caller switches them off).</returns>
-        public string UpdateShadows(FpsCamera camera, in Aabb sceneBounds, long sceneKey, bool[] groupVisible, DynamicSet dynamics,
-            bool whitecard, ShadowMaps.Preset preset)
-        {
-            _cameraForward = camera.Forward;
-            _shadowsActive = false;
-
-            if (!Lighting.Enabled)
-            {
-                _shadows.Release();
-                return null;
-            }
-
-            // Sun below the horizon: no direct light, so nothing to shadow (keep the maps for when it rises)
-            if (Lighting.AltitudeDegrees < -1f && !Lighting.MoonLights) { return null; } // W-A: the moon casts them at night
-
-            if (!_shadows.Ensure(preset, _hasTransparent)) { return _shadows.LastError; }
-
-            FlushDynamic();
-            _shadows.Fit(camera, Lighting.SunDirection, sceneBounds, sceneKey, Lighting.Glass, _cascadeDirty);
-
-            int rendered = 0;
-            for (int c = 0; c < preset.Cascades; c++)
-            {
-                if (!_cascadeDirty[c]) { continue; }
-                RenderCascade(c, groupVisible, dynamics, whitecard);
-                rendered++;
-            }
-            _shadows.EndRender(rendered);
-
-            _shadowsActive = true;
-            _shadows.Bind();
-            return null;
-        }
-
-        /// <summary>
-        /// Renders one cascade: opaque casters into depth, then glass multiplied into the transmittance layer (only glass
-        /// in front of the nearest opaque surface counts, so it never tints what lies behind a lit receiver).
-        /// </summary>
-        private void RenderCascade(int cascade, bool[] groupVisible, DynamicSet dynamics, bool whitecard)
-        {
-            _shadows.BeginCascade(cascade);
-            Matrix4x4 matrix = _shadows.Matrices[cascade];
-            Vector4[] planes = _shadows.PlanesFor(cascade);
-
-            Gl.Enable(Gl.DEPTH_TEST);
-            Gl.DepthFunc(Gl.LEQUAL);
-            Gl.Disable(Gl.BLEND);
-            Gl.Disable(Gl.CULL_FACE);
-
-            // Opaque casters: depth only, pushed back a little against acne
-            Gl.ColorMask(false, false, false, false);
-            Gl.Enable(Gl.POLYGON_OFFSET_FILL);
-            Gl.PolygonOffset(1.5f, 3f);
-            _shadowDepthProgram.Use();
-            Gl.UniformMatrix4(_depthViewProj, matrix);
-            Gl.UniformMatrix4(_depthModel, Matrix4x4.Identity);
-            DrawBatches(planes, groupVisible, transparent: false, countStats: false);
-            if (dynamics != null && dynamics.Instances.Count > 0) { DrawDynamicInstances(dynamics, planes, transparent: false, _depthModel); }
-            DrawBillboardShadows(matrix); // Round X-B: billboards cast their silhouettes (turned to face the sun)
-            Gl.Disable(Gl.POLYGON_OFFSET_FILL);
-            Gl.ColorMask(true, true, true, true);
-
-            // Glass: multiply the light that gets through (dst = dst × src)
-            if (_shadows.HasTransmit)
-            {
-                Gl.DepthMask(false);
-                Gl.DepthFunc(Gl.LESS);
-                Gl.Enable(Gl.BLEND);
-                Gl.BlendFunc(Gl.ZERO, Gl.SRC_COLOR);
-                _shadowTransmitProgram.Use();
-                Gl.UniformMatrix4(_transmitViewProj, matrix);
-                Gl.UniformMatrix4(_transmitModel, Matrix4x4.Identity);
-                Gl.Uniform1(_transmitGlass, Lighting.Glass);
-                Gl.Uniform1(_transmitWhitecard, whitecard ? 1 : 0);
-                DrawBatches(planes, groupVisible, transparent: true, countStats: false);
-                if (dynamics != null && dynamics.Instances.Count > 0) { DrawDynamicInstances(dynamics, planes, transparent: true, _transmitModel); }
-                Gl.Disable(Gl.BLEND);
-                Gl.DepthFunc(Gl.LEQUAL);
-                Gl.DepthMask(true);
-            }
-
-            _shadows.MarkRendered(cascade);
-        }
-
-        /// <summary>
-        /// Sets the sun / shadow block of the scene or ground program for one draw.
-        /// </summary>
-        /// <param name="u">The program's locations.</param>
-        /// <param name="sun">False for passes that keep the classic light (plan minimap).</param>
-        /// <param name="transmit">False for the transparent pass (glass shouldn't tint itself).</param>
-        private void ApplyLight(in LightUniforms u, bool sun, bool transmit)
-        {
-            SunLighting l = Lighting;
-            bool on = sun && l.Enabled;
-            Gl.Uniform1(u.Sun, on ? 1 : 0);
-            if (!on) { return; }
-
-            Gl.Uniform3(u.SunDir, l.SunDirection.X, l.SunDirection.Y, l.SunDirection.Z);
-            Gl.Uniform3(u.SunColor, l.SunColour.X, l.SunColour.Y, l.SunColour.Z);
-            Gl.Uniform3(u.SkyColor, l.SkyColour.X, l.SkyColour.Y, l.SkyColour.Z);
-            Gl.Uniform1(u.ShadowStrength, l.ShadowStrength);
-            Gl.Uniform1(u.ShadowsOn, _shadowsActive ? 1 : 0);
-            if (!_shadowsActive) { return; }
-
-            ShadowMaps.Preset preset = _shadows.Current;
-            float[] far = _shadows.CascadeFar, offset = _shadows.NormalOffset;
-            Matrix4x4[] matrices = _shadows.RenderedMatrices;
-            Gl.Uniform1(u.TransmitOn, transmit && _shadows.HasTransmit ? 1 : 0);
-            Gl.Uniform3(u.CamForward, _cameraForward.X, _cameraForward.Y, _cameraForward.Z);
-            Gl.Uniform1(u.CascadeCount, preset.Cascades);
-            Gl.Uniform4(u.CascadeFar, far[0], far[1], far[2], far[3]);
-            Gl.Uniform4(u.NormalOffset, offset[0], offset[1], offset[2], offset[3]);
-            Gl.Uniform1(u.ShadowTexel, _shadows.Texel);
-            Gl.Uniform1(u.Pcf, preset.PcfRadius);
-            Gl.Uniform1(u.ShadowFar, preset.Distance);
-            Gl.UniformMatrix4(u.ShadowMat0, matrices[0]);
-            Gl.UniformMatrix4(u.ShadowMat1, matrices[1]);
-            Gl.UniformMatrix4(u.ShadowMat2, matrices[2]);
-            Gl.UniformMatrix4(u.ShadowMat3, matrices[3]);
-        }
-
-        #endregion
-
-        #region Ambient occlusion and glow
-
-        /// <summary>
-        /// Renders this frame's screen effects (call after <see cref="UpdateShadows"/> and before binding the scene
-        /// target): the opaque batches, moved / cloned elements and the ground into the half-resolution pre-pass with
-        /// the player camera's culling, then the AO and / or bloom passes. With both off the targets are freed.
+        /// Renders this frame's screen effects (call before binding the scene
+        /// target): the opaque batches and ground into the half-resolution pre-pass with
+        /// the player camera's culling, then the AO passes. With AO off the targets are freed.
         /// </summary>
         /// <param name="camera">The player camera (updated).</param>
         /// <param name="width">Scene target width in pixels.</param>
         /// <param name="height">Scene target height in pixels.</param>
         /// <param name="groupVisible">Per visibility group (category × model, <see cref="SceneBatches.GroupOf"/>).</param>
-        /// <param name="dynamics">Moved and cloned elements.</param>
         /// <param name="groundZ">Ground plane elevation.</param>
         /// <param name="ao">Ambient occlusion wanted.</param>
-        /// <param name="glow">Bloom wanted (ignored when the model has no glowing surfaces).</param>
         /// <returns>Null, or a reason the effects could not be shown (the caller switches them off).</returns>
-        public string UpdateScreenEffects(FpsCamera camera, int width, int height, bool[] groupVisible, DynamicSet dynamics, float groundZ,
-            bool ao, bool glow, bool reflections = false)
+        public string UpdateScreenEffects(FpsCamera camera, int width, int height, bool[] groupVisible, float groundZ,
+            bool ao)
         {
-            glow &= HasEmissive;
-            _aoActive = _glowActive = false;
-            _ssrGeometry = false; // Round X-C1
-            if (!ao && !glow && !reflections)
+            _aoActive = false;
+            if (!ao)
             {
                 _effects.Release();
                 return null;
@@ -961,19 +420,16 @@ namespace BimGo.Rendering
                 return _effects.LastError;
             }
 
-            FlushDynamic();
             Vector3 eye = camera.Position, forward = camera.Forward, right = camera.Right;
             Vector3 up = Vector3.Normalize(Vector3.Cross(right, forward));
 
-            _effects.BeginGeometry(glow);
+            _effects.BeginGeometry();
 
             _geometryProgram.Use();
             ApplyGeometry(_geometryUniforms, camera.ViewProjection, eye, right, up, forward);
-            Gl.Uniform1(_geometryGlow, glow ? 1f : 0f);
             ApplyClip(_geometryUniforms.ClipCount, _geometryUniforms.ClipPlanes, true);
             Gl.Uniform1(_geometryUniforms.ProfilePass, BindProfile(true) ? 1 : 0); // colour round A: ghosts don't occlude
             DrawBatches(camera.Planes, groupVisible, transparent: false, countStats: false, skip: OcclusionMask); // Y-D1: the main view's culling
-            if (dynamics != null && dynamics.Instances.Count > 0) { DrawDynamicInstances(dynamics, camera.Planes, transparent: false, _geometryUniforms.Model); }
 
             _groundGeometryProgram.Use();
             ApplyGeometry(_groundGeometryUniforms, camera.ViewProjection, eye, right, up, forward);
@@ -983,11 +439,9 @@ namespace BimGo.Rendering
             Gl.DrawArrays(Gl.TRIANGLES, 0, 6);
             Gl.BindVertexArray(0);
 
-            _effects.Compute(camera, ao, glow);
-            SetScreenReflectionGeometry(reflections, right, up, forward); // Round X-C1: the ray march reads the pre-pass
+            _effects.Compute(camera, ao);
             _aoForward = forward;
             _aoActive = ao;
-            _glowActive = glow;
             return null;
 
             static void ApplyGeometry(in GeometryUniforms u, in Matrix4x4 viewProjection, Vector3 eye, Vector3 right, Vector3 up, Vector3 forward)
@@ -1002,233 +456,22 @@ namespace BimGo.Rendering
         }
 
         /// <summary>
-        /// Switches AO and glow off for this frame and frees their targets (after a failure).
+        /// Switches AO off for this frame and frees its targets (after a failure).
         /// </summary>
         public void DisableScreenEffects()
         {
-            _aoActive = _glowActive = false;
-            _ssrGeometry = false;
+            _aoActive = false;
             _effects.Release();
         }
 
         /// <summary>
-        /// Draws the next passes without AO or glow, keeping their targets as they are (clash pictures, Round C-B2: an
+        /// Draws the next passes without AO, keeping its targets as they are (clash pictures, Round C-B2: an
         /// off-screen picture of another size would otherwise remake them twice a frame). The next
         /// <see cref="UpdateScreenEffects"/> turns them back on.
         /// </summary>
         public void SkipScreenEffects()
         {
-            _aoActive = _glowActive = false;
-            _ssrGeometry = false;
-        }
-
-        /// <summary>
-        /// Gives this frame's picked lights their shadow maps (call after the session filled <see cref="Artificial"/>,
-        /// before binding the scene target): renders the few that are new, moved or out of date, then keeps only the
-        /// lights that have a map (a new light joins, fading in, once its map exists). With no lights the maps are freed.
-        /// If the GPU can't make the maps, lights are drawn without shadows.
-        /// </summary>
-        /// <param name="groupVisible">Per visibility group (category × model, <see cref="SceneBatches.GroupOf"/>).</param>
-        /// <param name="dynamics">Moved and cloned elements.</param>
-        /// <param name="sceneKey">Changes whenever shadow casters change.</param>
-        /// <returns>Null, or (once) why light shadows are unavailable.</returns>
-        public string UpdateLightShadows(bool[] groupVisible, DynamicSet dynamics, long sceneKey)
-        {
-            ArtificialLighting a = Artificial;
-            if (a.Count == 0)
-            {
-                if (_lightShadows.Ready) { _lightShadows.Release(); }
-                return null;
-            }
-
-            string error = null;
-            if (!_lightShadows.Ensure())
-            {
-                // No maps: light without shadows (said once)
-                error = _lightShadows.LastError;
-                if (_lightShadowsReported) { error = null; }
-                _lightShadowsReported = true;
-                for (int k = 0; k < a.Count; k++) { a.Shadow[k].X = -1f; }
-                return error;
-            }
-
-            _lightShadows.Assign(a, sceneKey, _lightSlot, _lightsToRender);
-            if (_lightsToRender.Count > 0)
-            {
-                FlushDynamic();
-                Gl.Enable(Gl.DEPTH_TEST);
-                Gl.DepthFunc(Gl.LEQUAL);
-                Gl.Disable(Gl.BLEND);
-                Gl.Disable(Gl.CULL_FACE);
-                Gl.ColorMask(false, false, false, false);
-                Gl.Enable(Gl.POLYGON_OFFSET_FILL);
-                Gl.PolygonOffset(1.5f, 3f);
-                _shadowDepthProgram.Use();
-                foreach (int k in _lightsToRender)
-                {
-                    Vector4 light = a.Position[k];
-                    var position = new Vector3(light.X, light.Y, light.Z);
-                    for (int face = 0; face < 6; face++)
-                    {
-                        Matrix4x4 matrix = LightShadows.FaceMatrix(position, light.W, face);
-                        Vector4[] planes = _lightShadows.BeginFace(_lightSlot[k], face, matrix);
-                        Gl.UniformMatrix4(_depthViewProj, matrix);
-                        Gl.UniformMatrix4(_depthModel, Matrix4x4.Identity);
-                        DrawBatches(planes, groupVisible, transparent: false, countStats: false);
-                        if (dynamics != null && dynamics.Instances.Count > 0) { DrawDynamicInstances(dynamics, planes, transparent: false, _depthModel); }
-                    }
-                    _lightShadows.MarkRendered(_lightSlot[k], light, sceneKey);
-                }
-                Gl.Disable(Gl.POLYGON_OFFSET_FILL);
-                Gl.ColorMask(true, true, true, true);
-                _lightShadows.EndRender(_lightsToRender.Count);
-            }
-
-            // Keep the lights that have a map (order kept: nearest first)
-            for (int k = 0; k < a.Count; k++)
-            {
-                if (_lightShadows.HasMap(_lightSlot[k], out float fadeIn))
-                {
-                    a.Shadow[k].X = _lightSlot[k] * 6;
-                    a.Shadow[k].Y *= fadeIn;
-                    continue;
-                }
-                a.RemoveAt(k);
-                Array.Copy(_lightSlot, k + 1, _lightSlot, k, a.Count - k);
-                k--;
-            }
-            _lightShadows.Bind();
-            return null;
-        }
-
-        /// <summary>
-        /// Reflection probes for this frame (call after the shadow maps, light maps and screen effects, before binding
-        /// the scene target): places them and allocates their textures the first time, then captures this frame's few
-        /// faces (nearest unbaked probe first, then stale ones). A capture is the normal scene draw (sky, opaque, moved
-        /// elements, ground, glass) from the probe, without AO, reflections or fog-of-war differences. With probes not
-        /// wanted the textures are freed.
-        /// </summary>
-        /// <param name="wanted">Reflections set to probes (or the probe debug colours): keeps the probes allocated.</param>
-        /// <param name="capture">They are shown now (Realistic mode): bake this frame's faces.</param>
-        /// <param name="size">Face size (128 or 256 px).</param>
-        /// <param name="eye">The player's eye (bake order, provisional refresh).</param>
-        /// <param name="template">This frame's scene parameters (colour mode, tint, time); view fields are replaced.</param>
-        /// <param name="groupVisible">Per visibility group (category × model).</param>
-        /// <param name="dynamics">Moved and cloned elements.</param>
-        /// <param name="groundZ">Ground plane elevation.</param>
-        /// <returns>Null, or (once) why probes can't be shown (the caller switches to sky reflections).</returns>
-        public string UpdateReflectionProbes(bool wanted, bool capture, int size, Vector3 eye, in SceneDrawParams template, bool[] groupVisible,
-            DynamicSet dynamics, float groundZ)
-        {
-            _probesActive = false;
-            if (!wanted || !HasMaterials || _scene == null)
-            {
-                if (_probes.Ready) { _probes.Release(); }
-                return null;
-            }
-
-            if (!_probes.Ensure(_scene, size))
-            {
-                string error = _probes.LastError;
-                if (error == null || _probeErrorReported) { return null; }
-                _probeErrorReported = true;
-                return error;
-            }
-            _probeErrorReported = false;
-
-            if (!capture) { return null; }
-            _probes.NextFaces(eye, _probeFaces);
-            if (_probeFaces.Count > 0) { CaptureProbeFaces(template, groupVisible, dynamics, groundZ); }
-            _probes.Bind();
-            _probesActive = _probes.BakedCount > 0;
-            return null;
-        }
-
-        /// <summary>
-        /// Marks every probe stale (the session calls this a moment after the sun, lights, colour mode or the model
-        /// changed); they re-bake progressively and keep their old capture until then.
-        /// </summary>
-        public void InvalidateProbes() => _probes.Invalidate();
-
-        /// <summary>
-        /// Lets probes try again after a failure (the user switched them on again).
-        /// </summary>
-        public void RetryProbes()
-        {
-            _probes.ClearError();
-            _probeErrorReported = false;
-        }
-
-        /// <summary>
-        /// Captures this frame's probe faces with the scene program.
-        /// </summary>
-        private void CaptureProbeFaces(in SceneDrawParams template, bool[] groupVisible, DynamicSet dynamics, float groundZ)
-        {
-            FlushDynamic();
-            bool aoWas = _aoActive;
             _aoActive = false;
-            bool profileWas = ProfileOn;
-            ProfileOn = false; // colour round A: probes capture the model's own colours
-
-            SceneDrawParams p = template;
-            p.Reflections = false;
-            p.Probes = false;
-            p.ReflectDebug = 0;
-            p.ScreenReflections = 0; // Round X-C1: never in probe faces
-            p.Planar = false;
-            p.Plan = false;
-            p.Sun = true;
-            p.ClipZ = new Vector2(-1e7f, 1e7f);
-            Vector3 clear = FogColour;
-            bool hasDynamics = dynamics != null && dynamics.Instances.Count > 0;
-
-            foreach ((int probe, int face) in _probeFaces)
-            {
-                Matrix4x4 matrix = _probes.FaceMatrix(probe, face, out Vector3 eye, out Vector4[] planes);
-                _probes.BeginFace(probe, face, clear);
-                Matrix4x4.Invert(matrix, out Matrix4x4 inverse);
-                DrawSky(inverse, eye, stars: false); // W-A: no stars in probes (their faces are too coarse for points)
-
-                p.ViewProjection = matrix;
-                p.Planes = planes;
-                p.Eye = eye;
-                Gl.Enable(Gl.DEPTH_TEST);
-                Gl.DepthFunc(Gl.LEQUAL);
-                Gl.Disable(Gl.BLEND);
-                Gl.Disable(Gl.CULL_FACE);
-                Gl.DepthMask(true);
-
-                _sceneProgram.Use();
-                ApplyUniforms(_sceneUniforms, p, Vector4.Zero, transmit: true);
-                DrawBatches(planes, groupVisible, transparent: false, countStats: false);
-                if (hasDynamics) { DrawDynamicInstances(dynamics, planes, transparent: false, _sceneUniforms.Model); }
-                DrawGround(matrix, eye, groundZ);
-                if (ProbeGrass && p.Realistic) { DrawGrass(p, probe: true); } // polish round P-C: blades in the reflections
-
-                Gl.Enable(Gl.BLEND);
-                Gl.BlendFunc(Gl.SRC_ALPHA, Gl.ONE_MINUS_SRC_ALPHA);
-                Gl.DepthMask(false);
-                _sceneProgram.Use();
-                ApplyUniforms(_sceneUniforms, p, Vector4.Zero, transmit: false);
-                DrawBatches(planes, groupVisible, transparent: true, countStats: false);
-                if (hasDynamics) { DrawDynamicInstances(dynamics, planes, transparent: true, _sceneUniforms.Model); }
-                Gl.DepthMask(true);
-                Gl.Disable(Gl.BLEND);
-
-                _probes.EndFace(probe, face);
-            }
-
-            _aoActive = aoWas;
-            ProfileOn = profileWas;
-            _probes.EndCapture();
-        }
-
-        /// <summary>
-        /// Adds this frame's bloom over the scene target (call after the transparent pass, target bound).
-        /// </summary>
-        public void CompositeGlow()
-        {
-            if (_glowActive) { _effects.CompositeGlow(Artificial.Bloom); }
         }
 
         /// <summary>
@@ -1247,136 +490,9 @@ namespace BimGo.Rendering
             Gl.Uniform2(u.Scale, scale.X, scale.Y);
         }
 
-        /// <summary>
-        /// Sets the artificial-light block of the scene or ground program for one draw.
-        /// </summary>
-        /// <param name="u">The program's locations.</param>
-        /// <param name="on">False for the plan minimap (no lights, no glow).</param>
-        private void ApplyArtificial(in ArtificialUniforms u, bool on)
-        {
-            ArtificialLighting a = Artificial;
-            int count = on ? a.Count : 0;
-            float emissive = on ? a.Emissive : 0f;
-            int far = on ? a.FarCount : 0;
-            UploadFarLights(); // X-C1 (once per change)
-            UploadLightProfiles(); // X-D1 (once per change)
-            Gl.Uniform1(u.Count, count);
-            Gl.Uniform1(u.FarCount, far);
-            Gl.Uniform1(u.Emissive, emissive);
-            Gl.Uniform1(u.Shoulder, count > 0 || far > 0 || emissive > 0f ? 1 : 0);
-            if (count == 0) { return; }
-            Gl.Uniform4(u.Pos, count, a.Position);
-            Gl.Uniform4(u.Color, count, a.Colour);
-            Gl.Uniform4(u.Shadow, count, a.Shadow);
-        }
-
-        /// <summary>Round X-C1: the uniform buffer binding point of the far lights block.</summary>
-        private const uint FAR_LIGHTS_BINDING = 1;
-
-        private uint _farLightsBuffer;
-
-        /// <summary>Round X-D1: the uniform buffer binding point of the light profiles block.</summary>
-        private const uint LIGHT_PROFILES_BINDING = 2;
-
-        private uint _lightProfilesBuffer;
-
-        /// <summary>
-        /// Round X-D1: the light profile tables' block (std140: 768 uvec4 of table bytes, then 24 vec4 of scales): made once
-        /// (zeroed, full size) and bound; uploaded when the per-type choices change.
-        /// </summary>
-        private void UploadLightProfiles()
-        {
-            ArtificialLighting a = Artificial;
-            int tableBytes = a.ProfileBytes.Length, infoBytes = a.ProfileInfo.Length * 16;
-            if (_lightProfilesBuffer == 0)
-            {
-                _lightProfilesBuffer = Gl.GenBuffer();
-                Gl.BindBuffer(Gl.UNIFORM_BUFFER, _lightProfilesBuffer);
-                var zero = new byte[tableBytes + infoBytes];
-                fixed (byte* z = zero) { Gl.BufferData(Gl.UNIFORM_BUFFER, zero.Length, z, Gl.DYNAMIC_DRAW); }
-                Gl.BindBufferBase(Gl.UNIFORM_BUFFER, LIGHT_PROFILES_BINDING, _lightProfilesBuffer);
-                a.ProfilesDirty = true;
-            }
-            if (!a.ProfilesDirty) { return; }
-            a.ProfilesDirty = false;
-            Gl.BindBuffer(Gl.UNIFORM_BUFFER, _lightProfilesBuffer);
-            fixed (byte* bytes = a.ProfileBytes) { Gl.BufferSubData(Gl.UNIFORM_BUFFER, 0, tableBytes, bytes); }
-            fixed (Vector4* info = a.ProfileInfo) { Gl.BufferSubData(Gl.UNIFORM_BUFFER, tableBytes, infoBytes, info); }
-            Gl.BindBuffer(Gl.UNIFORM_BUFFER, 0);
-        }
-
-        /// <summary>
-        /// Round X-C1: the unshadowed ("all fixtures") lights' block: the buffer made once (zeroed, full size, so the
-        /// block is always backed) and bound to its binding point; this frame's lights uploaded when they changed.
-        /// </summary>
-        private void UploadFarLights()
-        {
-            ArtificialLighting a = Artificial;
-            const int bytes = ArtificialLighting.MAX_FAR * 16;
-            if (_farLightsBuffer == 0)
-            {
-                _farLightsBuffer = Gl.GenBuffer();
-                Gl.BindBuffer(Gl.UNIFORM_BUFFER, _farLightsBuffer);
-                var zero = new byte[bytes * 2];
-                fixed (byte* z = zero) { Gl.BufferData(Gl.UNIFORM_BUFFER, bytes * 2, z, Gl.DYNAMIC_DRAW); }
-                Gl.BindBufferBase(Gl.UNIFORM_BUFFER, FAR_LIGHTS_BINDING, _farLightsBuffer);
-                a.FarDirty = true;
-            }
-            if (!a.FarDirty) { return; }
-            a.FarDirty = false;
-            if (a.FarCount == 0) { return; }
-            Gl.BindBuffer(Gl.UNIFORM_BUFFER, _farLightsBuffer);
-            fixed (Vector4* pos = a.FarPosition) { Gl.BufferSubData(Gl.UNIFORM_BUFFER, 0, a.FarCount * 16, pos); }
-            fixed (Vector4* col = a.FarColour) { Gl.BufferSubData(Gl.UNIFORM_BUFFER, bytes, a.FarCount * 16, col); }
-            Gl.BindBuffer(Gl.UNIFORM_BUFFER, 0);
-        }
-
         #endregion
 
         #region Drawing
-
-        /// <summary>
-        /// Draws the gradient sky (no depth).
-        /// </summary>
-        public void DrawSky(FpsCamera camera) => DrawSky(camera.InverseViewProjection, camera.Position);
-
-        /// <summary>
-        /// Draws the gradient sky (no depth) for any view (the camera, or a probe face).
-        /// </summary>
-        /// <param name="stars">Round W-A: draw the stars and the Milky Way (not in probe faces).</param>
-        private void DrawSky(in Matrix4x4 inverseViewProjection, Vector3 eye, bool stars = true)
-        {
-            Gl.Disable(Gl.DEPTH_TEST);
-            Gl.DepthMask(false);
-            _skyProgram.Use();
-            Gl.UniformMatrix4(_skyInvViewProj, inverseViewProjection);
-            Gl.Uniform3(_skyEye, eye.X, eye.Y, eye.Z);
-            SunLighting l = Lighting;
-            Gl.Uniform1(_skySun, l.Enabled ? 1 : 0);
-            Vector3 sunDir = l.SkySunDirection.LengthSquared() > 0.5f ? l.SkySunDirection : l.SunDirection; // W-A: the real sun (the moon may light the scene)
-            Gl.Uniform3(_skySunDir, sunDir.X, sunDir.Y, sunDir.Z);
-            Gl.Uniform3(_skyZenith, l.Zenith.X, l.Zenith.Y, l.Zenith.Z);
-            Gl.Uniform3(_skyHorizon, l.Horizon.X, l.Horizon.Y, l.Horizon.Z);
-            Gl.Uniform3(_skyDisc, l.SunDisc.X, l.SunDisc.Y, l.SunDisc.Z);
-            SkyLook sky = Sky;
-            Gl.Uniform3(_skySunShape, MathF.Cos(SkyLook.DISC_OUTER * sky.SunSize), MathF.Cos(SkyLook.DISC_INNER * sky.SunSize), sky.SunGlare);
-            Gl.Uniform1(_skyCloudCover, sky.CloudCover);
-            Gl.Uniform2(_skyCloudOffset, sky.CloudOffset.X, sky.CloudOffset.Y);
-            Gl.Uniform3(_skyMoonDir, l.MoonDirection.X, l.MoonDirection.Y, l.MoonDirection.Z);
-            Gl.Uniform3(_skyMoonSun, l.MoonSunDirection.X, l.MoonSunDirection.Y, l.MoonSunDirection.Z);
-            Gl.Uniform3(_skyMoonDisc, l.MoonDisc.X, l.MoonDisc.Y, l.MoonDisc.Z);
-            Gl.Uniform3(_skyMoonGlow, l.MoonGlow.X, l.MoonGlow.Y, l.MoonGlow.Z);
-            Gl.Uniform1(_skyNight, l.Night);
-            Gl.Uniform4(_skyStars, stars ? sky.Stars.X : 0f, sky.Stars.Y, sky.Stars.Z, sky.Stars.W);
-            Gl.Uniform1(_skyTime, sky.Time);
-            Gl.Uniform3(_skyCelestialX, sky.CelestialX.X, sky.CelestialX.Y, sky.CelestialX.Z);
-            Gl.Uniform3(_skyCelestialY, sky.CelestialY.X, sky.CelestialY.Y, sky.CelestialY.Z);
-            Gl.Uniform3(_skyCelestialZ, sky.CelestialZ.X, sky.CelestialZ.Y, sky.CelestialZ.Z);
-            Gl.BindVertexArray(_emptyVao);
-            Gl.DrawArrays(Gl.TRIANGLES, 0, 3);
-            Gl.DepthMask(true);
-            Gl.Enable(Gl.DEPTH_TEST);
-        }
 
         /// <summary>
         /// Draws the infinite-looking ground plane.
@@ -1384,7 +500,7 @@ namespace BimGo.Rendering
         public void DrawGround(FpsCamera camera, float groundZ) => DrawGround(camera.ViewProjection, camera.Position, groundZ);
 
         /// <summary>
-        /// Draws the ground plane for any view (the camera, or a probe face).
+        /// Draws the ground plane for any view.
         /// </summary>
         private void DrawGround(in Matrix4x4 viewProjection, Vector3 eye, float groundZ)
         {
@@ -1393,11 +509,8 @@ namespace BimGo.Rendering
             Gl.Uniform3(_groundCenter, eye.X, eye.Y, groundZ);
             Gl.Uniform1(_groundHalf, GROUND_HALF);
             Gl.Uniform3(_groundEye, eye.X, eye.Y, eye.Z);
-            Vector3 fog = FogColour;
-            Gl.Uniform3(_groundFog, fog.X, fog.Y, fog.Z);
-            ApplyLight(_groundLight, sun: true, transmit: true);
+            Gl.Uniform3(_groundFog, FOG_COLOUR.X, FOG_COLOUR.Y, FOG_COLOUR.Z);
             ApplyAo(_groundAo, on: true);
-            ApplyArtificial(_groundLights, on: true);
             Gl.BindVertexArray(_emptyVao);
             Gl.DrawArrays(Gl.TRIANGLES, 0, 6);
         }
@@ -1413,7 +526,7 @@ namespace BimGo.Rendering
             if (!transparent && !p.Plan) { ResetDrawStats(); } // Y-D1: the minimap (plan) doesn't count
 
             _sceneProgram.Use();
-            ApplyUniforms(_sceneUniforms, p, Vector4.Zero, transmit: !transparent);
+            ApplyUniforms(_sceneUniforms, p, Vector4.Zero, ao: !transparent);
             DrawBatches(p.Planes, groupVisible, transparent, countStats: !p.Plan, skip: p.Occlusion ? OcclusionMask : null);
         }
 
@@ -1478,25 +591,22 @@ namespace BimGo.Rendering
         {
             ElementRange range = _batches.Ranges[elementIndex];
             _sceneProgram.Use();
-            ApplyUniforms(_sceneUniforms, p, colour, transmit: true);
+            ApplyUniforms(_sceneUniforms, p, colour, ao: true);
             Gl.BindVertexArray(_vao);
             if (range.OpaqueCount > 0) { Gl.DrawElements(Gl.TRIANGLES, range.OpaqueCount, Gl.UNSIGNED_INT, (nint)range.OpaqueStart * sizeof(uint)); }
             if (range.TransparentCount > 0) { Gl.DrawElements(Gl.TRIANGLES, range.TransparentCount, Gl.UNSIGNED_INT, (nint)range.TransparentStart * sizeof(uint)); }
             Gl.BindVertexArray(0);
         }
 
-        private void ApplyUniforms(in SceneUniforms u, in SceneDrawParams p, Vector4 overrideColour, bool transmit)
+        private void ApplyUniforms(in SceneUniforms u, in SceneDrawParams p, Vector4 overrideColour, bool ao)
         {
             Gl.UniformMatrix4(u.ViewProj, p.ViewProjection);
             Gl.UniformMatrix4(u.Model, Matrix4x4.Identity);
             Gl.Uniform3(u.Eye, p.Eye.X, p.Eye.Y, p.Eye.Z);
             Gl.Uniform3(u.LightDir, LIGHT_DIR.X, LIGHT_DIR.Y, LIGHT_DIR.Z);
-            Vector3 fog = p.Sun ? FogColour : FOG_COLOUR;
-            Gl.Uniform3(u.FogColor, fog.X, fog.Y, fog.Z);
-            ApplyLight(_sceneLight, p.Sun, transmit);
-            // AO follows "transmit": on for opaque surfaces and highlights, off for glass (it isn't in the pre-pass)
-            ApplyAo(_sceneAo, transmit && !p.Plan);
-            ApplyArtificial(_sceneLights, !p.Plan);
+            Gl.Uniform3(u.FogColor, FOG_COLOUR.X, FOG_COLOUR.Y, FOG_COLOUR.Z);
+            // AO: on for opaque surfaces and highlights, off for glass (it isn't in the pre-pass)
+            ApplyAo(_sceneAo, ao && !p.Plan);
             Gl.Uniform1(u.FogDensity, p.FogDensity);
             Gl.Uniform1(u.Whitecard, p.Whitecard ? 1 : 0);
             Gl.Uniform1(u.Plan, p.Plan ? 1 : 0);
@@ -1511,44 +621,12 @@ namespace BimGo.Rendering
             if (profilePass > 0) { Gl.Uniform1(u.ProfileDetail, _profileDetail); }
             Gl.Uniform1(u.Ghost, overrideColour.W > 0f ? 0f : profilePass == 2 ? PROFILE_GHOST_ALPHA : GhostAlpha);
 
-            // The sky in reflections (Round W-B: wet surfaces reflect it in every colour mode)
-            SunLighting l = Lighting;
-            Vector3 zenith = l.Enabled ? l.Zenith : SKY_ZENITH, horizon = l.Enabled ? l.Horizon : FOG_COLOUR;
-            Gl.Uniform3(u.SkyZenith, zenith.X, zenith.Y, zenith.Z);
-            Gl.Uniform3(u.SkyHorizon, horizon.X, horizon.Y, horizon.Z);
-            Gl.Uniform1(u.CloudCover, Sky.CloudCover);
-            Gl.Uniform2(u.CloudOffset, Sky.CloudOffset.X, Sky.CloudOffset.Y);
-
             bool realistic = p.Realistic && !p.Whitecard && HasMaterials;
-            ApplyScreenReflections(_sceneSsr, realistic ? p : default); // Round X-C1 (off outside the Realistic mode)
-            ApplyPlanarReflections(_scenePlanar, realistic ? p : default);
             Gl.Uniform1(u.Realistic, realistic ? 1 : 0);
             if (!realistic) { return; }
             _materials.Bind();
-            Gl.Uniform1(u.Reflections, p.Reflections ? 1 : 0);
-            Gl.Uniform1(u.ReflectThreshold, p.ReflectThreshold > 0f ? p.ReflectThreshold : 0.5f);
-            Gl.Uniform1(u.ReflectGain, p.ReflectGain > 0f ? p.ReflectGain : 1f);
-            Gl.Uniform1(u.ReflectDebug, p.ReflectDebug);
-            Gl.Uniform1(u.Time, WaterClock); // uTime only moves the water here (water round W)
-            Gl.Uniform4(u.WaterTint, WaterTint.X, WaterTint.Y, WaterTint.Z, WaterTint.W);
-            Gl.Uniform1(u.WaterReflect, WaterReflect);
-            Gl.Uniform1(u.WaterWaves, WaterWaves);
-            Gl.Uniform1(u.WaveScale, Math.Clamp(WaveScale, 0.25f, 4f));
-            bool probes = (p.Probes || p.ReflectDebug == 2) && _probesActive;
-            Gl.Uniform1(u.ProbesOn, probes ? 1 : 0);
-            if (probes)
-            {
-                Vector3 origin = _probes.GridOrigin, cell = _probes.GridCell, size = _probes.GridSize;
-                Gl.Uniform3(u.ProbeGridOrigin, origin.X, origin.Y, origin.Z);
-                Gl.Uniform3(u.ProbeGridCell, cell.X, cell.Y, cell.Z);
-                Gl.Uniform3(u.ProbeGridSize, size.X, size.Y, size.Z);
-                Gl.Uniform1(u.ProbeMaxLod, _probes.MaxLod);
-            }
             Gl.Uniform1(u.TintMode, (int)p.Tint);
         }
-
-        /// <summary>The classic sky's zenith (matches SKY_FS with the sun off).</summary>
-        private static readonly Vector3 SKY_ZENITH = new(0.34f, 0.50f, 0.70f);
 
         #endregion
 
@@ -1558,37 +636,22 @@ namespace BimGo.Rendering
         public void Dispose()
         {
             _sceneProgram?.Dispose();
-            _skyProgram?.Dispose();
             _groundProgram?.Dispose();
-            _shadowDepthProgram?.Dispose();
-            _shadowTransmitProgram?.Dispose();
+            _occlusionProgram?.Dispose();
             _geometryProgram?.Dispose();
             _groundGeometryProgram?.Dispose();
             DisposeSection();
-            DisposePhoto();
-            DisposeGrass();
-            DisposeBillboards(); // Round X-B
             DisposeProfile();
-            DisposeScreenReflections(); // Round X-C1
-            DisposePlanarReflections();
             DisposeOcclusion(); // Round Y-D1
             DisposePrepass(); // Round Y-D2
             Timers.Dispose();
-            Gl.DeleteBuffer(_farLightsBuffer); // X-C1
-            Gl.DeleteBuffer(_lightProfilesBuffer); // X-D1
-            _shadows.Dispose();
             _effects.Dispose();
-            _lightShadows.Dispose();
-            _probes.Dispose();
             _materials.Dispose();
             Gl.DeleteBuffer(_materialVbo);
             Gl.DeleteBuffer(_uvVbo);
-            Gl.DeleteBuffer(_emissiveVbo);
             Gl.DeleteBuffer(_vbo);
             Gl.DeleteBuffer(_ibo);
-            Gl.DeleteBuffer(_dynamicIbo);
             Gl.DeleteVertexArray(_vao);
-            Gl.DeleteVertexArray(_dynamicVao);
             Gl.DeleteVertexArray(_emptyVao);
         }
     }

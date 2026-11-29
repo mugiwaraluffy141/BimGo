@@ -33,7 +33,7 @@ namespace BimGo.Tests
                     ScaleU = 0.6f, ScaleV = 0.4f, OffsetU = 0.1f, Angle = 90f, Fade = 0.75f, Tint = new Vector3(1f, 0.9f, 0.8f)
                 },
                 new SceneMaterial { Name = "Brick 2", Texture = "textures/a.jpg", TextureState = TextureState.Embedded, Link = 1 },
-                new SceneMaterial { Name = "Glass", Colour = new Vector3(0.7f, 0.8f, 0.8f), Reflectivity = 0.08f },
+                new SceneMaterial { Name = "Glass", Colour = new Vector3(0.7f, 0.8f, 0.8f) },
                 new SceneMaterial { Name = "Carpet", Texture = "textures/b.jpg", TextureState = TextureState.Embedded }
             },
             VertexMaterial = new ushort[] { 0, 0, 0, 1, 1, 1, 2, 2, MaterialData.NONE },
@@ -74,7 +74,6 @@ namespace BimGo.Tests
             Assert.AreEqual(0.75f, brick.Fade);
             Assert.AreEqual(new Vector3(1f, 0.9f, 0.8f), brick.Tint);
             Assert.AreEqual(1, got.Materials[1].Link);
-            Assert.AreEqual(0.08f, got.Materials[2].Reflectivity);
             CollectionAssert.AreEqual(sample.VertexMaterial, got.VertexMaterial);
             CollectionAssert.AreEqual(sample.VertexUv, got.VertexUv);
             CollectionAssert.AreEqual(JPEG_A, got.Textures["textures/a.jpg"]);
@@ -175,7 +174,7 @@ namespace BimGo.Tests
         {
             SceneMaterial clean = new SceneMaterial
             {
-                Name = null, ScaleU = 0f, ScaleV = float.NaN, Fade = 3f, Reflectivity = -1f,
+                Name = null, ScaleU = 0f, ScaleV = float.NaN, Fade = 3f,
                 Colour = new Vector3(2f, -1f, 0.5f), Tint = new Vector3(float.NaN), TextureState = (TextureState)42, Angle = 450f
             }.Clean();
 
@@ -183,7 +182,6 @@ namespace BimGo.Tests
             Assert.AreEqual(1f, clean.ScaleU);
             Assert.AreEqual(1f, clean.ScaleV);
             Assert.AreEqual(1f, clean.Fade);
-            Assert.AreEqual(0f, clean.Reflectivity);
             Assert.AreEqual(new Vector3(1f, 0f, 0.5f), clean.Colour);
             Assert.AreEqual(Vector3.One, clean.Tint);
             Assert.AreEqual(TextureState.None, clean.TextureState);
@@ -196,7 +194,6 @@ namespace BimGo.Tests
             var settings = new LaunchSettings();
             Assert.IsFalse(settings.ExtractTextures, "textures are opt-in");
             Assert.AreEqual(512, settings.TextureMaxSize);
-            Assert.IsTrue(settings.Reflections);
 
             settings.TextureMaxSize = 900;
             settings.Colour = (ColourMode)9;
@@ -242,87 +239,6 @@ namespace BimGo.Tests
         }
 
         [TestMethod]
-        public void Materials_ReflectionFieldsRoundTrip()
-        {
-            using var folder = new TempFolder();
-            MaterialData sample = Sample();
-            sample.Materials[0].Shine = 0.85f;
-            sample.Materials[0].Roughness = 0.05f;
-            sample.Materials[0].Metallic = true;
-            sample.Materials[0].ReflectSource = "metal_finish=polished";
-            sample.Materials[3].Water = true;
-            sample.Materials[3].WaterBump = 0.1f;
-            sample.Materials[3].Shine = 0.6f;
-
-            MaterialData got = WriteAndRead(TestData.BuildDocument(materials: sample), folder).Scene.Materials;
-            Assert.AreEqual(0.85f, got.Materials[0].Shine);
-            Assert.AreEqual(0.05f, got.Materials[0].Roughness);
-            Assert.IsTrue(got.Materials[0].Metallic);
-            Assert.AreEqual("metal_finish=polished", got.Materials[0].ReflectSource);
-            Assert.IsTrue(got.Materials[3].Water);
-            Assert.AreEqual(0.1f, got.Materials[3].WaterBump);
-
-            // Unset: nothing written, defaults read back (older files behave the same)
-            Assert.AreEqual(0f, got.Materials[1].Shine);
-            Assert.IsNull(got.Materials[1].Roughness);
-            Assert.IsFalse(got.Materials[1].Metallic);
-            Assert.IsFalse(got.Materials[1].Water);
-            using ZipArchive zip = ZipFile.OpenRead(folder.File("mat.bimgo"));
-            using var reader = new StreamReader(zip.GetEntry("materials.json").Open());
-            string json = reader.ReadToEnd();
-            Assert.AreEqual(2, CountOf(json, "\"shine\""), "shine is only written when set");
-            Assert.AreEqual(1, CountOf(json, "\"metallic\""));
-            Assert.AreEqual(1, CountOf(json, "\"water\""));
-
-            static int CountOf(string text, string part) => (text.Length - text.Replace(part, string.Empty).Length) / part.Length;
-        }
-
-        [TestMethod]
-        public void SceneMaterial_CleanClampsReflectionFields()
-        {
-            SceneMaterial clean = new SceneMaterial { Shine = 3f, Roughness = float.NaN, WaterBump = -1f, ReflectSource = "  " }.Clean();
-            Assert.AreEqual(1f, clean.Shine);
-            Assert.IsNull(clean.Roughness);
-            Assert.AreEqual(0f, clean.WaterBump);
-            Assert.IsNull(clean.ReflectSource);
-
-            clean = new SceneMaterial { Shine = 0.5f, Roughness = 2f, Metallic = true, Water = true }.Clean();
-            Assert.AreEqual(0.5f, clean.Shine);
-            Assert.AreEqual(1f, clean.Roughness);
-            Assert.IsTrue(clean.Metallic);
-            Assert.IsTrue(clean.Water);
-        }
-
-        [TestMethod]
-        public void Settings_ReflectionDefaultsAndSanitise()
-        {
-            var settings = new LaunchSettings();
-            Assert.AreEqual(50, settings.ReflectionThreshold);
-            Assert.AreEqual(1f, settings.ReflectionStrength);
-            Assert.IsTrue(settings.ReflectionProbes, "probes are on by default");
-            Assert.AreEqual(128, settings.ProbeResolution);
-
-            settings.ProbeResolution = 300;
-            settings.Sanitise();
-            Assert.AreEqual(256, settings.ProbeResolution);
-            settings.ProbeResolution = 7;
-            settings.Sanitise();
-            Assert.AreEqual(128, settings.ProbeResolution);
-
-            settings.ReflectionThreshold = 10;
-            settings.ReflectionStrength = 9f;
-            settings.Sanitise();
-            Assert.AreEqual(25, settings.ReflectionThreshold);
-            Assert.AreEqual(2f, settings.ReflectionStrength);
-
-            settings.ReflectionThreshold = 75;
-            settings.ReflectionStrength = float.NaN;
-            settings.Sanitise();
-            Assert.AreEqual(50, settings.ReflectionThreshold);
-            Assert.AreEqual(1f, settings.ReflectionStrength);
-        }
-
-        [TestMethod]
         public void Materials_BuildAFileLoadsAndUnknownFieldsAreIgnored()
         {
             using var folder = new TempFolder();
@@ -336,7 +252,7 @@ namespace BimGo.Tests
                 using var writer = new StreamWriter(zip.CreateEntry("materials.json").Open());
                 writer.Write(@"{ ""textureMaxSize"": 512, ""materials"": [
                     { ""name"": ""Brick"", ""colour"": [0.6, 0.3, 0.2], ""texture"": ""textures/a.jpg"", ""textureState"": ""embedded"", ""futureThing"": { ""x"": 1 } },
-                    { ""name"": ""B2"" }, { ""name"": ""Glass"" }, { ""name"": ""Carpet"", ""texture"": ""textures/b.jpg"", ""textureState"": ""embedded"" } ] }");
+                    { ""name"": ""B2"" }, { ""name"": ""Glass"", ""reflectivity"": 0.08, ""shine"": 0.85, ""roughness"": 0.05, ""metallic"": true, ""reflectSource"": ""metal_finish=polished"" }, { ""name"": ""Carpet"", ""texture"": ""textures/b.jpg"", ""textureState"": ""embedded"" } ] }");
             }
 
             MaterialData got = BimGoReader.Read(path, null, out error)?.Scene.Materials;
@@ -346,6 +262,7 @@ namespace BimGo.Tests
             Assert.IsNull(got.Materials[0].UniqueId);
             Assert.IsNull(got.Materials[0].TextureOrigin);
             Assert.IsFalse(got.Materials[0].Invert);
+            Assert.AreEqual("Glass", got.Materials[2].Name, "retired reflection fields are ignored");
         }
 
         [TestMethod]

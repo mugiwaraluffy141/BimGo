@@ -32,7 +32,7 @@ namespace BimGo.Format
 
     /// <summary>
     /// BimGo's own per-model folders, <c>%LocalAppData%\BimGo\Models\&lt;title&gt;_&lt;hash&gt;\</c>, holding the data a
-    /// live Revit session keeps between walkthroughs: <c>comments.json</c>, <c>bookmarks.json</c>, <c>sun.json</c>,
+    /// live Revit session keeps between walkthroughs: <c>comments.json</c>, <c>bookmarks.json</c>,
     /// <c>visibility.json</c>, <c>texture-overrides.json</c> and <c>model.json</c>. Used instead of sidecars beside
     /// the model, which is often in the cloud or read-only. A .bimgo file keeps its own copies inside the file.
     /// <list type="bullet">
@@ -54,23 +54,11 @@ namespace BimGo.Format
         /// <summary>Bookmarks and home in a model folder.</summary>
         public const string BOOKMARKS_FILE = "bookmarks.json";
 
-        /// <summary>Sun state in a model folder.</summary>
-        public const string SUN_FILE = "sun.json";
-
         /// <summary>Walkthrough-only hiding in a model folder.</summary>
         public const string VISIBILITY_FILE = "visibility.json";
 
         /// <summary>Clash detection's sets, tests and results (Round C).</summary>
         public const string CLASHES_FILE = "clashes.json";
-
-        /// <summary>Round K: keyframed camera paths in a model folder.</summary>
-        public const string PATHS_FILE = "paths.json";
-
-        /// <summary>Round X-B: billboards in a model folder (their pictures in <c>entourage-images</c> beside it).</summary>
-        public const string ENTOURAGE_FILE = "entourage.json";
-
-        /// <summary>Round X-D1: light profile choices and imported .ies files in a model folder.</summary>
-        public const string LIGHT_PROFILES_FILE = "light-profiles.json";
 
         /// <summary>Round Y-A: the Measure gun's saved measurements in a model folder.</summary>
         public const string MEASUREMENTS_FILE = "measurements.json";
@@ -89,12 +77,8 @@ namespace BimGo.Format
         {
             (COMMENTS_FILE, BimGoFormat.SIDECAR_SUFFIX),
             (BOOKMARKS_FILE, BimGoFormat.BOOKMARK_SIDECAR_SUFFIX),
-            (SUN_FILE, BimGoFormat.SUN_SIDECAR_SUFFIX),
             (VISIBILITY_FILE, BimGoFormat.VISIBILITY_SIDECAR_SUFFIX),
             (CLASHES_FILE, BimGoFormat.CLASH_SIDECAR_SUFFIX),
-            (PATHS_FILE, BimGoFormat.PATHS_SIDECAR_SUFFIX), // Round K
-            (ENTOURAGE_FILE, BimGoFormat.ENTOURAGE_SIDECAR_SUFFIX), // Round X-B
-            (LIGHT_PROFILES_FILE, BimGoFormat.LIGHT_PROFILES_SIDECAR_SUFFIX), // Round X-D1
             (MEASUREMENTS_FILE, BimGoFormat.MEASUREMENTS_SIDECAR_SUFFIX) // Round Y-A
         };
 
@@ -160,7 +144,7 @@ namespace BimGo.Format
             System.IO.Path.Combine(root ?? DefaultRoot, FolderNameFor(title, keySource));
 
         /// <summary>
-        /// The key source for a model known only from a file's provenance (sun hours round 2: saved studies of a
+        /// The key source for a model known only from a file's provenance (saved data of a
         /// .bimgo): "cloud:&lt;project&gt;/&lt;model&gt;" as the live session builds it, else "local:&lt;model path&gt;", else
         /// "file:&lt;the .bimgo path&gt;". A workshared model's live folder is keyed by its central path, which files
         /// don't record, so its file studies land in the local copy's folder instead.

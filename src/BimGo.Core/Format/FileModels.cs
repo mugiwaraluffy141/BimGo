@@ -1,5 +1,4 @@
 using System.Numerics;
-using BimGo.Edits;
 using BimGo.Scene;
 
 // The class belongs to the Format namespace
@@ -72,9 +71,6 @@ namespace BimGo.Format
         /// <summary>Written by the Revit add-in's Export command.</summary>
         public const string EXPORT = "revit-export";
 
-        /// <summary>Saved from a walkthrough of a Revit session (snapshot + session journal).</summary>
-        public const string SESSION_SAVE = "session-save";
-
         /// <summary>Saved by the standalone app.</summary>
         public const string SAVE = "save";
 
@@ -110,7 +106,6 @@ namespace BimGo.Format
         public int Levels { get; set; }
         public int Rooms { get; set; }
         public int Comments { get; set; }
-        public int JournalEntries { get; set; }
         public int Bookmarks { get; set; }
 
         /// <summary>Linked models extracted with the host (v7; 0 in older files).</summary>
@@ -137,7 +132,7 @@ namespace BimGo.Format
         /// <summary>The "new" phase's ElementId value (-1 if none).</summary>
         public long PhaseId { get; set; } = -1;
 
-        /// <summary>The "new" phase's name (the phase the walkthrough shows and demolishes in).</summary>
+        /// <summary>The "new" phase's name (the phase shown in the walkthrough).</summary>
         public string PhaseName { get; set; }
 
         /// <summary>The "existing" phase's ElementId value (-1 if none; absent in older files).</summary>
@@ -210,25 +205,6 @@ namespace BimGo.Format
         public float? Area { get; set; }
     }
 
-    /// <summary>
-    /// Round Z-A: <c>rooms.json</c> in a .bimgo (optional; written when rooms have parameters): every room's parameters,
-    /// pooled like parameters.json. Older readers ignore it.
-    /// </summary>
-    public sealed class RoomDataDto
-    {
-        /// <summary>Pooled parameter names.</summary>
-        public string[] Names { get; set; } = Array.Empty<string>();
-
-        /// <summary>Pooled display values.</summary>
-        public string[] Values { get; set; } = Array.Empty<string>();
-
-        /// <summary>Aligned with <see cref="Values"/>: the value as a number in display units, or null when it isn't numeric.</summary>
-        public double?[] Numbers { get; set; } = Array.Empty<double?>();
-
-        /// <summary>Aligned with model.json's rooms: [name0, value0, name1, value1, ...] indices, or null.</summary>
-        public int[][] Rows { get; set; } = Array.Empty<int[]>();
-    }
-
     public sealed class CategoryDto
     {
         /// <summary>The catalog key (stable across versions).</summary>
@@ -243,7 +219,7 @@ namespace BimGo.Format
 
     #endregion
 
-    #region elements.json / parameters.json / journal.json
+    #region elements.json / parameters.json
 
     /// <summary>
     /// elements.json: one entry per element, in geometry order.
@@ -267,9 +243,6 @@ namespace BimGo.Format
         public string Level { get; set; }
         public long HostId { get; set; }
         public bool Proxy { get; set; }
-        public bool Movable { get; set; }
-        public string MoveBlockReason { get; set; }
-        public Vector3 Pivot { get; set; }
 
         /// <summary>
         /// The phase role: "new", "between" or "unphased"; omitted for existing elements (and in older files).
@@ -291,11 +264,6 @@ namespace BimGo.Format
         /// <summary>Transparent triangles: [first index, index count].</summary>
         public int[] Transparent { get; set; }
 
-        /// <summary>
-        /// Optional: true for a family library template (hidden geometry for the Place gun; see library.json). Older
-        /// readers don't know it and would draw the template, which sits 2 km below the model.
-        /// </summary>
-        public bool? Library { get; set; }
     }
 
     /// <summary>
@@ -316,91 +284,6 @@ namespace BimGo.Format
 
         /// <summary>Aligned with elements.json; null where an element has none.</summary>
         public int[][] Rows { get; set; } = Array.Empty<int[]>();
-    }
-
-    /// <summary>
-    /// journal.json root.
-    /// </summary>
-    public sealed class JournalDto
-    {
-        public List<JournalEntry> Entries { get; set; } = new();
-    }
-
-    #endregion
-
-    #region lighting.json
-
-    /// <summary>
-    /// lighting.json: glowing surfaces and lighting-fixture lights (optional; older readers ignore it).
-    /// </summary>
-    public sealed class LightingDto
-    {
-        /// <summary>Entry layout version.</summary>
-        public int Version { get; set; } = 1;
-
-        /// <summary>Emissive vertex runs as [start, count, packed RGBA (uint)].</summary>
-        public List<long[]> Emissive { get; set; } = new();
-
-        /// <summary>The lights.</summary>
-        public List<LightDto> Lights { get; set; } = new();
-
-        /// <summary>
-        /// Round X-D1: the photometric files the fixtures name (hash + original name; the text is the entry
-        /// <c>ies/&lt;hash&gt;.ies</c>). Null when there are none.
-        /// </summary>
-        public List<LightIesDto> Ies { get; set; }
-
-        /// <summary>Round X-D1: the files' text by hash, read from / written to the <c>ies/</c> entries (not in the JSON).</summary>
-        [System.Text.Json.Serialization.JsonIgnore]
-        public Dictionary<string, string> IesTexts { get; set; }
-    }
-
-    /// <summary>
-    /// Round X-D1: one photometric file in lighting.json.
-    /// </summary>
-    public sealed class LightIesDto
-    {
-        /// <summary>16 hex characters: the content hash (its entry is <c>ies/&lt;hash&gt;.ies</c>).</summary>
-        public string Hash { get; set; }
-
-        /// <summary>The file name in Revit.</summary>
-        public string Name { get; set; }
-    }
-
-    /// <summary>
-    /// One light in lighting.json.
-    /// </summary>
-    public sealed class LightDto
-    {
-        /// <summary>Element index (into elements.json).</summary>
-        public int Element { get; set; }
-
-        /// <summary>Position (scene-local metres).</summary>
-        public Vector3 Position { get; set; }
-
-        /// <summary>Luminous flux (lm).</summary>
-        public float Lumens { get; set; } = 1000f;
-
-        /// <summary>Colour temperature (K).</summary>
-        public float Kelvin { get; set; } = 3500f;
-
-        /// <summary>0 omnidirectional .. 1 downward.</summary>
-        public float Downward { get; set; } = 0.7f;
-
-        /// <summary>True when guessed.</summary>
-        public bool Estimated { get; set; }
-
-        /// <summary>Round X-D1: the hash of the fixture type's photometric file, or null.</summary>
-        public string Ies { get; set; }
-
-        /// <summary>Round X-D1: which way the fixture points (gamma 0), or null = straight down.</summary>
-        public Vector3? Aim { get; set; }
-
-        /// <summary>Round X-D1: the fixture's C 0° axis, or null = world X.</summary>
-        public Vector3? Across { get; set; }
-
-        /// <summary>Round Y-C1: a Revit spot / hemispherical light's generated profile key, or null.</summary>
-        public string Distribution { get; set; }
     }
 
     #endregion
@@ -425,18 +308,4 @@ namespace BimGo.Format
 
     #endregion
 
-    /// <summary>
-    /// library.json (optional): the family library of a live snapshot (or a file saved from one).
-    /// </summary>
-    public sealed class LibraryDto
-    {
-        /// <summary>Layout version of this entry.</summary>
-        public int Version { get; set; } = 1;
-
-        /// <summary>The first template vertex (everything from here on in geometry.bin is template geometry).</summary>
-        public int VertexStart { get; set; }
-
-        /// <summary>The offered types.</summary>
-        public List<LibraryEntry> Entries { get; set; } = new();
-    }
 }

@@ -19,24 +19,23 @@ namespace BimGo.Native
         #region Constants
 
         public const uint DEPTH_BUFFER_BIT = 0x00000100, COLOR_BUFFER_BIT = 0x00004000;
-        public const uint TRIANGLES = 0x0004, TRIANGLE_STRIP = 0x0005; // strip: grass blades (grass round)
-        public const uint NEVER = 0x0200, LESS = 0x0201, LEQUAL = 0x0203, ALWAYS = 0x0207;
-        public const uint SRC_COLOR = 0x0300, SRC_ALPHA = 0x0302, ONE_MINUS_SRC_ALPHA = 0x0303, ONE = 1, ZERO = 0;
-        public const uint FRONT = 0x0404, BACK = 0x0405, CCW = 0x0901, CW = 0x0900;
+        public const uint TRIANGLES = 0x0004;
+        public const uint LESS = 0x0201, LEQUAL = 0x0203, ALWAYS = 0x0207;
+        public const uint SRC_ALPHA = 0x0302, ONE_MINUS_SRC_ALPHA = 0x0303, ONE = 1;
+        public const uint BACK = 0x0405, CCW = 0x0901;
         public const uint CULL_FACE = 0x0B44, DEPTH_TEST = 0x0B71, BLEND = 0x0BE2, SCISSOR_TEST = 0x0C11;
-        public const uint POLYGON_OFFSET_FILL = 0x8037, MULTISAMPLE = 0x809D, FRAMEBUFFER_SRGB = 0x8DB9;
+        public const uint POLYGON_OFFSET_FILL = 0x8037;
         public const uint UNPACK_ALIGNMENT = 0x0CF5, PACK_ALIGNMENT = 0x0D05, MAX_SAMPLES = 0x8D57;
         public const uint TEXTURE_2D = 0x0DE1;
         public const uint UNSIGNED_BYTE = 0x1401, UNSIGNED_INT = 0x1405, FLOAT = 0x1406;
         public const uint RGBA = 0x1908, RGBA8 = 0x8058, BGRA = 0x80E1;
-        public const uint VENDOR = 0x1F00, RENDERER = 0x1F01, VERSION = 0x1F02;
+        public const uint RENDERER = 0x1F01;
         public const uint NEAREST = 0x2600, LINEAR = 0x2601;
         public const uint TEXTURE_MAG_FILTER = 0x2800, TEXTURE_MIN_FILTER = 0x2801, TEXTURE_WRAP_S = 0x2802, TEXTURE_WRAP_T = 0x2803;
         public const uint CLAMP_TO_EDGE = 0x812F;
         public const uint TEXTURE0 = 0x84C0;
         public const uint ARRAY_BUFFER = 0x8892, ELEMENT_ARRAY_BUFFER = 0x8893;
-        public const uint STREAM_DRAW = 0x88E0, STATIC_DRAW = 0x88E4, DYNAMIC_DRAW = 0x88E8;
-        public const uint UNIFORM_BUFFER = 0x8A11, INVALID_INDEX = 0xFFFFFFFF; // X-C1: the far lights block
+        public const uint STREAM_DRAW = 0x88E0, STATIC_DRAW = 0x88E4;
         public const uint FRAGMENT_SHADER = 0x8B30, VERTEX_SHADER = 0x8B31;
         public const uint COMPILE_STATUS = 0x8B81, LINK_STATUS = 0x8B82, INFO_LOG_LENGTH = 0x8B84;
         public const uint FRAMEBUFFER = 0x8D40, READ_FRAMEBUFFER = 0x8CA8, DRAW_FRAMEBUFFER = 0x8CA9, RENDERBUFFER = 0x8D41;
@@ -44,22 +43,15 @@ namespace BimGo.Native
         public const uint FRAMEBUFFER_COMPLETE = 0x8CD5;
         public const uint NO_ERROR = 0;
 
-        // Shadow maps (texture arrays, depth comparison)
         public const uint TEXTURE_2D_ARRAY = 0x8C1A;
-        public const uint DEPTH_COMPONENT = 0x1902;
-        public const uint TEXTURE_COMPARE_MODE = 0x884C, TEXTURE_COMPARE_FUNC = 0x884D, COMPARE_REF_TO_TEXTURE = 0x884E;
         public const uint POLYGON_OFFSET_LINE = 0x2A02;
         public const uint FRONT_AND_BACK = 0x0408, LINE = 0x1B01, FILL = 0x1B02; // clash view wireframe (glPolygonMode)
         public const uint OUT_OF_MEMORY = 0x0505;
-        public const uint NONE = 0;
 
         // Ambient occlusion (float colour targets, read with texelFetch)
-        public const uint RGBA32F = 0x8814, RG16F = 0x822F, RG = 0x8227, HALF_FLOAT = 0x140B, RG32F = 0x8230;
-        public const uint R32F = 0x822E, RED = 0x1903; // Round W-B: the cover map
+        public const uint RGBA32F = 0x8814, RG16F = 0x822F, RG = 0x8227, HALF_FLOAT = 0x140B;
 
-        // Artificial lights (glow target as a second colour attachment)
-        public const uint RGBA16F = 0x881A, COLOR_ATTACHMENT1 = 0x8CE1;
-        public const uint DEPTH_COMPONENT16 = 0x81A5, UNSIGNED_SHORT = 0x1403;
+        public const uint UNSIGNED_SHORT = 0x1403;
 
         // Material textures (mipmapped colour arrays, wrap, anisotropy via GL_EXT_texture_filter_anisotropic / GL 4.6)
         public const uint REPEAT = 0x2901, LINEAR_MIPMAP_LINEAR = 0x2703, TEXTURE_MAX_LEVEL = 0x813D;
@@ -70,9 +62,6 @@ namespace BimGo.Native
         public const uint STENCIL_BUFFER_BIT = 0x00000400, STENCIL_TEST = 0x0B90;
         public const uint KEEP = 0x1E00, INVERT = 0x150A, EQUAL = 0x0202, REPLACE = 0x1E01; // REPLACE: polish round P-C (profile caps)
         public const uint DEPTH24_STENCIL8 = 0x88F0, DEPTH_STENCIL_ATTACHMENT = 0x821A;
-
-        // Photo mode (large off-screen targets, exposure blend)
-        public const uint MAX_RENDERBUFFER_SIZE = 0x84E8, DST_COLOR = 0x0306;
 
         // Round Y-D1: occlusion queries and GPU timers (GL 3.3 core)
         public const uint ANY_SAMPLES_PASSED = 0x8C2F, TIME_ELAPSED = 0x88BF;
@@ -102,8 +91,7 @@ namespace BimGo.Native
             // Buffers and vertex arrays
             "glGenBuffers", "glDeleteBuffers", "glBindBuffer", "glBufferData", "glBufferSubData",
             "glGenVertexArrays", "glDeleteVertexArrays", "glBindVertexArray", "glEnableVertexAttribArray",
-            "glVertexAttribPointer", "glVertexAttribDivisor", "glDrawElementsInstanced", "glDrawArraysInstanced",
-            "glGetUniformBlockIndex", "glUniformBlockBinding", "glBindBufferBase",
+            "glVertexAttribPointer", "glVertexAttribDivisor", "glDrawElementsInstanced",
 
             // Shaders
             "glCreateShader", "glShaderSource", "glCompileShader", "glGetShaderiv", "glGetShaderInfoLog",
@@ -114,7 +102,7 @@ namespace BimGo.Native
             // Framebuffers
             "glGenFramebuffers", "glDeleteFramebuffers", "glBindFramebuffer", "glFramebufferRenderbuffer",
             "glCheckFramebufferStatus", "glGenRenderbuffers", "glDeleteRenderbuffers", "glBindRenderbuffer",
-            "glRenderbufferStorageMultisample", "glBlitFramebuffer", "glFramebufferTextureLayer", "glFramebufferTexture2D", "glDrawBuffers",
+            "glRenderbufferStorageMultisample", "glBlitFramebuffer", "glFramebufferTexture2D",
 
             // Queries (Round Y-D1: occlusion culling, GPU timers)
             "glGenQueries", "glDeleteQueries", "glBeginQuery", "glEndQuery", "glGetQueryObjectuiv",
@@ -263,9 +251,6 @@ namespace BimGo.Native
         public static void BindBuffer(uint target, uint id) => _gl.BindBuffer((GLEnum)target, id);
         public static void BufferData(uint target, nint size, void* data, uint usage) => _gl.BufferData((GLEnum)target, (nuint)size, data, (GLEnum)usage);
         public static void BufferSubData(uint target, nint offset, nint size, void* data) => _gl.BufferSubData((GLEnum)target, offset, (nuint)size, data);
-        public static void BindBufferBase(uint target, uint index, uint buffer) => _gl.BindBufferBase((GLEnum)target, index, buffer);
-        public static uint GetUniformBlockIndex(uint program, string name) => _gl.GetUniformBlockIndex(program, name);
-        public static void UniformBlockBinding(uint program, uint index, uint binding) => _gl.UniformBlockBinding(program, index, binding);
 
         public static uint GenVertexArray()
         {
@@ -292,10 +277,6 @@ namespace BimGo.Native
 
         public static void MultiDrawElements(uint mode, int* counts, uint type, void** offsets, int drawCount)
             => _gl.MultiDrawElements((GLEnum)mode, (uint*)counts, (GLEnum)type, offsets, (uint)drawCount);
-
-        /// <summary>Grass round: instanced non-indexed draws (the grass blades).</summary>
-        public static void DrawArraysInstanced(uint mode, int first, int count, int instances)
-            => _gl.DrawArraysInstanced((GLEnum)mode, first, (uint)count, (uint)instances);
 
         public static void DrawElementsInstanced(uint mode, int count, uint type, nint byteOffset, int instances)
             => _gl.DrawElementsInstanced((GLEnum)mode, (uint)count, (GLEnum)type, (void*)byteOffset, (uint)instances);
@@ -444,15 +425,8 @@ namespace BimGo.Native
 
         public static void DrawBuffer(uint buffer) => _gl.DrawBuffer((GLEnum)buffer);
 
-        /// <summary>
-        /// Sets the draw buffers of the bound framebuffer (multiple render targets).
-        /// </summary>
-        public static void DrawBuffers(int count, uint* buffers) => _gl.DrawBuffers((uint)count, (GLEnum*)buffers);
         public static void ReadBuffer(uint buffer) => _gl.ReadBuffer((GLEnum)buffer);
         public static void ReadPixels(int x, int y, int width, int height, uint format, uint type, void* pixels) => _gl.ReadPixels(x, y, (uint)width, (uint)height, (GLEnum)format, (GLEnum)type, pixels);
-
-        public static void FramebufferTextureLayer(uint target, uint attachment, uint texture, int level, int layer)
-            => _gl.FramebufferTextureLayer((GLEnum)target, (GLEnum)attachment, texture, level, layer);
 
         public static void FramebufferTexture2D(uint target, uint attachment, uint textureTarget, uint texture, int level)
             => _gl.FramebufferTexture2D((GLEnum)target, (GLEnum)attachment, (GLEnum)textureTarget, texture, level);

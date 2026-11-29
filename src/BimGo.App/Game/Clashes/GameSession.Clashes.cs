@@ -13,8 +13,7 @@ namespace BimGo.Game
     /// until then nothing is parsed, built or run, and nothing runs per frame. Switched on, it loads the model's clash
     /// document (the file's <c>clashes.json</c>, or the live model folder's), seeding the two starter tests when there
     /// is none, runs tests on a worker with progress and cancel (Core <see cref="ClashEngine"/>) on the model as walked
-    /// (moved elements where they are now, clones and placements included, demolished / deleted left out; hidden
-    /// elements still count: the sets decide), merges results across runs and stores them (files: with the next save;
+    /// on the extracted geometry, merges results across runs and stores them (files: with the next save;
     /// live: at once in the model folder).
     /// </summary>
     internal sealed partial class GameSession
@@ -83,19 +82,12 @@ namespace BimGo.Game
         private byte[] ClashBytesForSave() => _clashDocument != null ? ClashFiles.Serialize(_clashDocument) : _options.Document?.Clashes;
 
         /// <summary>
-        /// A stamp of the model as walked (snapshot + edits), compared with each test's last run to say "model changed".
+        /// A stamp of the extracted model, compared with each test's last run to say "model changed".
         /// </summary>
         private string ClashModelState()
         {
             DateTime extracted = Scene.Provenance?.ExtractedUtc ?? default;
-            JournalEntryStamp(out int count, out DateTime last);
-            return $"{extracted.Ticks}|{Scene.Elements.Length}|{Scene.TriangleCount}|{count}|{last.Ticks}";
-        }
-
-        private void JournalEntryStamp(out int count, out DateTime last)
-        {
-            count = _journal.Count;
-            last = count > 0 ? _journal.Entries[count - 1].Utc : default;
+            return $"{extracted.Ticks}|{Scene.Elements.Length}|{Scene.TriangleCount}";
         }
 
         #endregion
@@ -103,8 +95,7 @@ namespace BimGo.Game
         #region Items and sets
 
         /// <summary>
-        /// One item per element as walked: static elements still standing, then active moved originals, clones and
-        /// placements (committed ones) under their transforms. Library templates never take part.
+        /// One item per element in the snapshot.
         /// </summary>
         private ClashItem[] BuildClashItems()
         {
@@ -112,16 +103,7 @@ namespace BimGo.Game
             var items = new List<ClashItem>(elements.Length);
             for (int i = 0; i < elements.Length; i++)
             {
-                if (elements[i].IsLibraryTemplate || _hidden[i]) { continue; } // demolished, deleted or replaced by its moved instance
                 items.Add(ClashItem.Static(Scene, i));
-            }
-            if (Dynamics != null)
-            {
-                foreach (DynamicInstance instance in Dynamics.Instances)
-                {
-                    if (instance.Hidden || !instance.Committed || elements[instance.Element].IsLibraryTemplate && !instance.IsClone) { continue; }
-                    items.Add(ClashItem.Moved(instance.Element, instance.Model, instance.WorldBounds, instance.IsClone ? instance.CloneKey : 0));
-                }
             }
             return items.ToArray();
         }
@@ -136,11 +118,6 @@ namespace BimGo.Game
                 inSet = new bool[Scene.Elements.Length];
                 foreach (int e in SearchSets.ElementsIn(set, Scene)) { inSet[e] = true; }
 
-                // Placements come from library templates: they belong where their template's category would
-                for (int i = 0; i < Scene.Elements.Length; i++)
-                {
-                    if (Scene.Elements[i].IsLibraryTemplate) { inSet[i] = MatchesIgnoringTemplate(set, Scene.Elements[i]); }
-                }
                 cache[set.Id] = inSet;
             }
 
@@ -150,23 +127,6 @@ namespace BimGo.Game
                 if (inSet[items[i].Element]) { result.Add(i); }
             }
             return result.ToArray();
-        }
-
-        /// <summary>
-        /// Set rules for a library template's own data (it is excluded from sets as itself, but its placements count).
-        /// </summary>
-        private bool MatchesIgnoringTemplate(SearchSet set, ElementRecord template)
-        {
-            var standIn = new ElementRecord
-            {
-                CategoryIndex = template.CategoryIndex,
-                CategoryName = template.CategoryName,
-                FamilyType = template.FamilyType,
-                LevelName = template.LevelName,
-                Phase = template.Phase,
-                Link = template.Link
-            };
-            return SearchSets.Matches(set, Scene, standIn);
         }
 
         #endregion

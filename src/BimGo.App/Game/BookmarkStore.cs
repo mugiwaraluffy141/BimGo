@@ -28,9 +28,6 @@ namespace BimGo.Game
         /// <summary>The saved home viewpoint (walkthroughs start here; H returns here), or null.</summary>
         public BookmarkRecord Home { get; private set; }
 
-        /// <summary>The bookmark tour's settings (tour round; never null).</summary>
-        public TourSettings Tour { get; private set; } = new();
-
         /// <summary>The last IO error, or null.</summary>
         public string LastError { get; private set; }
 
@@ -41,7 +38,7 @@ namespace BimGo.Game
         public string FileName => IsEmbedded ? "this file" : Path.GetFileName(_path);
 
         /// <summary>
-        /// Polish round P-C: fills what the session keeps beyond the store's parameters (crouching, the colour profile)
+        /// Polish round P-C: fills what the session keeps beyond the store's parameters (the colour profile)
         /// into a new or re-pointed bookmark, before it is saved.
         /// </summary>
         public Action<BookmarkRecord> Stamp { get; set; }
@@ -89,7 +86,6 @@ namespace BimGo.Game
                 Home = document.Home;
                 Prepare(Home);
             }
-            if (document?.Tour != null) { Tour = document.Tour.Copy().Clean(); }
             if (document?.Bookmarks == null) { return; }
             foreach (BookmarkRecord record in document.Bookmarks)
             {
@@ -111,42 +107,18 @@ namespace BimGo.Game
         /// <summary>
         /// The bookmarks as a document (for saving into a .bimgo).
         /// </summary>
-        public BookmarkDocument ToDocument() => new() { Model = _model, Bookmarks = Bookmarks.ToList(), Home = Home, Tour = Tour.Copy() };
-
-        /// <summary>
-        /// Replaces the tour settings and saves (the panel calls this when a change is finished, not while dragging).
-        /// </summary>
-        public void SetTour(TourSettings settings)
-        {
-            Tour = (settings ?? new TourSettings()).Copy().Clean();
-            Save();
-        }
-
-        /// <summary>
-        /// Sets a bookmark's tour overrides (null = the tour's own value) and saves.
-        /// </summary>
-        /// <returns>False if the bookmark is not in this store.</returns>
-        public bool SetTourOverrides(BookmarkRecord record, float? hold, float? swivel, bool skip)
-        {
-            if (record == null || !Bookmarks.Contains(record)) { return false; }
-            record.TourHold = hold is float h ? Math.Clamp(h, TourSettings.MIN_HOLD, TourSettings.MAX_HOLD) : null;
-            record.TourSwivel = swivel is float s ? Math.Clamp(s, -TourSettings.MAX_SWIVEL, TourSettings.MAX_SWIVEL) : null;
-            record.TourSkip = skip;
-            Prepare(record);
-            Save();
-            return true;
-        }
+        public BookmarkDocument ToDocument() => new() { Model = _model, Bookmarks = Bookmarks.ToList(), Home = Home };
 
         /// <summary>
         /// Saves the home viewpoint (walkthroughs of this model start there) and saves.
         /// </summary>
-        public void SetHome(Vector3 localFeet, float yaw, float pitch, bool flying, string level)
+        public void SetHome(Vector3 localFeet, float yaw, float pitch, string level)
         {
             Home ??= new BookmarkRecord { Name = "Home" };
             SetPosition(Home, localFeet);
             Home.Yaw = yaw;
             Home.Pitch = pitch;
-            Home.Flying = flying;
+            Home.EyeHeight = null;
             Home.Level = level ?? string.Empty;
             Home.Author = Environment.UserName;
             Home.Created = DateTimeOffset.Now;
@@ -182,13 +154,11 @@ namespace BimGo.Game
         /// <summary>
         /// Adds a bookmark at a scene-local feet position and saves.
         /// </summary>
-        /// <param name="sun">The sun's date / time when shadows are on (restored by GO), else null.</param>
-        /// <param name="eyeHeight">The standing eye height (m), or null.</param>
         /// <param name="visibility">What is hidden (categories, links, elements), or null.</param>
-        public BookmarkRecord Add(string name, Vector3 localFeet, float yaw, float pitch, bool flying, string level, SunTime sun = null, Scene.SectionCut section = null,
-            float? eyeHeight = null, VisibilitySettings visibility = null)
+        public BookmarkRecord Add(string name, Vector3 localFeet, float yaw, float pitch, string level, Scene.SectionCut section = null,
+            VisibilitySettings visibility = null)
         {
-            BookmarkRecord record = CreatePending(name, localFeet, yaw, pitch, flying, level, sun, section, eyeHeight, visibility);
+            BookmarkRecord record = CreatePending(name, localFeet, yaw, pitch, level, section, visibility);
             Bookmarks.Add(record);
             Save();
             return record;
@@ -198,19 +168,16 @@ namespace BimGo.Game
         /// Makes a bookmark that is not in the list yet (B: it joins the list only when its name is confirmed with
         /// Enter; Esc throws it away). Nothing is saved.
         /// </summary>
-        public BookmarkRecord CreatePending(string name, Vector3 localFeet, float yaw, float pitch, bool flying, string level, SunTime sun = null, Scene.SectionCut section = null,
-            float? eyeHeight = null, VisibilitySettings visibility = null)
+        public BookmarkRecord CreatePending(string name, Vector3 localFeet, float yaw, float pitch, string level, Scene.SectionCut section = null,
+            VisibilitySettings visibility = null)
         {
             var record = new BookmarkRecord
             {
                 Name = CleanName(name) ?? NextDefaultName(),
                 Yaw = yaw,
                 Pitch = pitch,
-                Flying = flying,
                 Level = level ?? string.Empty,
-                Sun = sun?.Copy(),
                 Section = section?.Clone(),
-                EyeHeight = eyeHeight,
                 Visibility = visibility
             };
             SetPosition(record, localFeet);
@@ -247,19 +214,16 @@ namespace BimGo.Game
         /// <summary>
         /// Moves a bookmark to a new viewpoint (keeps its name and place in the list) and saves.
         /// </summary>
-        /// <param name="sun">The sun's date / time when shadows are on, else null (clears it).</param>
-        public bool Update(BookmarkRecord record, Vector3 localFeet, float yaw, float pitch, bool flying, string level, SunTime sun = null, Scene.SectionCut section = null,
-            float? eyeHeight = null, VisibilitySettings visibility = null)
+        public bool Update(BookmarkRecord record, Vector3 localFeet, float yaw, float pitch, string level, Scene.SectionCut section = null,
+            VisibilitySettings visibility = null)
         {
             if (record == null || !Bookmarks.Contains(record)) { return false; }
             SetPosition(record, localFeet);
-            record.Sun = sun?.Copy();
             record.Section = section?.Clone();
-            record.EyeHeight = eyeHeight;
+            record.EyeHeight = null; // the new position is feet at the fixed eye height
             record.Visibility = visibility;
             record.Yaw = yaw;
             record.Pitch = pitch;
-            record.Flying = flying;
             record.Level = level ?? string.Empty;
             Stamp?.Invoke(record);
             Prepare(record);
@@ -329,16 +293,10 @@ namespace BimGo.Game
         {
             record.Local = new Vector3((float)(record.X - _origin.X), (float)(record.Y - _origin.Y), (float)(record.Z - _origin.Z));
             string level = string.IsNullOrEmpty(record.Level) ? "—" : record.Level;
-            string fly = record.Flying ? " · FLY" : string.Empty;
-            string sun = record.Sun != null ? $" · SUN {record.Sun.Day}/{record.Sun.Month} {record.Sun.Minutes / 60:00}:{record.Sun.Minutes % 60:00}" : string.Empty;
-            string eye = record.EyeHeight is float e && MathF.Abs(e - Scene.LaunchSettings.DEFAULT_EYE_STANDING) > 0.005f
-                ? $" · EYE {UnitFormat.Length(e, 2)}" : string.Empty;
-            string skip = record.TourSkip ? " · NOT IN TOUR" : string.Empty;
-            string crouch = record.Crouched && !record.Flying ? " · CROUCHED" : string.Empty; // P-C
             string profile = record.ColourProfile == null ? string.Empty
                 : record.ColourProfile.Length == 0 ? " · PROFILE OFF"
                 : " · PROFILE " + (ProfileName?.Invoke(record.ColourProfile) ?? "(gone)").ToUpperInvariant();
-            record.Detail = $"{level} · {record.Author} · {record.Created.ToLocalTime():dd MMM HH:mm}{fly}{crouch}{sun}{eye}{profile}{skip}";
+            record.Detail = $"{level} · {record.Author} · {record.Created.ToLocalTime():dd MMM HH:mm}{profile}";
         }
     }
 }

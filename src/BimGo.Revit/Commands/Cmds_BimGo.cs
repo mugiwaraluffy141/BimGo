@@ -1,5 +1,4 @@
 using System.Windows.Interop;
-using BimGo.Edits;
 using BimGo.Extraction;
 using BimGo.Format;
 using BimGo.Scene;
@@ -503,15 +502,6 @@ namespace BimGo.Commands.Cmds_BimGo
                     ? null
                     : BookmarkFiles.Read(BookmarkFiles.SidecarFor(scene.CommentsPath), out _);
 
-                // Round X-B: and the billboards with their pictures (entourage.json and its images in the model folder)
-                string entouragePath = EntourageFiles.SidecarFor(scene.CommentsPath);
-                EntourageDocument entourage = entouragePath == null ? null : EntourageFiles.Read(entouragePath, out _);
-                Dictionary<string, byte[]> entourageImages = entourage == null ? null : EntourageFiles.ReadImages(EntourageFiles.ImagesFolderFor(entouragePath), entourage);
-
-                // Round X-D1: and the light profile choices with their imported .ies files (light-profiles.json)
-                string lightProfilesPath = LightProfileFiles.SidecarFor(scene.CommentsPath);
-                LightProfileDocument lightProfiles = lightProfilesPath == null ? null : LightProfileFiles.Read(lightProfilesPath, out _);
-
                 // Round Y-A: and the saved measurements (measurements.json)
                 string measurementsPath = MeasurementFiles.SidecarFor(scene.CommentsPath);
                 MeasurementDocument measurements = measurementsPath == null ? null : MeasurementFiles.Read(measurementsPath, out _);
@@ -521,11 +511,7 @@ namespace BimGo.Commands.Cmds_BimGo
                     Scene = scene,
                     Bookmarks = bookmarks ?? new BookmarkDocument { Model = scene.ModelTitle },
                     Comments = comments ?? new CommentDocument { Model = scene.ModelTitle },
-                    Entourage = entourage,
-                    EntourageImages = entourageImages,
-                    LightProfiles = lightProfiles,
                     Measurements = measurements,
-                    Journal = new EditJournal(),
                     CreatedUtc = scene.Provenance.ExtractedUtc,
                     Kind = FileKinds.EXPORT,
                     Path = path

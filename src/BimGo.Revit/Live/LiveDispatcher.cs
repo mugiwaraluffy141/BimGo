@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using BimGo.Edits;
 using BimGo.Extraction;
 using BimGo.Format;
 using BimGo.Scene;
@@ -207,13 +206,6 @@ namespace BimGo.Live
                     MarkStatusDirty();
                     break;
 
-                case MessageTypes.EDIT:
-                    EditRequest request = envelope.Read<EditRequest>();
-                    if (request == null) { break; }
-                    EditResult result = new EditResult { Ticket = request.Ticket, Op = request.Op, Success = false, Message = "Model edits are not supported in clash review." };
-                    host.Send(MessageTypes.EDIT_RESULT, result, envelope.Id);
-                    break;
-
                 case MessageTypes.EXTRACT_REQUEST:
                     Refresh(host, "refresh", envelope.Id);
                     break;
@@ -248,11 +240,6 @@ namespace BimGo.Live
                         ? Bridge.MarkerSync.Sync(host.Document, markers, markerSettings)
                         : new MarkersResultPayload { Success = true }; // turned off in Options: nothing to say
                     host.Send(MessageTypes.MARKERS_RESULT, synced, envelope.Id);
-                    break;
-
-                case MessageTypes.JOURNAL_APPLY:
-                    JournalApplyPayload journal = envelope.Read<JournalApplyPayload>();
-                    host.Send(MessageTypes.JOURNAL_RESULT, new JournalResultPayload { RequestId = journal?.RequestId ?? string.Empty, DryRun = journal?.DryRun ?? true, Success = false, Message = "Pushing model edits is not supported in clash review." }, envelope.Id);
                     break;
 
                 case MessageTypes.DETACH:

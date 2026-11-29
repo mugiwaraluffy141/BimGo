@@ -54,10 +54,8 @@ namespace BimGo.Native
 
         // Virtual keys
         public const int VK_BACK = 0x08, VK_TAB = 0x09, VK_RETURN = 0x0D, VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12;
-        public const int VK_ESCAPE = 0x1B, VK_SPACE = 0x20, VK_PRIOR = 0x21, VK_NEXT = 0x22;
         public const int VK_LEFT = 0x25, VK_UP = 0x26, VK_RIGHT = 0x27, VK_DOWN = 0x28;
         public const int VK_F1 = 0x70, VK_F5 = 0x74, VK_F11 = 0x7A, VK_F12 = 0x7B;
-        public const int VK_OEM_4 = 0xDB, VK_OEM_6 = 0xDD; // [ and ] on US layouts
 
         #endregion
 
@@ -254,18 +252,6 @@ namespace BimGo.Native
         [DllImport("user32.dll")]
         public static extern bool ClientToScreen(nint hwnd, ref POINT point);
 
-        /// <summary>Screen → client coordinates (gamepad cursor).</summary>
-        [DllImport("user32.dll")]
-        public static extern bool ScreenToClient(nint hwnd, ref POINT point);
-
-        /// <summary>The cursor's screen position (gamepad cursor).</summary>
-        [DllImport("user32.dll")]
-        public static extern bool GetCursorPos(out POINT point);
-
-        /// <summary>Moves the cursor (screen coordinates; gamepad cursor).</summary>
-        [DllImport("user32.dll")]
-        public static extern bool SetCursorPos(int x, int y);
-
         [DllImport("user32.dll")]
         public static extern bool ClipCursor(RECT* rect);
 
@@ -292,6 +278,12 @@ namespace BimGo.Native
 
         [DllImport("user32.dll")]
         public static extern int GetSystemMetrics(int index);
+
+        [DllImport("user32.dll")]
+        public static extern uint GetDoubleClickTime();
+
+        [DllImport("user32.dll")]
+        public static extern int GetMessageTime();
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         public static extern int MessageBoxW(nint hwnd, string text, string caption, uint type);

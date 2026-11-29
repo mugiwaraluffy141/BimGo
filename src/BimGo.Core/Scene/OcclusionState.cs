@@ -14,7 +14,7 @@ namespace BimGo.Scene
     /// <item>A query not answered yet at the start of a frame keeps its chunk drawn (a slow GPU costs speed, never a hole).</item>
     /// <item>A chunk the camera is near (inside its box grown by <see cref="NEAR"/>) is always drawn and not queried.</item>
     /// <item>A chunk that leaves the view is forgotten (drawn when it comes back), and its pending answer is ignored.</item>
-    /// <item>A jump of the camera (teleport, bookmark, portal: over <see cref="JUMP_DISTANCE"/> or a turn over
+    /// <item>A jump of the camera (teleport, bookmark: over <see cref="JUMP_DISTANCE"/> or a turn over
     /// <see cref="JUMP_DEGREES"/> in one frame) shows everything again.</item>
     /// <item>Y-D1 r2: chunks are grouped in clusters (<see cref="BuildClusters"/>: a <see cref="CLUSTER_CELL"/> m grid,
     /// <see cref="CLUSTER_SLAB"/> m slabs). When every chunk of a cluster in view is hidden and none waits for an answer,

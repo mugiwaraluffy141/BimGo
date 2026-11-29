@@ -132,7 +132,7 @@ namespace BimGo.Scene
 
         /// <summary>
         /// How much of the surface's own detail (texture, material shade) shows through the colour: 0 = flat colour,
-        /// 1 = the colour multiplies the surface. Lighting and shadows always stay.
+        /// 1 = the colour multiplies the surface. The lighting always stays.
         /// </summary>
         public float Detail { get; set; } = AppearanceProfiler.DEFAULT_DETAIL;
 
@@ -312,7 +312,7 @@ namespace BimGo.Scene
         /// <summary>Per rule: the elements it coloured (by set: the first match only; off rows 0).</summary>
         public int[] RuleCounts { get; init; }
 
-        /// <summary>Elements no row coloured (library templates left out).</summary>
+        /// <summary>Elements no row coloured.</summary>
         public int Unmatched { get; init; }
 
         /// <summary>True when some element is ghosted (the renderer then draws a ghost pass).</summary>
@@ -602,7 +602,7 @@ namespace BimGo.Scene
             for (int e = 0; e < scene.Elements.Length; e++)
             {
                 ElementRecord record = scene.Elements[e];
-                if (record == null || record.IsLibraryTemplate) { continue; }
+                if (record == null) { continue; }
                 if (!SearchSets.ElementValue(scene, record, e, field, nameIndex, out string text, out _) || !RuleNumbers.TryParse(text, out double number)) { continue; }
                 numbers.Add(number);
                 string unit = UnitOf(text);
@@ -754,7 +754,7 @@ namespace BimGo.Scene
 
         /// <summary>
         /// What a profile does to every element: rows in order, the first that matches colours the element (rows that
-        /// are off are skipped); the rest are unmatched (ghost / normal / flat colour). Library templates keep their
+        /// are off are skipped); the rest are unmatched (ghost / normal / flat colour). Every scene element participates.
         /// normal look (they are never drawn as themselves).
         /// </summary>
         /// <param name="profile">The profile.</param>
@@ -795,7 +795,7 @@ namespace BimGo.Scene
                 for (int e = 0; e < elements.Length; e++)
                 {
                     ElementRecord record = elements[e];
-                    if (record == null || record.IsLibraryTemplate) { continue; }
+                    if (record == null) { continue; }
                     int hit = -1;
                     for (int r = 0; r < ruleCount && hit < 0; r++)
                     {
@@ -820,7 +820,7 @@ namespace BimGo.Scene
                 for (int e = 0; e < elements.Length; e++)
                 {
                     ElementRecord record = elements[e];
-                    if (record == null || record.IsLibraryTemplate) { continue; }
+                    if (record == null) { continue; }
                     int hit = -1;
                     if (SearchSets.NumberOf(scene, record, e, field, profile.Parameter, out double number))
                     {
@@ -855,7 +855,7 @@ namespace BimGo.Scene
                 for (int e = 0; e < elements.Length; e++)
                 {
                     ElementRecord record = elements[e];
-                    if (record == null || record.IsLibraryTemplate) { continue; }
+                    if (record == null) { continue; }
                     int hit = -1;
                     if (SearchSets.ElementValue(scene, record, e, field, nameIndex, out string value, out _) && byValue.TryGetValue(value, out int r))
                     {

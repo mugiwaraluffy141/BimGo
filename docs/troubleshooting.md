@@ -5,13 +5,13 @@
 ## BimGo doesn't start, or starts black
 
 - Update the graphics driver from the GPU maker's site (BimGo needs OpenGL 3.3 or later).
-- **Safe start:** hold **Shift** while starting BimGo. It runs with default settings and the Basic quality profile, and
-  saves nothing, so a bad setting can't stop it. If that works, lower the quality profile or reset settings in the menu.
+- **Safe start:** hold **Shift** while starting BimGo. It runs with light default settings (whitecard colours, 2x anti-aliasing),
+  and saves nothing, so a bad setting can't stop it. If that works, change the display settings or reset settings in the menu.
 - On a laptop with two GPUs, set BimGo to use the high-performance GPU (Windows Settings → Display → Graphics).
 
 ## It runs slowly
 
-Try the Medium or Basic quality profile, a lower light quality (Display tab), or switch off artificial lights (K).
+Try whitecard colours or lower anti-aliasing.
 The menu's DISPLAY tab → *Performance details* shows where the time goes.
 
 ## Revit doesn't show the BimGo tab

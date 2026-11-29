@@ -108,7 +108,7 @@ namespace BimGo.Game
             if (!input.LeftDown) { _activeSlider = -1; }
 
             // The side card: the model shows on the left (lightly dimmed). SHOW (the active profile colours the model),
-            // LEGEND and (round B) the legend IN PHOTOS sit in the header, right to left.
+            // LEGEND and (round B) the legend IN SCREENSHOTS sit in the header, right to left.
             float checkW = S(100);
             AppearanceProfile shown = ActiveProfile;
             PanelFrame frame = BeginPanel(PanelSize.Side, "COLOUR PROFILES", UiTheme.ACCENT, shown != null ? shown.Name : "No profile yet",
@@ -119,12 +119,12 @@ namespace BimGo.Game
             float shotsX = TakeHeaderSlot(ref frame, checkW + S(20), 0f);
             float ix = frame.Ix, iw = frame.Iw;
             float cy = frame.BodyTop;
-            bool shots = Checkbox(f, input, shotsX, checkY, checkW + S(20), "In photos", _appearance.LegendInShots);
+            bool shots = Checkbox(f, input, shotsX, checkY, checkW + S(20), "In shots", _appearance.LegendInShots);
             if (shots != _appearance.LegendInShots)
             {
                 _appearance.LegendInShots = shots;
                 ProfileLookChanged();
-                if (shots) { Toast("The legend goes into photos (stills) and screenshots (F12) while the profile shows", 3.5f); }
+                if (shots) { Toast("The legend goes into screenshots (F12) while the profile shows", 3.5f); }
             }
             bool show = Checkbox(f, input, showX, checkY, checkW - S(10), "Show", _appearance.On);
             if (show != _appearance.On)

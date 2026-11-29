@@ -33,9 +33,9 @@ namespace BimGo
             // --register / --unregister: set up (or remove) the file association, then exit
             if (HasSwitch(args, "--register") || HasSwitch(args, "--unregister")) { return RunRegistration(args); }
 
-            // Round Z-E, safe start: Shift held while BimGo starts → default settings (Basic profile) for this run, nothing saved
+            // Round Z-E, safe start: Shift held while BimGo starts → light default settings for this run, nothing saved
             LaunchSettings.SafeStart = (Win32.GetAsyncKeyState(Win32.VK_SHIFT) & 0x8000) != 0 || HasSwitch(args, "--safe");
-            if (LaunchSettings.SafeStart) { Utilities.Log_Utils.Write("Safe start: default settings (Basic profile) for this run; nothing is saved."); }
+            if (LaunchSettings.SafeStart) { Utilities.Log_Utils.Write("Safe start: light default settings for this run; nothing is saved."); }
 
             OpenTarget initial = ParseArguments(args);
             Utilities.Log_Utils.Write($"BimGo {Version} starting{(initial?.Path != null ? ": " + initial.Path : initial?.SessionId != null ? ": session " + initial.SessionId : string.Empty)}");

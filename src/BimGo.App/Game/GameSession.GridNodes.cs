@@ -13,8 +13,8 @@ namespace BimGo.Game
     /// <summary>
     /// Grids round B: grid intersections ("nodes") on the shown levels: ring dots, a hover label ("A-1 : Level 2" and its
     /// coordinates in the readout's system), a click to go there (walking with the grids panel's free cursor: stand
-    /// there; clash mode: fly to look at it), the Teleport gun blinking to an aimed node and the Measure gun snapping to
-    /// one; grids on the minimap; and the clash grid location ("Near C-4 : Level 2") for the clash card, reports, AUTO
+    /// there; clash mode: fly to look at it), the Measure gun snapping to a node; grids on the minimap; and the clash grid
+    /// location ("Near C-4 : Level 2") for the clash card, reports, AUTO
     /// GROUP by grid and (optionally) clash comments.
     /// </summary>
     internal sealed partial class GameSession
@@ -217,7 +217,7 @@ namespace BimGo.Game
         /// <summary>
         /// Once a frame (with the aim): the node nearest the pointer,
         /// within a few pixels, on the shown levels and within the bubble distance. Then the Measure gun's snap. Nothing
-        /// while the UI is hidden, paused or in photo mode, or over a panel.
+        /// while the UI is hidden or paused, or over a panel.
         /// </summary>
         private void UpdateGridHover()
         {
@@ -263,57 +263,26 @@ namespace BimGo.Game
                 _aim.Hit.Normal = Vector3.UnitZ;
                 _aim.Hit.Distance = Vector3.Distance(Camera.Position, point);
                 _aim.Hit.Element = -1;
-                _aim.Hit.DynamicId = 0;
             }
         }
 
         /// <summary>
-        /// The Teleport gun's target when it aims at a node: a free standing spot at (or just beside) the node on its
-        /// level. False when no node is aimed at or nowhere near it has room.
+        /// The camera's feet at a plan point on a level: the floor found under it (within 0.6 m of the level), else the
+        /// level itself.
         /// </summary>
-        public bool GridNodeTeleportTarget(out Vector3 feet, out float distance)
+        private Vector3 FeetAt(Vector2 point, float elevation)
         {
-            feet = default;
-            distance = 0f;
-            if (!_gridHoverValid || !_window.IsCaptured) { return false; }
-            distance = Vector3.Distance(Camera.Position, _gridHoverWorld);
-            return FreeFeetNear(_gridNodes[_gridHoverNode].Point, Scene.Levels[_gridHoverLevel].Elevation, out feet);
-        }
-
-        /// <summary>
-        /// A spot to stand at or near a plan point on a level: the floor found under it (within 0.6 m of the level), else
-        /// the level itself; the point first, then rings 0.6 / 1.0 / 1.5 m round it (a column often stands on the node).
-        /// </summary>
-        private bool FreeFeetNear(Vector2 point, float elevation, out Vector3 feet)
-        {
-            feet = default;
-            ReadOnlySpan<float> rings = stackalloc float[] { 0f, 0.6f, 1.0f, 1.5f };
-            foreach (float r in rings)
+            float z = elevation;
+            if (Pick(new Vector3(point, elevation + 1.0f), -Vector3.UnitZ, 1.6f, out RayHit floor) && floor.Normal.Z > 0.7f
+                && MathF.Abs(floor.Point.Z - elevation) < 0.6f)
             {
-                int steps = r == 0f ? 1 : 8;
-                for (int k = 0; k < steps; k++)
-                {
-                    float angle = k * MathF.Tau / steps;
-                    var p = point + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * r;
-                    float z = elevation;
-                    if (Pick(new Vector3(p, elevation + 1.0f), -Vector3.UnitZ, 1.6f, out RayHit floor) && floor.Normal.Z > 0.7f
-                        && MathF.Abs(floor.Point.Z - elevation) < 0.6f)
-                    {
-                        z = floor.Point.Z;
-                    }
-                    var candidate = new Vector3(p, z + 0.02f);
-                    if (!_player.Controller.Overlaps(candidate + new Vector3(0f, 0f, 0.01f), CharacterController.STAND_HEIGHT))
-                    {
-                        feet = candidate;
-                        return true;
-                    }
-                }
+                z = floor.Point.Z;
             }
-            return false;
+            return new Vector3(point, z + 0.02f);
         }
 
         /// <summary>
-        /// A click on the hovered node: walking (grids panel open), stand there; clash mode, fly to look at it.
+        /// A click on the hovered node: go there (grids panel open); clash mode, fly to look at it.
         /// </summary>
         /// <returns>True when a node took the click.</returns>
         private bool ClickGridNode(InputState input)
@@ -336,13 +305,7 @@ namespace BimGo.Game
                 Toast(_gridHoverTitle, 1.6f);
                 return true;
             }
-            if (!FreeFeetNear(node.Point, elevation, out Vector3 feet))
-            {
-                Sound.Play(SoundId.Error);
-                Toast($"No room to stand at {_gridHoverTitle}", 2.5f, important: true);
-                return true;
-            }
-            _player.TeleportTo(feet);
+            _player.TeleportTo(FeetAt(node.Point, elevation));
             Sound.Play(SoundId.Blink);
             Flash(UiTheme.TELEPORT, 0.1f);
             Toast(_gridHoverTitle, 1.6f);

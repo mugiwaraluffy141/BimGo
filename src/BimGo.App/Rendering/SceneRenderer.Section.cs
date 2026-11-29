@@ -8,8 +8,7 @@ namespace BimGo.Rendering
     /// <summary>
     /// The section cut (section box round): the scene and geometry pre-pass shaders discard what the cut's planes
     /// remove (<see cref="SetSection"/>, passes with <see cref="SceneDrawParams.Section"/>), and <see cref="DrawSectionCaps"/>
-    /// fills the cut solids. Shadows, light shadows and reflection probes ignore the cut (the whole building still
-    /// casts and reflects).
+    /// fills the cut solids.
     /// <para>Caps, per plane whose cut-away side holds the eye (the only planes whose caps can face it): (1) the opaque
     /// scene cut by that plane alone is drawn into the stencil with INVERT, no colour, no depth test, so a pixel
     /// stays odd when its ray, from the plane on, ends inside a solid; (2) the cap polygon (the box face, or a large
@@ -105,23 +104,9 @@ namespace BimGo.Rendering
         private void ApplyClip(int countLocation, int planesLocation, bool on)
         {
             int count = on ? _clipCount : 0;
-            if (_mirrorClipOn)
-            {
-                // Round X-C1: a mirrored pass also cuts away everything behind the mirror (CLIP_GLSL holds 8 planes)
-                Array.Copy(_clipPlanes, _clipScratch, count);
-                _clipScratch[count++] = _mirrorClip;
-                Gl.Uniform1(countLocation, count);
-                Gl.Uniform4(planesLocation, count, _clipScratch);
-                return;
-            }
             Gl.Uniform1(countLocation, count);
             if (count > 0) { Gl.Uniform4(planesLocation, count, _clipPlanes); }
         }
-
-        // Round X-C1: the mirror plane added to the cut while a planar reflection renders
-        private readonly Vector4[] _clipScratch = new Vector4[BimGo.Scene.SectionCut.MAX_PLANES + 1];
-        private bool _mirrorClipOn;
-        private Vector4 _mirrorClip;
 
         #endregion
 
@@ -134,14 +119,12 @@ namespace BimGo.Rendering
         /// <param name="frustum">Frustum planes for chunk culling.</param>
         /// <param name="eye">The eye (scene-local).</param>
         /// <param name="groupVisible">Per visibility group.</param>
-        /// <param name="dynamics">Moved / placed elements.</param>
         /// <param name="colour">The caps' flat colour (RGB 0–1).</param>
         /// <param name="extent">Half size of the free plane's cap square (m): larger than the model.</param>
-        public void DrawSectionCaps(in Matrix4x4 viewProjection, Vector4[] frustum, Vector3 eye, bool[] groupVisible, DynamicSet dynamics,
+        public void DrawSectionCaps(in Matrix4x4 viewProjection, Vector4[] frustum, Vector3 eye, bool[] groupVisible,
             Vector3 colour, float extent)
         {
             if (_clipCount == 0) { return; }
-            FlushDynamic();
             Gl.Enable(Gl.STENCIL_TEST);
             Gl.StencilMask(0xFF);
             for (int i = 0; i < _clipCount; i++)
@@ -158,7 +141,7 @@ namespace BimGo.Rendering
                 Gl.StencilFunc(Gl.ALWAYS, 0, 1);
                 Gl.StencilOp(Gl.KEEP, Gl.KEEP, Gl.INVERT);
                 Gl.StencilMask(1); // P-C: the parity in bit 1 only (bit 2 marks profile-coloured caps)
-                DrawCapScene(viewProjection, frustum, groupVisible, dynamics, plane, 1f);
+                DrawCapScene(viewProjection, frustum, groupVisible, plane, 1f);
                 Gl.StencilMask(0xFF);
 
                 Gl.ColorMask(true, true, true, true);
@@ -177,7 +160,7 @@ namespace BimGo.Rendering
                     Gl.StencilOp(Gl.KEEP, Gl.KEEP, Gl.REPLACE);
                     _capStencilProgram.Use();
                     Gl.Uniform1(_capStencilColourPass, 1);
-                    DrawCapScene(viewProjection, frustum, groupVisible, dynamics, plane, PROFILE_CAP_SHADE);
+                    DrawCapScene(viewProjection, frustum, groupVisible, plane, PROFILE_CAP_SHADE);
                     Gl.Uniform1(_capStencilColourPass, 0);
                     Gl.Disable(Gl.POLYGON_OFFSET_FILL);
                 }
@@ -219,7 +202,7 @@ namespace BimGo.Rendering
         }
 
         /// <summary>The opaque scene (static and moved) with the cap stencil program, cut by one plane.</summary>
-        private void DrawCapScene(in Matrix4x4 viewProjection, Vector4[] frustum, bool[] groupVisible, DynamicSet dynamics, Vector4 plane, float shade)
+        private void DrawCapScene(in Matrix4x4 viewProjection, Vector4[] frustum, bool[] groupVisible, Vector4 plane, float shade)
         {
             _capStencilProgram.Use();
             Gl.UniformMatrix4(_capStencilViewProj, viewProjection);
@@ -228,7 +211,6 @@ namespace BimGo.Rendering
             Gl.Uniform1(_capStencilShade, shade);
             Gl.Uniform1(_capStencilProfile, BindProfile(GhostAlpha <= 0f) ? 1 : 0); // colour round A: no caps on ghosts
             DrawBatches(frustum, groupVisible, transparent: false, countStats: false);
-            if (dynamics != null && dynamics.Instances.Count > 0) { DrawDynamicInstances(dynamics, frustum, transparent: false, _capStencilModel); }
         }
 
         /// <summary>

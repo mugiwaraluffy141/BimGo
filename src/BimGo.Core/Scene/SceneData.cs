@@ -98,7 +98,7 @@ namespace BimGo.Scene
         public long ElementId { get; init; }
 
         /// <summary>
-        /// The Revit UniqueId: the stable key used to match a .bimgo element (and its journal edits) back to the model.
+        /// The Revit UniqueId: the stable key used to match a .bimgo element back to the model.
         /// Empty for files written before it was captured.
         /// </summary>
         public string UniqueId { get; init; } = string.Empty;
@@ -110,8 +110,8 @@ namespace BimGo.Scene
         public string IfcGuid { get; init; } = string.Empty;
 
         /// <summary>
-        /// The ElementId value of the host (e.g. the wall a door sits in), or 0. Lets standalone demolition remove
-        /// hosted inserts with their host, as Revit does.
+        /// The ElementId value of the host (e.g. the wall a door sits in), or 0. Used to avoid reporting host/insert
+        /// pairs as clashes.
         /// </summary>
         public long HostId { get; init; }
 
@@ -149,40 +149,19 @@ namespace BimGo.Scene
         public bool IsProxy { get; init; }
 
         /// <summary>
-        /// True if the Gizmo / Clone guns may move or copy it: a loadable family instance with a location point
-        /// that is not pinned, grouped, nested, in-place or wall-hosted.
-        /// </summary>
-        public bool Movable { get; init; }
-
-        /// <summary>Why the element can't be moved (shown on hover), or null when <see cref="Movable"/>.</summary>
-        public string MoveBlockReason { get; init; }
-
-        /// <summary>Rotation pivot: the Revit location point (scene-local metres). Valid when <see cref="Movable"/>.</summary>
-        public Vector3 Pivot { get; init; }
-
-        /// <summary>
-        /// The element's role between the "existing" and "new" phases. Only <see cref="PhaseRole.Existing"/>
-        /// elements can be demolished; the rest can only be deleted. Files written before phases were captured
-        /// report every element as existing (Revit still checks on demolition).
+        /// The element's role between the "existing" and "new" phases, used by the element readout.
         /// </summary>
         public PhaseRole Phase { get; init; }
 
         /// <summary>
         /// Which model the element comes from: 0 = the host model, n = <c>SceneData.Links[n - 1]</c>. Linked elements
-        /// have their own ElementId / UniqueId namespace (ids can repeat across models), are never movable or
-        /// demolishable, and never enter the journal.
+        /// have their own ElementId / UniqueId namespace (ids can repeat across models).
         /// </summary>
         public int Link { get; init; }
 
         /// <summary>True for an element from a linked model (read-only in the walkthrough).</summary>
         public bool IsLinked => Link > 0;
 
-        /// <summary>
-        /// True for a family library template (next round): hidden geometry of a family type that isn't (necessarily)
-        /// in the model, kept at the tail of the snapshot for the Place gun to clone. Never drawn, picked or collided
-        /// as itself; has no ElementId or UniqueId (see <see cref="LibraryData"/>).
-        /// </summary>
-        public bool IsLibraryTemplate { get; init; }
     }
 
     /// <summary>
@@ -190,16 +169,16 @@ namespace BimGo.Scene
     /// </summary>
     public enum PhaseRole
     {
-        /// <summary>Present in the existing phase and still standing in the new phase: can be demolished.</summary>
+        /// <summary>Present in both the existing phase and the new phase.</summary>
         Existing = 0,
 
-        /// <summary>New work: created in the new phase (delete it rather than demolish it).</summary>
+        /// <summary>New work: created in the new phase.</summary>
         New = 1,
 
         /// <summary>Created after the existing phase but before the new phase: not existing, not new.</summary>
         Between = 2,
 
-        /// <summary>Has no phases (Revit doesn't phase this category): can only be deleted.</summary>
+        /// <summary>Has no phases (Revit doesn't phase this category).</summary>
         Unphased = 3
     }
 
@@ -246,28 +225,6 @@ namespace BimGo.Scene
 
         /// <summary>Round Z-A: Revit's computed area in m² (NaN for older files: use the plan area of the loops).</summary>
         public float Area { get; init; } = float.NaN;
-
-        /// <summary>
-        /// Round Z-A: every non-empty instance parameter of the room (display text as Revit shows it, and a number in the
-        /// project's display units where the value is numeric). Never null.
-        /// </summary>
-        public RoomParameter[] Parameters { get; init; } = Array.Empty<RoomParameter>();
-
-        /// <summary>Round Z-A: a parameter by name (case ignored), or false. No allocation.</summary>
-        public bool TryGetParameter(string name, out RoomParameter parameter)
-        {
-            parameter = default;
-            if (string.IsNullOrEmpty(name) || Parameters == null) { return false; }
-            foreach (RoomParameter p in Parameters)
-            {
-                if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    parameter = p;
-                    return true;
-                }
-            }
-            return false;
-        }
 
         /// <summary>
         /// True when a plan point is inside the room (even-odd over all its loops, so islands are holes).
@@ -359,18 +316,12 @@ namespace BimGo.Scene
         /// <summary>Grids round A: the host's grids and the extracted links' grids (may be empty; never null).</summary>
         public GridLine[] Grids { get; init; } = Array.Empty<GridLine>();
 
-        /// <summary>
-        /// Round X-B2: every Revit Planting / Entourage instance in the extraction's scope (recorded even when its
-        /// category's geometry isn't extracted), for swapping with billboards. May be empty; never null.
-        /// </summary>
-        public EntourageSlot[] EntourageSlots { get; init; } = Array.Empty<EntourageSlot>();
-
         /// <summary>Placed, bounded rooms of the current phase (may be empty).</summary>
         public RoomInfo[] Rooms { get; init; } = Array.Empty<RoomInfo>();
 
         /// <summary>
         /// The "new" phase (ElementId value, -1 if none): the walkthrough shows the model as it stands in this phase,
-        /// rooms come from it, phase demolition sets Phase Demolished to it and clones are created in it.
+        /// rooms come from it.
         /// </summary>
         public long PhaseId { get; init; } = -1;
 
@@ -420,20 +371,8 @@ namespace BimGo.Scene
         public LinkInfo LinkOf(ElementRecord record) =>
             record != null && record.Link > 0 && record.Link <= Links.Length ? Links[record.Link - 1] : null;
 
-        /// <summary>Glowing surfaces and lighting-fixture lights (optional; never null).</summary>
-        public LightingData Lighting { get; init; } = LightingData.Empty;
-
         /// <summary>Materials, textures and surface coordinates for Realistic mode (optional; never null).</summary>
         public MaterialData Materials { get; init; } = MaterialData.Empty;
-
-        /// <summary>The family library: offered types, previews and template geometry (optional; never null).</summary>
-        public LibraryData Library { get; init; } = LibraryData.Empty;
-
-        /// <summary>
-        /// Vertices that belong to the model itself: everything before the library templates (all of them when there
-        /// is no library).
-        /// </summary>
-        public int ModelVertexCount => Library.IsEmpty ? Vertices.Length : BimGo.NumericCompat.Clamp(Library.VertexStart, 0, Vertices.Length);
 
         /// <summary>Optional extra parameter values per element (names picked in the Options dialog). Never null.</summary>
         public ParameterTable Parameters { get; init; } = ParameterTable.Empty;

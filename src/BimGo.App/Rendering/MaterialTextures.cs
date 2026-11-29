@@ -14,11 +14,10 @@ namespace BimGo.Rendering
     /// image takes the smallest bucket that holds its longest side (never above the size it was extracted at), so a
     /// model of 256 px library textures doesn't pay for 1024² layers. Rectangular images are stretched to the square
     /// layer; their real-world width and height keep the proportions on screen.</item>
-    /// <item><b>The table</b> is a small RGBA32F texture, six texels per material (read with texelFetch, so any
+    /// <item><b>The table</b> is a small RGBA32F texture, five texels per material (read with texelFetch, so any
     /// number of materials fits on GL 3.3):
-    /// t0 (colour, fade) · t1 (image tint, glass reflectivity) · t2 (scale U, scale V, offset U, offset V) ·
-    /// t3 (cos angle, sin angle, bucket or -1, layer) · t4 (appearance tint, flags: 1 = invert the image) ·
-    /// t5 (shine 0–1, roughness 0–1, flags: 1 = metallic, 2 = water; ripple strength).
+    /// t0 (colour, fade) · t1 (image tint) · t2 (scale U, scale V, offset U, offset V) ·
+    /// t3 (cos angle, sin angle, bucket or -1, layer) · t4 (appearance tint, flags: 1 = invert the image).
     /// Keep in step with <see cref="Shaders.MATERIALS_GLSL"/>.</item>
     /// <item><b>Proxies:</b> a material with no embedded image but a proxy keyword (<see cref="ProxyPack"/>) gets the
     /// pack's image as one more layer, drawn fully (fade 1, no image tint) at the proxy's real-world size.</item>
@@ -41,13 +40,7 @@ namespace BimGo.Rendering
         public static readonly int[] BUCKETS = { 256, 512, 1024, 2048 };
 
         /// <summary>Texels per material in the table (see the class remarks).</summary>
-        private const int TEXELS = 6;
-
-        /// <summary>t5.z flag: a metal (its reflection takes its colour).</summary>
-        private const float FLAG_METALLIC = 1f;
-
-        /// <summary>t5.z flag: water (animated ripples).</summary>
-        private const float FLAG_WATER = 2f;
+        private const int TEXELS = 5;
 
         /// <summary>Proxy layers are capped at this size (the pack's images are 512²).</summary>
         private const int PROXY_CAP = 512;
@@ -63,15 +56,6 @@ namespace BimGo.Rendering
         /// so the pattern keeps its contrast and takes the material's hue and lightness. Set before Initialise.
         /// </summary>
         public bool ProxyMaterialColour { get; set; } = true;
-
-        /// <summary>QOL round: the water override (pause menu → Appearance). Change, then <see cref="RefreshTable"/>.</summary>
-        public bool WaterFromAsset { get; set; } = true;
-
-        /// <summary>QOL round: water keywords (see <see cref="MaterialOverrides"/>).</summary>
-        public IReadOnlyList<string> WaterKeywords { get; set; } = LaunchSettings.DefaultWaterKeywords();
-
-        /// <summary>QOL round: water keywords also match opaque materials.</summary>
-        public bool WaterKeywordsOpaque { get; set; }
 
         #endregion
 
@@ -94,12 +78,6 @@ namespace BimGo.Rendering
 
         /// <summary>Materials drawn with a proxy image.</summary>
         public int ProxyCount { get; private set; }
-
-        /// <summary>Materials with an opaque reflection strength (shine &gt; 0) in the table.</summary>
-        public int ShinyCount { get; private set; }
-
-        /// <summary>Water materials in the table.</summary>
-        public int WaterCount { get; private set; }
 
         #endregion
 
@@ -197,7 +175,6 @@ namespace BimGo.Rendering
                 }
 
                 UploadTable(materials.Materials, keys, proxyOf, proxies, placements, averages);
-                _lastTable = (materials.Materials, keys, proxyOf, proxies, placements, averages);
                 Gl.ActiveTexture(Gl.TEXTURE0);
 
                 uint error = Gl.GetError();
@@ -207,7 +184,7 @@ namespace BimGo.Rendering
                     return "Not enough graphics memory for the textures: Realistic mode shows colours only. Try a smaller texture size.";
                 }
 
-                Utilities.Log_Utils.Write($"Materials: {MaterialCount} in the table ({ProxyCount} on proxies, {ShinyCount} shiny, {WaterCount} water), {ImageCount} images in " +
+                Utilities.Log_Utils.Write($"Materials: {MaterialCount} in the table ({ProxyCount} on proxies), {ImageCount} images in " +
                     $"{string.Join(", ", BUCKETS.Select((s, b) => (s, n: pending[b].Count)).Where(x => x.n > 0).Select(x => $"{x.n}×{x.s}²"))}, ≈ {GpuBytes / (1024 * 1024)} MB.");
                 return warning;
             }
@@ -238,7 +215,7 @@ namespace BimGo.Rendering
         #region Upload helpers
 
         /// <summary>
-        /// The table: six RGBA32F texels per material (see the class remarks).
+        /// The table: five RGBA32F texels per material (see the class remarks).
         /// </summary>
         private void UploadTable(SceneMaterial[] materials, string[] keys, string[] proxyOf, ProxyPack proxies,
             Dictionary<string, (int Bucket, int Layer)> placements, Dictionary<string, Vector3> averages)
@@ -246,8 +223,6 @@ namespace BimGo.Rendering
             int count = materials.Length;
             float[] data = new float[count * TEXELS * 4];
             ProxyCount = 0;
-            ShinyCount = 0;
-            WaterCount = 0;
             for (int i = 0; i < count; i++)
             {
                 SceneMaterial m = materials[i];
@@ -267,7 +242,7 @@ namespace BimGo.Rendering
                         tint = Vector3.Clamp(m.Colour / Vector3.Max(average, new Vector3(0.02f)), Vector3.Zero, new Vector3(4f));
                     }
                     Put(o, m.Colour, 1f);
-                    Put(o + 4, tint, m.Reflectivity);
+                    Put(o + 4, tint, 0f);
                     data[o + 8] = MathF.Max(sizeU, 1e-3f);
                     data[o + 9] = MathF.Max(sizeV, 1e-3f);
                     data[o + 10] = 0f;
@@ -277,7 +252,7 @@ namespace BimGo.Rendering
                 else
                 {
                     Put(o, m.Colour, textured ? m.Fade : 0f);
-                    Put(o + 4, m.Tint, m.Reflectivity);
+                    Put(o + 4, m.Tint, 0f);
                     data[o + 8] = MathF.Max(m.ScaleU, 1e-3f);
                     data[o + 9] = MathF.Max(m.ScaleV, 1e-3f);
                     data[o + 10] = m.OffsetU;
@@ -288,16 +263,6 @@ namespace BimGo.Rendering
                 data[o + 14] = bucket;
                 data[o + 15] = layer;
                 Put(o + 16, m.AssetTint ?? Vector3.One, proxy ? FLAG_PROXY : m.Invert ? FLAG_INVERT : 0f);
-
-                // Reflections (reflection probes round): raw strength and blur; tiers and threshold in the shader.
-                // QOL round: water as the override says (the Water asset toggle, keywords)
-                (bool water, float shine, float? roughness, float bump) = MaterialOverrides.Look(m, WaterFromAsset, WaterKeywords, WaterKeywordsOpaque);
-                data[o + 20] = shine;
-                data[o + 21] = roughness ?? 1f;
-                data[o + 22] = (m.Metallic ? FLAG_METALLIC : 0f) + (water ? FLAG_WATER : 0f);
-                data[o + 23] = water ? (bump > 0f ? bump : MaterialOverrides.KEYWORD_WATER_BUMP) : 0f;
-                if (shine > 0f) { ShinyCount++; }
-                if (water) { WaterCount++; }
             }
 
             _table = Gl.GenTexture();
@@ -421,28 +386,11 @@ namespace BimGo.Rendering
 
         #endregion
 
-        /// <summary>The last table's inputs, so a water override change rebuilds only the table (no image decoding).</summary>
-        private (SceneMaterial[] Materials, string[] Keys, string[] ProxyOf, ProxyPack Proxies,
-            Dictionary<string, (int Bucket, int Layer)> Placements, Dictionary<string, Vector3> Averages)? _lastTable;
-
-        /// <summary>
-        /// QOL round: re-uploads the material table (after a water override change). Cheap: the images stay.
-        /// </summary>
-        public void RefreshTable()
-        {
-            if (_table == 0 || _lastTable is not { } last) { return; }
-            Gl.DeleteTexture(_table);
-            _table = 0;
-            UploadTable(last.Materials, last.Keys, last.ProxyOf, last.Proxies, last.Placements, last.Averages);
-            Gl.ActiveTexture(Gl.TEXTURE0);
-        }
-
         /// <summary>
         /// Frees the GPU objects (the mode becomes unavailable).
         /// </summary>
         public void Release()
         {
-            _lastTable = null;
             Gl.DeleteTexture(_table);
             _table = 0;
             for (int b = 0; b < _arrays.Length; b++)

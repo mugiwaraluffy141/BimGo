@@ -174,25 +174,20 @@ namespace BimGo.Game
         /// Sets the viewpoint a comment is seen from (scene-local feet; stored in Revit internal metres) and saves.
         /// The thumbnail follows separately (taken the next frame: <see cref="SetThumbnail"/>).
         /// </summary>
-        public void SetView(CommentRecord record, Vector3 localFeet, float yaw, float pitch, bool flying, bool save = true, Scene.SectionCut section = null)
+        public void SetView(CommentRecord record, Vector3 localFeet, float yaw, float pitch, bool save = true, Scene.SectionCut section = null)
         {
             if (record == null) { return; }
             record.View = new CommentView
             {
-                EyeHeight = CurrentEye?.Invoke(), // P-C: the eye-height preset the view was seen with
                 X = Math.Round(localFeet.X + (double)_origin.X, 4),
                 Y = Math.Round(localFeet.Y + (double)_origin.Y, 4),
                 Z = Math.Round(localFeet.Z + (double)_origin.Z, 4),
                 Yaw = yaw,
                 Pitch = pitch,
-                Flying = flying,
                 Section = section?.Clone()
             };
             if (save && Comments.Contains(record)) { Save(); }
         }
-
-        /// <summary>Polish round P-C: the player's standing eye height now (set by the session), stored with each view.</summary>
-        public Func<float> CurrentEye { get; set; }
 
         /// <summary>The scene-local feet of a comment's saved view (false when it has none).</summary>
         public bool TryGetView(CommentRecord record, out Vector3 localFeet)

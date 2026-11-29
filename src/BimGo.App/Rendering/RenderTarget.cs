@@ -114,25 +114,13 @@ namespace BimGo.Rendering
         }
 
         /// <summary>
-        /// Copies (resolving MSAA) this target's colour into another target of the same size (photo mode).
+        /// Copies (resolving MSAA) this target's colour into another target of the same size.
         /// </summary>
         public void ResolveTo(RenderTarget destination)
         {
             Gl.BindFramebuffer(Gl.READ_FRAMEBUFFER, _framebuffer);
             Gl.BindFramebuffer(Gl.DRAW_FRAMEBUFFER, destination._framebuffer);
             Gl.BlitFramebuffer(0, 0, Width, Height, 0, 0, destination.Width, destination.Height, Gl.COLOR_BUFFER_BIT, Gl.NEAREST);
-            Gl.BindFramebuffer(Gl.FRAMEBUFFER, 0);
-        }
-
-        /// <summary>
-        /// Round X-C1: copies (resolving MSAA) this target's colour into a framebuffer of the same size (the reflections'
-        /// history).
-        /// </summary>
-        public void ResolveColourTo(uint framebuffer, int width, int height)
-        {
-            Gl.BindFramebuffer(Gl.READ_FRAMEBUFFER, _framebuffer);
-            Gl.BindFramebuffer(Gl.DRAW_FRAMEBUFFER, framebuffer);
-            Gl.BlitFramebuffer(0, 0, Width, Height, 0, 0, width, height, Gl.COLOR_BUFFER_BIT, Gl.NEAREST);
             Gl.BindFramebuffer(Gl.FRAMEBUFFER, 0);
         }
 

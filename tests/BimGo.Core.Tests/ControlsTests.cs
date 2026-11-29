@@ -21,15 +21,6 @@ namespace BimGo.Tests
         private sealed class FakeKeys : IKeyState
         {
             private readonly HashSet<ushort> _down = new(), _pressed = new(), _repeated = new();
-            private readonly Dictionary<ushort, float> _analog = new();
-
-            public FakeKeys Tilt(ushort code, float amount)
-            {
-                _analog[code] = amount;
-                if (amount >= 0.5f) { _down.Add(code); }
-                return this;
-            }
-
             public FakeKeys Hold(params ushort[] codes)
             {
                 foreach (ushort code in codes) { _down.Add(code); }
@@ -53,7 +44,7 @@ namespace BimGo.Tests
             public bool IsKeyDown(ushort code) => _down.Contains(code);
             public bool IsKeyPressed(ushort code) => _pressed.Contains(code);
             public bool IsKeyRepeated(ushort code) => _repeated.Contains(code);
-            public float KeyAnalog(ushort code) => _analog.TryGetValue(code, out float value) ? value : _down.Contains(code) ? 1f : 0f;
+            public float KeyAnalog(ushort code) => _down.Contains(code) ? 1f : 0f;
         }
 
         #endregion
@@ -103,15 +94,10 @@ namespace BimGo.Tests
                 {
                     KeyChord chord = def.Defaults[s];
                     Assert.IsFalse(chord.IsEmpty, $"{def.Action} has an empty default");
-                    Assert.IsFalse(chord.IsPad, $"{def.Action}: gamepad default {chord} in a keyboard slot");
                     if (!def.IsFixed) { Assert.IsNull(KeyMap.Refusal(def.Action, chord, s), $"{def.Action}: default {chord} would be refused"); }
                 }
-                if (!def.PadDefault.IsEmpty)
-                {
-                    Assert.IsTrue(def.PadDefault.IsPad, $"{def.Action}: gamepad default {def.PadDefault} isn't a gamepad input");
-                    if (!def.IsFixed) { Assert.IsNull(KeyMap.Refusal(def.Action, def.PadDefault, KeyMap.PAD_SLOT), $"{def.Action}: gamepad default would be refused"); }
-                }
-                if (!def.IsFixed) { Assert.IsTrue(def.Defaults.Count > 0 || !def.PadDefault.IsEmpty, $"{def.Action} has no default key"); }
+                if (!def.IsFixed && def.Action is not (InputAction.LookUp or InputAction.LookDown or InputAction.LookLeft or InputAction.LookRight))
+                { Assert.IsTrue(def.Defaults.Count > 0, $"{def.Action} has no default key"); }
             }
         }
 
@@ -125,7 +111,7 @@ namespace BimGo.Tests
                 foreach (ActionDef def in InputCatalog.All)
                 {
                     if (!situation.Contains(def.Action)) { continue; }
-                    foreach (KeyChord chord in def.Defaults.Append(def.PadDefault).Where(c => !c.IsEmpty))
+                    foreach (KeyChord chord in def.Defaults.Where(c => !c.IsEmpty))
                     {
                         if (used.TryGetValue(chord, out InputAction other) && other != def.Action)
                         {
@@ -146,13 +132,196 @@ namespace BimGo.Tests
         public void Situations_SeparateContextsThatNeverMeet()
         {
             // The same letter is fine in groups that are never live together
-            Assert.IsFalse(InputCatalog.LiveTogether(InputAction.ClearMarkers, InputAction.HoldStepUp)); // X walking vs X holding
-            Assert.IsFalse(InputCatalog.LiveTogether(InputAction.ScanSelectInRevit, InputAction.HoldRotate)); // R
             Assert.IsFalse(InputCatalog.LiveTogether(InputAction.Gun1, InputAction.MarkupColour1));
             Assert.IsFalse(InputCatalog.LiveTogether(InputAction.ScanHide, InputAction.CommentEdit)); // two guns
-            Assert.IsTrue(InputCatalog.LiveTogether(InputAction.Help, InputAction.HoldUp)); // F1 works while holding
             Assert.IsTrue(InputCatalog.LiveTogether(InputAction.Back, InputAction.MarkupSave)); // Esc everywhere
-            Assert.IsTrue(InputCatalog.LiveTogether(InputAction.GizmoDrop, InputAction.FindRoom)); // F vs Ctrl+F
+        }
+
+        [TestMethod]
+        public void SetupCommands_HaveContextualDefaultsHelpAndRebinding()
+        {
+            var map = new KeyMap();
+            InputSituation setup = InputCatalog.Situation(InputCatalog.SIT_CLASH_SETUP);
+            var expected = new Dictionary<InputAction, string>
+            {
+                [InputAction.SetupRename] = "F2", [InputAction.SetupCopy] = "Ctrl+C",
+                [InputAction.SetupPaste] = "Ctrl+V", [InputAction.SetupDelete] = "Delete",
+                [InputAction.SetupContextMenu] = "Shift+F10"
+            };
+            foreach ((InputAction action, string chord) in expected)
+            {
+                Assert.AreEqual(KeyChord.Parse(chord), map.Primary(action));
+                Assert.IsTrue(setup.Contains(action));
+                Assert.IsTrue(setup.Help.Any(row => row.Actions.Contains(action)));
+                Assert.IsFalse(InputCatalog.Situation(InputCatalog.SIT_PAUSE).Contains(action));
+                Assert.IsFalse(InputCatalog.Situation(InputCatalog.SIT_CLASHES).Contains(action));
+                Assert.IsFalse(InputCatalog.Situation(InputCatalog.SIT_MARKUP).Contains(action));
+            }
+            Assert.AreEqual(InputAction.SetupRename, setup.Help[0].Actions[0]);
+            Assert.IsTrue(map.Assign(InputAction.SetupRename, 0, KeyChord.Parse("F3"), swap: false).Done);
+            Assert.IsFalse(map.Pressed(InputAction.SetupRename, new FakeKeys().Press(KeyCodes.F1 + 1)));
+            Assert.IsTrue(map.Pressed(InputAction.SetupRename, new FakeKeys().Press(KeyCodes.F1 + 2)));
+            Assert.AreEqual("F3", map.Label(InputAction.SetupRename));
+            Assert.IsTrue(map.Pressed(InputAction.SetupContextMenu, new FakeKeys().Press(0x5D)));
+            Assert.IsTrue(map.Pressed(InputAction.SetupContextMenu, new FakeKeys().Hold(KeyCodes.SHIFT).Press(KeyCodes.F1 + 9)));
+        }
+
+        [TestMethod]
+        public void SetupDefaultsMigration_PreservesExistingGlobalOverridesAndBlocksDestructiveConflict()
+        {
+            var settings = new LaunchSettings { ControlsDefaultsVersion = 9,
+                KeyBindings = new() { ["Screenshot"] = new() { "Delete" }, ["Help"] = new() { "F2" } } };
+            settings.Sanitise();
+            var map = new KeyMap();
+            Assert.AreEqual(2, map.ApplyOverrides(settings.KeyBindings));
+            Assert.AreEqual(KeyChord.Parse("Delete"), map.Primary(InputAction.Screenshot));
+            Assert.AreEqual(KeyChord.Parse("F2"), map.Primary(InputAction.Help));
+            Assert.AreEqual(14, InputCatalog.ChangesSince(settings.ControlsDefaultsVersion).Count);
+            Assert.AreEqual(5, InputCatalog.ChangesSince(9).Count(c => c.Added && c.Version == 10));
+            Assert.IsTrue(map.FindClashes(InputAction.SetupDelete, KeyChord.Parse("Delete")).Any(c => c.Action == InputAction.Screenshot));
+            var delete = new FakeKeys().Press(KeyCodes.DELETE);
+            Assert.AreEqual(InputAction.Screenshot, InputCatalog.SetupCommandConflict(map, InputAction.SetupDelete, delete));
+            Assert.IsTrue(map.Pressed(InputAction.Screenshot, delete), "suppression must leave the existing action available");
+            Assert.AreEqual(InputAction.Help, InputCatalog.SetupCommandConflict(map, InputAction.SetupRename, new FakeKeys().Press(KeyCodes.F1 + 1)));
+            Assert.IsTrue(map.HasClash(InputAction.SetupDelete), "CONTROLS exposes the conflict for resolution");
+            map.Clear(InputAction.Screenshot, 0);
+            Assert.AreEqual(InputAction.None, InputCatalog.SetupCommandConflict(map, InputAction.SetupDelete, delete));
+        }
+
+        [TestMethod]
+        public void SetupConflicts_UseOnlyPressedSlotAndActiveSituation()
+        {
+            var map = new KeyMap();
+            map.ApplyOverrides(new Dictionary<string, List<string>>
+            {
+                ["SetupDelete"] = new() { "Delete", "Ctrl+C" },
+                ["Screenshot"] = new() { "Delete" },
+                ["SetupRename"] = new() { "R" }
+            });
+            Assert.AreEqual(InputAction.None, InputCatalog.SetupCommandConflict(map, InputAction.SetupDelete, new FakeKeys()));
+            Assert.AreEqual(InputAction.SetupCopy, InputCatalog.SetupCommandConflict(map, InputAction.SetupDelete,
+                new FakeKeys().Hold(KeyCodes.CTRL).Press(KeyCodes.Letter('C'))));
+            Assert.AreEqual(InputAction.None, InputCatalog.SetupCommandConflict(map, InputAction.SetupRename,
+                new FakeKeys().Press(KeyCodes.Letter('R'))), "Scan/Revit actions are not live in the setup panel");
+        }
+
+        [TestMethod]
+        public void ClashReviewCommands_DefaultsHelpAndContextAreRegistered()
+        {
+            var map = new KeyMap();
+            InputSituation review = InputCatalog.Situation(InputCatalog.SIT_CLASHES);
+            foreach ((InputAction action, string key) in new[]
+            {
+                (InputAction.ClashCopyInfo, "Ctrl+C"), (InputAction.ClashGroupRename, "F2"),
+                (InputAction.ClashRowContextMenu, "Shift+F10")
+            })
+            {
+                Assert.AreEqual(KeyChord.Parse(key), map.Primary(action));
+                Assert.IsTrue(review.Help.Any(h => h.Actions.Contains(action)));
+                Assert.IsTrue(review.Contains(action));
+                Assert.IsFalse(InputCatalog.Situation(InputCatalog.SIT_CLASH_SETUP).Contains(action));
+                Assert.IsFalse(InputCatalog.Situation(InputCatalog.SIT_MARKUP).Contains(action));
+                Assert.IsFalse(InputCatalog.Situation(InputCatalog.SIT_PAUSE).Contains(action));
+            }
+            Assert.AreEqual(3, InputCatalog.ChangesSince(10).Count(c => c.Added && c.Version == 11));
+            Assert.IsTrue(map.Pressed(InputAction.ClashRowContextMenu, new FakeKeys().Press(0x5D)));
+            Assert.IsTrue(map.Assign(InputAction.ClashCopyInfo, 0, KeyChord.Parse("Ctrl+F3"), false).Done);
+            Assert.AreEqual("Ctrl+F3", map.Label(InputAction.ClashCopyInfo));
+            Assert.IsFalse(map.Pressed(InputAction.ClashCopyInfo, new FakeKeys().Hold(KeyCodes.CTRL).Press(KeyCodes.Letter('C'))));
+        }
+
+        [TestMethod]
+        public void ClashReviewMigration_PreservesGlobalOverridesAndDetectsConflictingPressedSlot()
+        {
+            var map = new KeyMap();
+            map.ApplyOverrides(new Dictionary<string, List<string>>
+            {
+                ["Screenshot"] = new() { "Ctrl+C" }, ["Help"] = new() { "F2" },
+                ["ClashCopyInfo"] = new() { "Ctrl+C", "Ctrl+F3" }
+            });
+            var copy = new FakeKeys().Hold(KeyCodes.CTRL).Press(KeyCodes.Letter('C'));
+            Assert.AreEqual(InputAction.Screenshot, InputCatalog.PressedCommandConflict(map, InputAction.ClashCopyInfo, copy, InputCatalog.SIT_CLASHES));
+            Assert.IsTrue(map.Pressed(InputAction.Screenshot, copy));
+            Assert.AreEqual(KeyChord.Parse("Ctrl+C"), map.Primary(InputAction.Screenshot));
+            Assert.IsTrue(map.HasClash(InputAction.ClashCopyInfo));
+            Assert.AreEqual(InputAction.Help, InputCatalog.PressedCommandConflict(map, InputAction.ClashGroupRename,
+                new FakeKeys().Press(KeyCodes.F1 + 1), InputCatalog.SIT_CLASHES));
+            Assert.AreEqual(InputAction.None, InputCatalog.PressedCommandConflict(map, InputAction.ClashCopyInfo,
+                new FakeKeys().Hold(KeyCodes.CTRL).Press(KeyCodes.F1 + 2), InputCatalog.SIT_CLASHES));
+            Assert.AreEqual(InputAction.None, InputCatalog.PressedCommandConflict(map, InputAction.ClashCopyInfo, copy, InputCatalog.SIT_PAUSE));
+        }
+
+        [TestMethod]
+        public void IssuesCommands_DefaultsContextHelpAndRebindingAreRegistered()
+        {
+            var map = new KeyMap();
+            InputSituation issues = InputCatalog.Situation(InputCatalog.SIT_ISSUES);
+            foreach ((InputAction action, string key) in new[]
+            {
+                (InputAction.IssuesCopy, "Ctrl+C"), (InputAction.IssuesDelete, "Delete"), (InputAction.IssuesContextMenu, "Shift+F10")
+            })
+            {
+                Assert.AreEqual(InputContext.Issues, InputCatalog.Get(action).Context);
+                Assert.AreEqual(KeyChord.Parse(key), map.Primary(action));
+                Assert.IsTrue(issues.Contains(action));
+                Assert.IsTrue(issues.Help.Any(h => h.Actions.Contains(action)));
+                foreach (string inactive in new[] { InputCatalog.SIT_PAUSE, InputCatalog.SIT_CLASHES, InputCatalog.SIT_CLASH_SETUP, InputCatalog.SIT_MARKUP })
+                { Assert.IsFalse(InputCatalog.Situation(inactive).Contains(action)); }
+            }
+            Assert.AreEqual(InputAction.IssuesCopy, issues.Help[0].Actions[0]);
+            Assert.IsTrue(map.Pressed(InputAction.IssuesContextMenu, new FakeKeys().Press(0x5D)));
+            Assert.IsTrue(map.Assign(InputAction.IssuesCopy, 0, KeyChord.Parse("Ctrl+F3"), false).Done);
+            Assert.AreEqual("Ctrl+F3", map.Label(InputAction.IssuesCopy));
+            Assert.IsFalse(map.Pressed(InputAction.IssuesCopy, new FakeKeys().Hold(KeyCodes.CTRL).Press(KeyCodes.Letter('C'))));
+            Assert.AreEqual(6, InputCatalog.ChangesSince(11).Count);
+            Assert.IsTrue(InputCatalog.ChangesSince(11).Where(c => c.Version == 12).All(c => c.Added));
+            Assert.AreEqual(2, InputCatalog.ChangesSince(12).Count(c => c.Version == 13));
+            Assert.IsTrue(InputCatalog.ChangesSince(12).Where(c => c.Version == 13).All(c => c.Added));
+            Assert.IsFalse(issues.Contains(InputAction.SetupRename), "Issue content editing is not F2 Rename");
+        }
+
+        [TestMethod]
+        public void IssuesMigration_PreservesGlobalsAndSuppressesOnlyActivePressedConflicts()
+        {
+            var map = new KeyMap();
+            map.ApplyOverrides(new Dictionary<string, List<string>>
+            {
+                ["Screenshot"] = new() { "Delete" }, ["Save"] = new() { "Ctrl+C" },
+                ["IssuesDelete"] = new() { "Delete", "Ctrl+F3" }
+            });
+            var delete = new FakeKeys().Press(KeyCodes.DELETE);
+            Assert.AreEqual(InputAction.Screenshot, InputCatalog.PressedCommandConflict(map, InputAction.IssuesDelete, delete, InputCatalog.SIT_ISSUES));
+            Assert.IsTrue(map.Pressed(InputAction.Screenshot, delete));
+            Assert.AreEqual(KeyChord.Parse("Delete"), map.Primary(InputAction.Screenshot));
+            Assert.IsTrue(map.HasClash(InputAction.IssuesDelete));
+            Assert.AreEqual(InputAction.Save, InputCatalog.PressedCommandConflict(map, InputAction.IssuesCopy,
+                new FakeKeys().Hold(KeyCodes.CTRL).Press(KeyCodes.Letter('C')), InputCatalog.SIT_ISSUES));
+            Assert.AreEqual(InputAction.None, InputCatalog.PressedCommandConflict(map, InputAction.IssuesDelete,
+                new FakeKeys().Hold(KeyCodes.CTRL).Press(KeyCodes.F1 + 2), InputCatalog.SIT_ISSUES));
+            Assert.AreEqual(InputAction.None, InputCatalog.PressedCommandConflict(map, InputAction.IssuesDelete, delete, InputCatalog.SIT_PAUSE));
+        }
+
+        [TestMethod]
+        public void InspectCopyCommands_AreLimitedToScanAndMeasureSituations()
+        {
+            var map = new KeyMap();
+            map.ApplyOverrides(new Dictionary<string, List<string>> { ["Save"] = new() { "Ctrl+C" } });
+            foreach ((InputAction action, string situationName) in new[]
+            {
+                (InputAction.ScanCopyInfo, InputCatalog.SIT_SCAN),
+                (InputAction.MeasureCopyInfo, InputCatalog.SIT_MEASURE)
+            })
+            {
+                InputSituation situation = InputCatalog.Situation(situationName);
+                Assert.AreEqual(KeyChord.Parse("Ctrl+C"), map.Primary(action));
+                Assert.IsTrue(situation.Contains(action));
+                Assert.IsTrue(situation.Help.Any(h => h.Actions.Contains(action)));
+                Assert.IsFalse(InputCatalog.Situation(InputCatalog.SIT_WALKING).Contains(action));
+                Assert.AreEqual(InputAction.Save, InputCatalog.PressedCommandConflict(map, action,
+                    new FakeKeys().Hold(KeyCodes.CTRL).Press(KeyCodes.Letter('C')), situationName));
+            }
+            Assert.AreEqual(2, InputCatalog.ChangesSince(12).Count(c => c.Version == 13));
+            Assert.IsTrue(InputCatalog.ChangesSince(12).Where(c => c.Version == 13).All(c => c.Added));
         }
 
         #endregion
@@ -176,24 +345,16 @@ namespace BimGo.Tests
             Assert.IsTrue(empty.IsEmpty);
             Assert.IsFalse(KeyChord.TryParse("Ctrl+Nope", out _));
             Assert.IsFalse(KeyChord.TryParse("S+Ctrl", out _)); // modifiers come first
+            Assert.IsFalse(KeyChord.TryParse("Key0x200", out _)); // removed controller codes are not valid key codes
             Assert.ThrowsExactly<FormatException>(() => KeyChord.Parse("Hyper+Q"));
 
-            // Every named code round-trips (keys with Ctrl, gamepad codes with LB)
+            // Every keyboard and mouse code round-trips.
             for (ushort code = 1; code < 0x102; code++)
             {
                 string text = new KeyChord(code, KeyModifiers.Ctrl).ToString();
                 Assert.IsTrue(KeyChord.TryParse(text, out KeyChord back), text);
                 Assert.AreEqual(new KeyChord(code, KeyModifiers.Ctrl), back, text);
             }
-            for (int i = 0; i < KeyCodes.PAD_COUNT; i++)
-            {
-                var chord = new KeyChord((ushort)(KeyCodes.GAMEPAD_FIRST + i), KeyModifiers.PadLB);
-                Assert.IsTrue(KeyChord.TryParse(chord.ToString(), out KeyChord back), chord.ToString());
-                Assert.AreEqual(chord, back, chord.ToString());
-            }
-            Assert.AreEqual("PadLB+PadUp", KeyChord.Parse("padlb+padup").ToString());
-            Assert.AreEqual("LB+D-pad ↑", KeyChord.Parse("PadLB+PadUp").ToDisplayString());
-            Assert.AreEqual("PadLB", KeyChord.Parse("PadLB+PadLB").ToString());
         }
 
         [TestMethod]
@@ -230,172 +391,18 @@ namespace BimGo.Tests
             Assert.IsFalse(map.Pressed(InputAction.Gun1, shift1));
             Assert.IsTrue(map.Pressed(InputAction.Gun1, new FakeKeys().Hold(KeyCodes.CTRL).Press(one)));
 
-            // Running jump
-            Assert.IsTrue(map.Pressed(InputAction.Jump, new FakeKeys().Hold(KeyCodes.SHIFT).Press(KeyCodes.SPACE)));
+            // Running fly up
+            Assert.IsTrue(map.Pressed(InputAction.ClashFlyUp, new FakeKeys().Hold(KeyCodes.SHIFT).Press(KeyCodes.SPACE)));
             Assert.IsTrue(map.Down(InputAction.Run, new FakeKeys().Hold(KeyCodes.SHIFT)));
 
-            // Ctrl+Z undo, Ctrl+Shift+Z redo (both of Redo's keys work)
-            FakeKeys ctrlZ = new FakeKeys().Hold(KeyCodes.CTRL).Press(z);
-            FakeKeys ctrlShiftZ = new FakeKeys().Hold(KeyCodes.CTRL, KeyCodes.SHIFT).Press(z);
-            Assert.IsTrue(map.Pressed(InputAction.Undo, ctrlZ));
-            Assert.IsFalse(map.Pressed(InputAction.Redo, ctrlZ));
-            Assert.IsTrue(map.Pressed(InputAction.Redo, ctrlShiftZ));
-            Assert.IsFalse(map.Pressed(InputAction.Undo, ctrlShiftZ));
-            Assert.IsTrue(map.Pressed(InputAction.Redo, new FakeKeys().Hold(KeyCodes.CTRL).Press(KeyCodes.Letter('Y'))));
+            // Next clash: . steps on auto-repeat (a plain press doesn't count as a repeat)
+            FakeKeys repeat = new FakeKeys().Repeat(KeyCodes.OEM_PERIOD);
+            Assert.IsFalse(map.Pressed(InputAction.ClashNext, repeat));
+            Assert.IsTrue(map.PressedOrRepeated(InputAction.ClashNext, repeat));
 
-            // Holding an element: Z steps down even with Ctrl held (undo isn't live there)
-            Assert.IsTrue(map.Pressed(InputAction.HoldStepDown, ctrlZ));
-
-            // Sun time: [ steps 5 min, Shift+[ 1 min, both on auto-repeat
-            FakeKeys repeat = new FakeKeys().Repeat(KeyCodes.OEM_4);
-            Assert.IsFalse(map.Pressed(InputAction.SunEarlier, repeat));
-            Assert.IsTrue(map.PressedOrRepeated(InputAction.SunEarlier, repeat));
-            FakeKeys shiftRepeat = new FakeKeys().Hold(KeyCodes.SHIFT).Repeat(KeyCodes.OEM_4);
-            Assert.IsTrue(map.PressedOrRepeated(InputAction.SunEarlierFine, shiftRepeat));
-            Assert.IsFalse(map.PressedOrRepeated(InputAction.SunEarlier, shiftRepeat));
-
-            // Held movement ignores modifiers; the wheel and mouse buttons are keys like any other
+            // Held movement ignores modifiers; mouse buttons are keys like any other
             Assert.IsTrue(map.Down(InputAction.MoveForward, new FakeKeys().Hold(KeyCodes.CTRL, KeyCodes.Letter('W'))));
-            Assert.IsTrue(map.Pressed(InputAction.GunModeNext, new FakeKeys().Press(KeyCodes.WHEEL_DOWN)));
-            Assert.IsTrue(map.Pressed(InputAction.NextGun, new FakeKeys().Hold(KeyCodes.SHIFT).Press(KeyCodes.WHEEL_DOWN)));
-            Assert.IsFalse(map.Pressed(InputAction.NextGun, new FakeKeys().Press(KeyCodes.WHEEL_DOWN)), "the plain wheel steps gun modes now (polish round)");
-            Assert.IsTrue(map.Pressed(InputAction.TourNext, new FakeKeys().Press(KeyCodes.LEFT_MOUSE)));
             Assert.IsFalse(map.Pressed(InputAction.GunPrimary, new FakeKeys().Hold(KeyCodes.LEFT_MOUSE)));
-        }
-
-        [TestMethod]
-        public void Gamepad_ShouldersAxesAndSlots()
-        {
-            var map = new KeyMap();
-
-            // D-pad ↑ changes level; LB + D-pad ↑ toggles shadows instead
-            Assert.IsTrue(map.Pressed(InputAction.LevelUp, new FakeKeys().Press(KeyCodes.PAD_UP)));
-            FakeKeys lbUp = new FakeKeys().Hold(KeyCodes.PAD_LB).Press(KeyCodes.PAD_UP);
-            Assert.IsTrue(map.Pressed(InputAction.Shadows, lbUp));
-            Assert.IsFalse(map.Pressed(InputAction.LevelUp, lbUp));
-            Assert.AreEqual(KeyMap.PAD_SLOT, map.PressedSlot(InputAction.Shadows, lbUp));
-            Assert.AreEqual(0, map.PressedSlot(InputAction.Shadows, new FakeKeys().Press(KeyCodes.Letter('O'))));
-            Assert.AreEqual(-1, map.PressedSlot(InputAction.Shadows, new FakeKeys()));
-
-            // Analog: half tilt on the move stick, keys 0 / 1, the largest binding wins
-            Assert.AreEqual(0.4f, map.Axis(InputAction.MoveForward, new FakeKeys().Tilt(KeyCodes.PAD_LS_UP, 0.4f)), 1e-6f);
-            Assert.AreEqual(1f, map.Axis(InputAction.MoveForward, new FakeKeys().Tilt(KeyCodes.PAD_LS_UP, 0.4f).Hold(KeyCodes.Letter('W'))), 1e-6f);
-            Assert.AreEqual(0f, map.Axis(InputAction.MoveForward, new FakeKeys()), 1e-6f);
-            Assert.AreEqual(0.7f, map.Axis(InputAction.LookLeft, new FakeKeys().Tilt(KeyCodes.PAD_RS_LEFT, 0.7f)), 1e-6f);
-
-            // Columns: gamepad inputs only in the gamepad slot, keys only in key slots
-            Assert.IsNotNull(KeyMap.Refusal(InputAction.Jump, KeyChord.Parse("PadX"), 0));
-            Assert.IsNotNull(KeyMap.Refusal(InputAction.Jump, KeyChord.Parse("J"), KeyMap.PAD_SLOT));
-            Assert.IsNotNull(KeyMap.Refusal(InputAction.Jump, KeyChord.Parse("Ctrl+PadX"), KeyMap.PAD_SLOT));
-            Assert.IsNotNull(KeyMap.Refusal(InputAction.Jump, KeyChord.Parse("PadLB+J"), 0));
-            Assert.IsFalse(map.Assign(InputAction.Fly, KeyMap.PAD_SLOT, KeyChord.Parse("PadStart"), swap: true).Done); // Start is the menu (fixed)
-
-            // A gamepad clash swaps within the gamepad column
-            Assert.IsTrue(map.Assign(InputAction.Fly, KeyMap.PAD_SLOT, KeyChord.Parse("PadA"), swap: true).Done);
-            Assert.AreEqual(KeyChord.Parse("PadA"), map.PadChord(InputAction.Fly));
-            Assert.AreEqual(KeyChord.Parse("PadY"), map.PadChord(InputAction.Jump));
-            Assert.AreEqual(KeyChord.Parse("V"), map.Primary(InputAction.Fly)); // keys untouched
-            Assert.AreEqual(0, map.AllClashes().Count);
-
-            // Swap sticks
-            map.ResetAll();
-            map.SwapPad(InputAction.MoveForward, InputAction.LookUp);
-            Assert.AreEqual(KeyChord.Parse("PadRSUp"), map.PadChord(InputAction.MoveForward));
-            Assert.AreEqual(KeyChord.Parse("PadLSUp"), map.PadChord(InputAction.LookUp));
-        }
-
-        [TestMethod]
-        public void Gamepad_StoredApartFromKeys()
-        {
-            var map = new KeyMap();
-            map.Assign(InputAction.Fly, KeyMap.PAD_SLOT, KeyChord.Parse("PadRB+PadA"), swap: false); // P-B: LB+Y is grids now
-            map.Clear(InputAction.Minimap, KeyMap.PAD_SLOT);
-            Assert.AreEqual(0, map.ToOverrides().Count); // keys unchanged
-            Dictionary<string, string> pad = map.ToPadOverrides();
-            Assert.AreEqual(2, pad.Count);
-            Assert.AreEqual("PadRB+PadA", pad["Fly"]);
-            Assert.AreEqual(string.Empty, pad["Minimap"]);
-
-            // Through settings.json
-            var settings = new LaunchSettings { PadBindings = pad };
-            LaunchSettings copy = settings.Clone();
-            var restored = new KeyMap();
-            Assert.AreEqual(2, restored.ApplyOverrides(copy.KeyBindings, null, copy.PadBindings));
-            Assert.AreEqual(KeyChord.Parse("PadRB+PadA"), restored.PadChord(InputAction.Fly));
-            Assert.IsTrue(restored.PadChord(InputAction.Minimap).IsEmpty);
-            Assert.AreEqual(KeyChord.Parse("V"), restored.Primary(InputAction.Fly));
-
-            // Through a keymap file; a build-A file (no "pad") leaves the gamepad at its defaults
-            var other = new KeyMap();
-            Assert.IsTrue(other.Import(map.Export("test")).Valid);
-            Assert.AreEqual(KeyChord.Parse("PadRB+PadA"), other.PadChord(InputAction.Fly));
-            KeymapImport older = other.Import("{ \"format\": \"bimgo-keymap\", \"version\": 1, \"bindings\": { \"Help\": [\"F2\"] } }");
-            Assert.IsTrue(older.Valid);
-            Assert.AreEqual(KeyChord.Parse("PadY"), other.PadChord(InputAction.Fly));
-            Assert.AreEqual(KeyChord.Parse("F2"), other.Primary(InputAction.Help));
-
-            // Refused gamepad overrides are skipped and reported
-            var problems = new List<string>();
-            other.ApplyOverrides(null, problems, new Dictionary<string, string> { ["Jump"] = "J", ["Back"] = "PadA", ["Nope"] = "PadA" });
-            Assert.AreEqual(3, problems.Count);
-            Assert.AreEqual(KeyChord.Parse("PadA"), other.PadChord(InputAction.Jump));
-        }
-
-        [TestMethod]
-        public void GenericPad_SourcesAndMapping()
-        {
-            // Sources round-trip
-            foreach (string text in new[] { "B1", "B32", "POVU", "POVL", "X+", "Y-", "V-" })
-            {
-                Assert.IsTrue(PadSource.TryParse(text, out PadSource source), text);
-                Assert.AreEqual(text, source.ToString());
-            }
-            Assert.IsTrue(PadSource.TryParse("", out PadSource none) && none.IsNone);
-            Assert.IsFalse(PadSource.TryParse("B0", out _));
-            Assert.IsFalse(PadSource.TryParse("B33", out _));
-            Assert.IsFalse(PadSource.TryParse("W+", out _));
-            Assert.AreEqual(PadSource.Axis(1, +1), PadSource.Axis(1, -1).Opposite);
-
-            // Evaluate: button 3, hat up-right (both directions), left stick pushed up (Y negative), triggers on Z
-            GenericPadMap map = GenericPadMap.XboxStyleGuess();
-            float[] axes = { 0f, -0.8f, 0.6f, 0f, 0f, 0f };
-            float[] analog = new float[KeyCodes.PAD_COUNT];
-            map.Evaluate(axes, 1u << 2, 4500, analog);
-            Assert.AreEqual(1f, analog[KeyCodes.PAD_X - KeyCodes.GAMEPAD_FIRST]);
-            Assert.AreEqual(0f, analog[KeyCodes.PAD_A - KeyCodes.GAMEPAD_FIRST]);
-            Assert.AreEqual(1f, analog[KeyCodes.PAD_UP - KeyCodes.GAMEPAD_FIRST]);
-            Assert.AreEqual(1f, analog[KeyCodes.PAD_RIGHT - KeyCodes.GAMEPAD_FIRST]);
-            Assert.AreEqual(0f, analog[KeyCodes.PAD_DOWN - KeyCodes.GAMEPAD_FIRST]);
-            Assert.AreEqual(0.8f, analog[KeyCodes.PAD_LS_UP - KeyCodes.GAMEPAD_FIRST], 1e-6f);
-            Assert.AreEqual(0f, analog[KeyCodes.PAD_LS_DOWN - KeyCodes.GAMEPAD_FIRST]);
-            Assert.AreEqual(0.6f, analog[KeyCodes.PAD_LT - KeyCodes.GAMEPAD_FIRST], 1e-6f);
-            Assert.AreEqual(0f, analog[KeyCodes.PAD_RT - KeyCodes.GAMEPAD_FIRST]);
-            map.Evaluate(axes, 0, GenericPadMap.POV_CENTRED, analog);
-            Assert.AreEqual(0f, analog[KeyCodes.PAD_UP - KeyCodes.GAMEPAD_FIRST]);
-
-            // Detect while mapping: a new button, then the hat, then the biggest axis change (with its direction)
-            float[] rest = { 0f, 0f, -1f, 0f, 0f, 0f };
-            Assert.AreEqual(PadSource.Button(4), GenericPadMap.Detect(rest, 0, rest, 1u << 4, GenericPadMap.POV_CENTRED));
-            Assert.AreEqual(PadSource.Pov(2), GenericPadMap.Detect(rest, 0, rest, 0, 18000));
-            Assert.AreEqual(PadSource.Axis(2, +1), GenericPadMap.Detect(rest, 0, new[] { 0f, 0f, 0.9f, 0f, 0f, 0f }, 0, GenericPadMap.POV_CENTRED)); // a trigger from rest -1
-            Assert.AreEqual(PadSource.Axis(1, -1), GenericPadMap.Detect(rest, 0, new[] { 0.1f, -0.9f, -1f, 0f, 0f, 0f }, 0, GenericPadMap.POV_CENTRED));
-            Assert.IsTrue(GenericPadMap.Detect(rest, 1u, rest, 1u, GenericPadMap.POV_CENTRED).IsNone); // held at rest already
-            Assert.IsTrue(GenericPadMap.AtRest(rest, 0, new[] { 0.2f, 0f, -0.9f, 0f, 0f, 0f }, 0, GenericPadMap.POV_CENTRED));
-            Assert.IsFalse(GenericPadMap.AtRest(rest, 0, rest, 0, 0));
-
-            // Settings: round trip; empty = the guess; bad entries skipped
-            var custom = new GenericPadMap();
-            custom.Set(KeyCodes.PAD_A, PadSource.Button(1));
-            custom.SetStick(KeyCodes.PAD_RS_UP, PadSource.Axis(5, -1), PadSource.Axis(2, -1));
-            GenericPadMap back = GenericPadMap.FromSettings(custom.ToSettings());
-            Assert.AreEqual(PadSource.Button(1), back.Get(KeyCodes.PAD_A));
-            Assert.AreEqual(PadSource.Axis(5, +1), back.Get(KeyCodes.PAD_RS_DOWN));
-            Assert.AreEqual(PadSource.Axis(2, +1), back.Get(KeyCodes.PAD_RS_RIGHT));
-            Assert.AreEqual(5, back.MappedCount);
-            Assert.AreEqual(PadSource.Button(0), GenericPadMap.FromSettings(null).Get(KeyCodes.PAD_A));
-            var problems = new List<string>();
-            GenericPadMap.FromSettings(new Dictionary<string, string> { ["PadA"] = "B2", ["Ctrl"] = "B1", ["PadB"] = "Q?" }, problems);
-            Assert.AreEqual(2, problems.Count);
         }
 
         #endregion
@@ -410,7 +417,6 @@ namespace BimGo.Tests
             Assert.IsFalse(map.Assign(InputAction.Help, 0, KeyChord.Parse("Alt+F4"), swap: true).Done);
             Assert.IsFalse(map.Assign(InputAction.Back, 0, KeyChord.Parse("F2"), swap: true).Done);
             Assert.IsFalse(map.Assign(InputAction.Run, 0, KeyChord.Parse("WheelUp"), swap: true).Done); // held
-            Assert.IsFalse(map.Assign(InputAction.PhotoTake, 0, KeyChord.Parse("LMB"), swap: true).Done); // panel clicks
             Assert.IsTrue(map.AllDefault());
         }
 
@@ -418,28 +424,26 @@ namespace BimGo.Tests
         public void Assign_ClashNeedsSwap()
         {
             var map = new KeyMap();
-            KeyChord v = KeyChord.Parse("V");
+            KeyChord v = KeyChord.Parse("L");
 
-            // Help → V clashes with Fly: refused without swap
+            // Help → L clashes with Coordinates: refused without swap
             List<BindingClash> clashes = map.FindClashes(InputAction.Help, v);
             Assert.AreEqual(1, clashes.Count);
-            Assert.AreEqual(InputAction.Fly, clashes[0].Action);
+            Assert.AreEqual(InputAction.Coordinates, clashes[0].Action);
             BindResult refused = map.Assign(InputAction.Help, 0, v, swap: false);
             Assert.IsFalse(refused.Done);
-            StringAssert.Contains(refused.Message, "Fly");
+            StringAssert.Contains(refused.Message, "Coordinate readout");
             Assert.AreEqual(KeyChord.Parse("F1"), map.Get(InputAction.Help, 0));
 
-            // With swap Fly takes F1
+            // With swap Coordinates takes F1
             int version = map.Version;
             Assert.IsTrue(map.Assign(InputAction.Help, 0, v, swap: true).Done);
             Assert.AreEqual(v, map.Get(InputAction.Help, 0));
-            Assert.AreEqual(KeyChord.Parse("F1"), map.Get(InputAction.Fly, 0));
+            Assert.AreEqual(KeyChord.Parse("F1"), map.Get(InputAction.Coordinates, 0));
             Assert.AreNotEqual(version, map.Version);
             Assert.AreEqual(0, map.AllClashes().Count);
-            Assert.IsTrue(map.Pressed(InputAction.Help, new FakeKeys().Press(KeyCodes.Letter('V'))));
+            Assert.IsTrue(map.Pressed(InputAction.Help, new FakeKeys().Press(KeyCodes.Letter('L'))));
 
-            // A key used only where Help isn't live is no clash (X while holding an element)
-            Assert.AreEqual(0, map.FindClashes(InputAction.HoldStepUp, KeyChord.Parse("B")).Count);
         }
 
         [TestMethod]
@@ -450,13 +454,13 @@ namespace BimGo.Tests
             // Comment gun E → F (Gizmo's drop isn't live with the Comment gun: no clash at all)
             Assert.AreEqual(0, map.FindClashes(InputAction.CommentEdit, KeyChord.Parse("F")).Count);
 
-            // Fly (V) → B clashes with Bookmark this view; B would get V back: free for it
-            Assert.IsTrue(map.Assign(InputAction.Fly, 0, KeyChord.Parse("B"), swap: true).Done);
-            Assert.AreEqual(KeyChord.Parse("V"), map.Get(InputAction.AddBookmark, 0));
+            // Coordinates (L) → B clashes with Bookmark this view; B would get L back: free for it
+            Assert.IsTrue(map.Assign(InputAction.Coordinates, 0, KeyChord.Parse("B"), swap: true).Done);
+            Assert.AreEqual(KeyChord.Parse("L"), map.Get(InputAction.AddBookmark, 0));
 
             // Empty slot taking a used key: the other action is left unbound
             Assert.IsTrue(map.Assign(InputAction.MoveForward, 2, KeyChord.Parse("K"), swap: true).Done);
-            Assert.IsTrue(map.IsUnbound(InputAction.Lights));
+            Assert.IsTrue(map.IsUnbound(InputAction.ClashPickPoints));
             Assert.AreEqual(0, map.AllClashes().Count);
 
             // The same chord in another slot of the action moves
@@ -469,13 +473,13 @@ namespace BimGo.Tests
         public void ResetAndClear()
         {
             var map = new KeyMap();
-            Assert.IsTrue(map.Clear(InputAction.Jump, 0));
-            Assert.IsTrue(map.IsUnbound(InputAction.Jump));
-            Assert.AreEqual("unbound", map.Label(InputAction.Jump));
+            Assert.IsTrue(map.Clear(InputAction.ClashFlyUp, 0));
+            Assert.IsTrue(map.IsUnbound(InputAction.ClashFlyUp));
+            Assert.AreEqual("unbound", map.Label(InputAction.ClashFlyUp));
             Assert.IsFalse(map.Clear(InputAction.Back, 0));
-            map.Reset(InputAction.Jump);
-            Assert.AreEqual("Space", map.Label(InputAction.Jump));
-            Assert.IsTrue(map.Assign(InputAction.Jump, 0, KeyChord.Parse("Mouse4"), swap: false).Done);
+            map.Reset(InputAction.ClashFlyUp);
+            Assert.AreEqual("Space", map.Label(InputAction.ClashFlyUp));
+            Assert.IsTrue(map.Assign(InputAction.ClashFlyUp, 0, KeyChord.Parse("Mouse4"), swap: false).Done);
             map.ResetAll();
             Assert.IsTrue(map.AllDefault());
         }
@@ -490,14 +494,14 @@ namespace BimGo.Tests
             var map = new KeyMap();
             Assert.AreEqual(0, map.ToOverrides().Count);
 
-            map.Assign(InputAction.Help, 0, KeyChord.Parse("F2"), swap: false);
+            Assert.IsTrue(map.Assign(InputAction.Help, 0, KeyChord.Parse("F3"), swap: false).Done);
             map.Clear(InputAction.MoveForward, 1);
-            map.Clear(InputAction.Fly, 0);
+            map.Clear(InputAction.Coordinates, 0);
             Dictionary<string, List<string>> overrides = map.ToOverrides();
             Assert.AreEqual(3, overrides.Count);
-            CollectionAssert.AreEqual(new[] { "F2" }, overrides["Help"]);
+            CollectionAssert.AreEqual(new[] { "F3" }, overrides["Help"]);
             CollectionAssert.AreEqual(new[] { "W" }, overrides["MoveForward"]);
-            CollectionAssert.AreEqual(new[] { "" }, overrides["Fly"]);
+            CollectionAssert.AreEqual(new[] { "" }, overrides["Coordinates"]);
 
             // Through settings.json and back
             var settings = new LaunchSettings { KeyBindings = overrides };
@@ -506,10 +510,10 @@ namespace BimGo.Tests
             var problems = new List<string>();
             Assert.AreEqual(3, restored.ApplyOverrides(copy.KeyBindings, problems));
             Assert.AreEqual(0, problems.Count);
-            Assert.AreEqual(KeyChord.Parse("F2"), restored.Primary(InputAction.Help));
+            Assert.AreEqual(KeyChord.Parse("F3"), restored.Primary(InputAction.Help));
             Assert.IsTrue(restored.Get(InputAction.MoveForward, 1).IsEmpty);
-            Assert.IsTrue(restored.IsUnbound(InputAction.Fly));
-            Assert.IsTrue(restored.IsDefault(InputAction.Jump));
+            Assert.IsTrue(restored.IsUnbound(InputAction.Coordinates));
+            Assert.IsTrue(restored.IsDefault(InputAction.ClashFlyUp));
         }
 
         [TestMethod]
@@ -522,13 +526,13 @@ namespace BimGo.Tests
                 ["NoSuchAction"] = new() { "F2" },
                 ["Back"] = new() { "F2" },
                 ["Help"] = new() { "Ctrl+Nope" },
-                ["Jump"] = new() { "Esc", "Mouse4" },
+                ["ClashFlyUp"] = new() { "Esc", "Mouse4" },
                 ["Run"] = new() { "WheelUp" }
             };
             Assert.AreEqual(2, map.ApplyOverrides(overrides, problems));
             Assert.AreEqual(5, problems.Count);
             Assert.AreEqual(KeyChord.Parse("F1"), map.Primary(InputAction.Help));
-            Assert.AreEqual(KeyChord.Parse("Mouse4"), map.Primary(InputAction.Jump));
+            Assert.AreEqual(KeyChord.Parse("Mouse4"), map.Primary(InputAction.ClashFlyUp));
             Assert.IsTrue(map.IsUnbound(InputAction.Run));
             Assert.AreEqual(KeyChord.Parse("Esc"), map.Primary(InputAction.Back));
         }
@@ -543,7 +547,7 @@ namespace BimGo.Tests
                     [" Help "] = new() { " F2 ", null, "F3", "F4" },
                     ["Help"] = new() { "F9" },
                     [""] = new() { "F5" },
-                    ["Fly"] = null
+                    ["Coordinates"] = null
                 }
             };
             settings.Sanitise();
@@ -559,215 +563,55 @@ namespace BimGo.Tests
         public void KeymapFile_RoundTrips()
         {
             var map = new KeyMap();
-            map.Assign(InputAction.Jump, 1, KeyChord.Parse("Mouse4"), swap: false);
-            map.Assign(InputAction.SunEarlier, 0, KeyChord.Parse("Ctrl+["), swap: false);
+            map.Assign(InputAction.ClashFlyUp, 1, KeyChord.Parse("Mouse4"), swap: false);
+            map.Assign(InputAction.ClashNext, 0, KeyChord.Parse("Ctrl+."), swap: false);
             string json = map.Export("BimGo test");
             StringAssert.Contains(json, KeyMap.FILE_FORMAT);
-            StringAssert.Contains(json, "\"Ctrl+[\"");
+            StringAssert.Contains(json, "\"Ctrl+.\"");
+            Assert.IsFalse(json.Contains("\"pad\"", StringComparison.OrdinalIgnoreCase));
 
             var other = new KeyMap();
-            other.Assign(InputAction.Help, 0, KeyChord.Parse("F2"), swap: false); // the file names Help: back to F1
+            Assert.IsTrue(other.Assign(InputAction.Help, 0, KeyChord.Parse("F3"), swap: false).Done); // the file names Help: back to F1
             KeymapImport result = other.Import(json);
             Assert.IsTrue(result.Valid);
             Assert.AreEqual(0, result.Problems.Count);
             Assert.AreEqual(0, result.Clashes);
-            Assert.AreEqual(KeyChord.Parse("Mouse4"), other.Get(InputAction.Jump, 1));
-            Assert.AreEqual(KeyChord.Parse("Ctrl+["), other.Primary(InputAction.SunEarlier));
+            Assert.AreEqual(KeyChord.Parse("Mouse4"), other.Get(InputAction.ClashFlyUp, 1));
+            Assert.AreEqual(KeyChord.Parse("Ctrl+."), other.Primary(InputAction.ClashNext));
             Assert.AreEqual(KeyChord.Parse("F1"), other.Primary(InputAction.Help));
             CollectionAssert.AreEquivalent(map.ToOverrides().Keys.ToList(), other.ToOverrides().Keys.ToList());
+
+            var oldFormat = new KeyMap();
+            KeymapImport oldImport = oldFormat.Import("{\"format\":\"bimgo-keymap\",\"version\":1,\"bindings\":{\"Coordinates\":[\"J\"]},\"pad\":{\"Coordinates\":\"PadY\"}}");
+            Assert.IsTrue(oldImport.Valid);
+            Assert.AreEqual(KeyChord.Parse("J"), oldFormat.Primary(InputAction.Coordinates));
+            Assert.IsFalse(oldFormat.Export("test").Contains("\"pad\"", StringComparison.OrdinalIgnoreCase));
         }
 
         [TestMethod]
         public void KeymapFile_RefusesOtherFiles()
         {
             var map = new KeyMap();
-            map.Assign(InputAction.Help, 0, KeyChord.Parse("F2"), swap: false);
+            Assert.IsTrue(map.Assign(InputAction.Help, 0, KeyChord.Parse("F3"), swap: false).Done);
             Assert.IsFalse(map.Import("{ \"format\": \"something-else\" }").Valid);
             Assert.IsFalse(map.Import("not json").Valid);
             Assert.IsFalse(map.Import("{ \"format\": \"bimgo-keymap\", \"version\": 99, \"bindings\": {} }").Valid);
-            Assert.AreEqual(KeyChord.Parse("F2"), map.Primary(InputAction.Help)); // nothing changed
+            Assert.AreEqual(KeyChord.Parse("F3"), map.Primary(InputAction.Help)); // nothing changed
 
             // A file with a clash imports, and reports it
-            KeymapImport clash = map.Import("{ \"format\": \"bimgo-keymap\", \"version\": 1, \"bindings\": { \"Help\": [\"V\"] } }");
+            KeymapImport clash = map.Import("{ \"format\": \"bimgo-keymap\", \"version\": 1, \"bindings\": { \"Help\": [\"L\"] } }");
             Assert.IsTrue(clash.Valid);
             Assert.AreEqual(1, clash.Clashes);
-            Assert.IsTrue(map.HasClash(InputAction.Fly));
+            Assert.IsTrue(map.HasClash(InputAction.Coordinates));
         }
 
         #endregion
 
         #region Hotkey review (polish round P-B)
 
-        /// <summary>
-        /// Every rebindable default as it was before P-B (controls defaults version 0): action id = keys (joined by
-        /// " &amp; ") | gamepad. Frozen: the changed-defaults table is checked against it. A later version that changes
-        /// defaults adds its own snapshot, or checks only its own table rows.
-        /// </summary>
-        private static readonly string[] DEFAULTS_V0 =
-        {
-            "Help=F1|PadLB+PadBack",
-            "Fullscreen=F11|",
-            "Screenshot=F12|",
-            "HideUi=U|",
-            "Minimap=Tab|PadBack",
-            "Refresh=F5|",
-            "Save=Ctrl+S|",
-            "SaveAs=Ctrl+Shift+S|",
-            "Undo=Ctrl+Z|",
-            "Redo=Ctrl+Y & Ctrl+Shift+Z|",
-            "MoveForward=W & Up|PadLSUp",
-            "MoveBack=S & Down|PadLSDown",
-            "MoveLeft=A & Left|PadLSLeft",
-            "MoveRight=D & Right|PadLSRight",
-            "Jump=Space|PadA",
-            "Run=Shift|PadLS",
-            "Crouch=Ctrl|PadB",
-            "Fly=V|PadY",
-            "LevelUp=PageUp|PadUp",
-            "LevelDown=PageDown|PadDown",
-            "GoHome=H|PadLB+PadLeft",
-            "SetHome=Shift+H|",
-            "FindRoom=Ctrl+F|",
-            "LookUp=|PadRSUp",
-            "LookDown=|PadRSDown",
-            "LookLeft=|PadRSLeft",
-            "LookRight=|PadRSRight",
-            "Gun1=1|",
-            "Gun2=2|",
-            "Gun3=3|",
-            "Gun4=4|",
-            "Gun5=5|",
-            "Gun6=6|",
-            "Gun7=7|",
-            "Gun8=8|",
-            "Gun9=9|",
-            "PreviousGun=Shift+WheelUp|",
-            "NextGun=Shift+WheelDown|",
-            "GunPrimary=LMB|PadRT",
-            "GunSecondary=RMB|PadLT",
-            "ClearMarkers=X|PadRB+PadX",
-            "GunWheel=MMB|PadRS",
-            "GunModePrevious=WheelUp|",
-            "GunModeNext=WheelDown|",
-            "Unarmed=0|PadRB+PadB",
-            "AddBookmark=B|",
-            "Bookmark1=Shift+1|",
-            "Bookmark2=Shift+2|",
-            "Bookmark3=Shift+3|",
-            "Bookmark4=Shift+4|",
-            "Bookmark5=Shift+5|",
-            "Bookmark6=Shift+6|",
-            "Bookmark7=Shift+7|",
-            "Bookmark8=Shift+8|",
-            "Bookmark9=Shift+9|",
-            "Coordinates=L|PadLB+PadRight",
-            "Lights=K|PadLB+PadDown",
-            "Shadows=O|PadLB+PadUp",
-            "SunPanel=Shift+O|PadRB+PadRight",
-            "SunEarlier=[|PadLeft",
-            "SunEarlierFine=Shift+[|",
-            "SunLater=]|PadRight",
-            "SunLaterFine=Shift+]|",
-            "SunStudy=J|PadRB+PadLeft",
-            "PhotoMode=M|PadRB+PadUp",
-            "SectionBox=P|PadRB+PadDown",
-            "SectionPlane=Shift+P|",
-            "SectionClear=Ctrl+P|",
-            "ClashMode=Y|",
-            "GridsPanel=Shift+G|",
-            "GridsCycle=C|",
-            "ColourProfile=Shift+C|",
-            "ScanSelectInRevit=R|",
-            "ScanHide=I|PadX",
-            "ScanIsolate=Shift+I|PadLB+PadX",
-            "MeasureNormal=N|PadX",
-            "CommentEdit=E|",
-            "DemolishMode=T|PadX",
-            "GizmoSnap=G|PadLB+PadX",
-            "GizmoDrop=F|PadX",
-            "HoldUp=E|PadUp",
-            "HoldDown=Q|PadDown",
-            "HoldRotate=R|PadY",
-            "HoldStepDown=Z|PadLeft",
-            "HoldStepUp=X|PadRight",
-            "HoldFine=Shift|PadRS",
-            "HoldSnapInvert=Ctrl|",
-            "MarkupArrow=A|",
-            "MarkupBox=R|",
-            "MarkupEllipse=E|",
-            "MarkupPen=P|",
-            "MarkupText=T|",
-            "MarkupColour1=1|",
-            "MarkupColour2=2|",
-            "MarkupColour3=3|",
-            "MarkupColour4=4|",
-            "MarkupColour5=5|",
-            "MarkupUndo=Ctrl+Z|",
-            "MarkupRedo=Ctrl+Y & Ctrl+Shift+Z|",
-            "MarkupSave=Enter|",
-            "SectionFreeDrag=Shift|",
-            "PhotoTake=Enter|PadRT",
-            "SunPlay=Space|",
-            "TourPause=Space|PadA",
-            "TourNext=Right & PageDown & LMB|PadRight",
-            "TourPrevious=Left & PageUp & RMB|PadLeft",
-            "ClashNext=.|PadRight",
-            "ClashPrevious=,|PadLeft",
-            "ClashFrame=Enter|PadY",
-            "ClashStatusNew=1|",
-            "ClashStatusActive=2|",
-            "ClashStatusReviewed=3|",
-            "ClashStatusApproved=4|",
-            "ClashStatusResolved=5|",
-            "ClashSelectInRevit=R|PadX",
-            "ClashFlyUp=Space & E|PadRT",
-            "ClashFlyDown=Ctrl & Q|PadLT",
-            "ClashView=G|PadUp",
-            "ClashSectionToggle=B|PadDown",
-            "ClashSelectAll=Ctrl+A|PadRB+PadX",
-            "ClashPictures=P|PadBack",
-            "ClashGroup=Ctrl+G|",
-            "ClashUngroup=Ctrl+Shift+G|",
-            "MenuPreview=Tab|PadY"
-
-        };
-
-        private static Dictionary<string, (KeyChord[] Keys, KeyChord Pad)> ParseSnapshot(string[] lines)
-        {
-            var snapshot = new Dictionary<string, (KeyChord[], KeyChord)>(StringComparer.Ordinal);
-            foreach (string line in lines)
-            {
-                int eq = line.IndexOf('=');
-                int bar = line.LastIndexOf('|');
-                string id = line.Substring(0, eq);
-                string[] keys = line.Substring(eq + 1, bar - eq - 1).Split(" & ", StringSplitOptions.RemoveEmptyEntries);
-                string pad = line.Substring(bar + 1);
-                snapshot[id] = (keys.Select(KeyChord.Parse).ToArray(), pad.Length == 0 ? KeyChord.None : KeyChord.Parse(pad));
-            }
-            return snapshot;
-        }
-
         [TestMethod]
-        public void DefaultsChanges_MatchTheDefaults()
+        public void DefaultsChanges_ReferenceCurrentActionsAndVersions()
         {
-            Dictionary<string, (KeyChord[] Keys, KeyChord Pad)> v0 = ParseSnapshot(DEFAULTS_V0);
-
-            // No id from version 0 was renamed or dropped (settings and keymap files store them)
-            foreach (string id in v0.Keys) { Assert.AreNotEqual(InputAction.None, InputCatalog.FromId(id), $"{id} is gone"); }
-
-            foreach (ActionDef def in InputCatalog.All)
-            {
-                if (def.IsFixed) { continue; }
-                DefaultsChange[] changes = InputCatalog.DefaultsChanges.Where(c => c.Action == def.Action).ToArray();
-                if (!v0.TryGetValue(def.Id, out (KeyChord[] Keys, KeyChord Pad) old))
-                {
-                    Assert.IsTrue(changes.Any(c => c.Added), $"{def.Action} is new since version 0 but not in the table as added");
-                    continue;
-                }
-                bool differs = !old.Keys.SequenceEqual(def.Defaults) || old.Pad != def.PadDefault;
-                Assert.AreEqual(differs, changes.Any(c => !c.Added), $"{def.Action}: the table and the defaults disagree");
-                Assert.IsFalse(changes.Any(c => c.Added), $"{def.Action} existed in version 0, so it isn't new");
-            }
             foreach (DefaultsChange change in InputCatalog.DefaultsChanges)
             {
                 Assert.IsNotNull(InputCatalog.Get(change.Action), $"{change.Action} isn't in the catalogue");
@@ -795,15 +639,15 @@ namespace BimGo.Tests
                     {
                         Assert.IsTrue(situation.Contains(action), $"{situation.Name}: “{entry.Label}” shows {action}, which isn't live there");
                     }
-                    Assert.IsTrue(map.HelpKeys(entry).Length > 0 || map.HelpPad(entry).Length > 0, $"{situation.Name}: “{entry.Label}” has no default key");
+                    Assert.IsTrue(map.HelpKeys(entry).Length > 0, $"{situation.Name}: “{entry.Label}” has no default key");
                 }
             }
             foreach (string name in new[]
             {
-                InputCatalog.SIT_WALKING, InputCatalog.SIT_SCAN, InputCatalog.SIT_MEASURE, InputCatalog.SIT_COMMENT, InputCatalog.SIT_DEMOLISH,
-                InputCatalog.SIT_GIZMO, InputCatalog.SIT_HOLDING, InputCatalog.SIT_MARKUP, InputCatalog.SIT_SECTION, InputCatalog.SIT_PHOTO,
-                InputCatalog.SIT_SUN_PANEL, InputCatalog.SIT_STUDY, InputCatalog.SIT_TOUR, InputCatalog.SIT_CLASHES, InputCatalog.SIT_GRIDS,
-                InputCatalog.SIT_VIDEO, InputCatalog.SIT_START, InputCatalog.SIT_PAUSE, InputCatalog.SIT_PATH, InputCatalog.SIT_KIOSK
+                InputCatalog.SIT_WALKING, InputCatalog.SIT_SCAN, InputCatalog.SIT_MEASURE, InputCatalog.SIT_COMMENT,
+                InputCatalog.SIT_MARKUP, InputCatalog.SIT_SECTION,
+                InputCatalog.SIT_CLASHES, InputCatalog.SIT_GRIDS,
+                InputCatalog.SIT_START, InputCatalog.SIT_PAUSE
             })
             {
                 Assert.IsNotNull(InputCatalog.Situation(name), $"no situation called {name}");
@@ -811,27 +655,23 @@ namespace BimGo.Tests
         }
 
         [TestMethod]
-        public void Help_KeyAndGamepadText()
+        public void Help_KeyText()
         {
             var map = new KeyMap();
             InputSituation walking = InputCatalog.Situation(InputCatalog.SIT_WALKING);
             HelpEntry move = walking.Help.First(e => e.Label == "Move");
             Assert.AreEqual("WASD", map.HelpKeys(move));
-            Assert.AreEqual("LS", map.HelpPad(move));
             HelpEntry guns = walking.Help.First(e => e.Actions.Contains(InputAction.Gun1));
             Assert.AreEqual("1 · 2 · 4", map.HelpKeys(guns));
-            Assert.AreEqual(string.Empty, map.HelpPad(guns));
             Assert.AreEqual("RMB · MMB · wheel", map.HelpKeys(walking.Help.First(e => e.Label == "Orbit · pan · zoom")));
 
             InputSituation clashes = InputCatalog.Situation(InputCatalog.SIT_CLASHES);
             HelpEntry status = clashes.Help.First(e => e.Actions.Contains(InputAction.ClashStatusNew));
             Assert.AreEqual("1–5", map.HelpKeys(status));
-            Assert.AreEqual("LB+A", map.HelpPad(status));
             HelpEntry step = clashes.Help.First(e => e.Actions.Contains(InputAction.ClashNext));
-            Assert.AreEqual("D-pad ← · →", map.HelpPad(step));
+            Assert.IsTrue(map.HelpKeys(step).Length > 0);
             HelpEntry group = clashes.Help.First(e => e.Actions.Contains(InputAction.ClashGroup));
             Assert.AreEqual("CTRL+G · CTRL+SHIFT+G", map.HelpKeys(group));
-            Assert.AreEqual("RB+A · RB+B", map.HelpPad(group));
 
             // It follows rebinds
             map.Assign(InputAction.ClashPickPoints, 0, KeyChord.Parse("F7"), swap: false);
@@ -839,104 +679,46 @@ namespace BimGo.Tests
         }
 
         [TestMethod]
-        public void Kiosk_ExitIsHeldModifiedAndOnlyInKiosk()
-        {
-            // Round Z-C: Ctrl+Shift+Q, held (so a visitor mashing keys doesn't leave), live only in kiosk mode
-            ActionDef exit = InputCatalog.Get(InputAction.KioskExit);
-            Assert.IsNotNull(exit);
-            Assert.AreEqual(InputContext.Kiosk, exit.Context);
-            Assert.AreEqual(ActionKind.Hold, exit.Kind);
-            Assert.AreEqual(KeyChord.Parse("Ctrl+Shift+Q"), new KeyMap().Primary(InputAction.KioskExit));
-            Assert.IsTrue(InputCatalog.KIOSK_EXIT_HOLD_SECONDS >= 1f);
-
-            InputSituation kiosk = InputCatalog.Situation(InputCatalog.SIT_KIOSK);
-            Assert.IsNotNull(kiosk);
-            foreach (InputSituation other in InputCatalog.Situations)
-            {
-                if (!ReferenceEquals(other, kiosk)) { Assert.IsFalse(other.Contains(InputAction.KioskExit), $"KioskExit is live in {other.Name}"); }
-            }
-
-            // Visitors walk, fly and look; nothing that edits, saves or opens a panel is live there
-            foreach (InputAction action in new[] { InputAction.MoveForward, InputAction.Fly, InputAction.Jump, InputAction.Run, InputAction.LookLeft })
-            {
-                Assert.IsTrue(kiosk.Contains(action), $"{action} should be live in kiosk mode");
-            }
-            foreach (InputAction action in new[] { InputAction.Save, InputAction.Help, InputAction.Gun1, InputAction.GunPrimary, InputAction.HideUi,
-                InputAction.MediaPanel, InputAction.Fullscreen, InputAction.AddBookmark, InputAction.Undo })
-            {
-                Assert.IsFalse(kiosk.Contains(action), $"{action} should not be live in kiosk mode");
-            }
-            Assert.AreEqual("Kiosk mode", InputCatalog.ContextName(InputContext.Kiosk));
-        }
-
-        [TestMethod]
-        public void PathEditor_KeysLiveOnlyInTheEditor()
-        {
-            InputSituation path = InputCatalog.Situation(InputCatalog.SIT_PATH);
-            Assert.IsNotNull(path);
-            foreach (InputAction action in new[] { InputAction.PathAddKey, InputAction.PathDeleteKey, InputAction.PathPreview, InputAction.PathPreviousKey, InputAction.PathNextKey })
-            {
-                Assert.IsTrue(path.Contains(action), $"{action}");
-                Assert.AreEqual(InputContext.PathEditor, InputCatalog.Get(action).Context);
-                foreach (InputSituation other in InputCatalog.Situations)
-                {
-                    if (!ReferenceEquals(other, path)) { Assert.IsFalse(other.Contains(action), $"{action} is live in {other.Name}"); }
-                }
-            }
-            var map = new KeyMap();
-            Assert.AreEqual(KeyChord.Parse("K"), map.Primary(InputAction.PathAddKey));
-            Assert.AreEqual(KeyChord.Parse("Delete"), map.Primary(InputAction.PathDeleteKey));
-            Assert.AreEqual(KeyChord.Parse("Space"), map.Primary(InputAction.PathPreview));
-            Assert.AreEqual(KeyChord.Parse("Left"), map.Primary(InputAction.PathPreviousKey));
-            Assert.AreEqual(KeyChord.Parse("Right"), map.Primary(InputAction.PathNextKey));
-            foreach (InputAction action in new[] { InputAction.PathAddKey, InputAction.PathPreview, InputAction.PathPreviousKey })
-            {
-                Assert.AreEqual(0, map.FindClashes(action, map.Primary(action)).Count, $"{action} clashes");
-            }
-            Assert.AreEqual("Path editor", InputCatalog.ContextName(InputContext.PathEditor));
-        }
-
-        [TestMethod]
-        public void Review_PickPointsAndChords()
+        public void Review_PickPointsUsesKeyboardBinding()
         {
             var map = new KeyMap();
             ushort k = KeyCodes.Letter('K');
 
-            // K: pick points in clash mode, artificial lights walking (never live together)
+            // K: pick points in clash mode
             Assert.AreEqual(KeyChord.Parse("K"), map.Primary(InputAction.ClashPickPoints));
-            Assert.IsFalse(InputCatalog.LiveTogether(InputAction.ClashPickPoints, InputAction.Lights));
+            Assert.IsFalse(InputCatalog.LiveTogether(InputAction.ClashPickPoints, InputAction.Coordinates));
             Assert.IsTrue(map.Pressed(InputAction.ClashPickPoints, new FakeKeys().Press(k)));
 
-            // Clash mode: RB+A groups, RB+B ungroups (B alone stays back), LB+A the next status
-            FakeKeys rbA = new FakeKeys().Hold(KeyCodes.PAD_RB).Press(KeyCodes.PAD_A);
-            Assert.IsTrue(map.Pressed(InputAction.ClashGroup, rbA));
-            FakeKeys rbB = new FakeKeys().Hold(KeyCodes.PAD_RB).Press(KeyCodes.PAD_B);
-            Assert.IsTrue(map.Pressed(InputAction.ClashUngroup, rbB));
-            Assert.IsFalse(map.Pressed(InputAction.PadMenuBack, rbB), "RB+B is a chord in clash mode, not back");
-            Assert.IsTrue(map.Pressed(InputAction.PadMenuBack, new FakeKeys().Press(KeyCodes.PAD_B)));
-            Assert.IsTrue(map.Pressed(InputAction.ClashStatusCycle, new FakeKeys().Hold(KeyCodes.PAD_LB).Press(KeyCodes.PAD_A)));
+        }
 
-            // Walking: LB+A bookmarks (not a jump press), LB+Y / RB+Y grids / colour profile (not fly), RB+Back clash mode
-            FakeKeys lbA = new FakeKeys().Hold(KeyCodes.PAD_LB).Press(KeyCodes.PAD_A);
-            Assert.IsTrue(map.Pressed(InputAction.AddBookmark, lbA));
-            Assert.IsFalse(map.Pressed(InputAction.Jump, lbA));
-            Assert.IsTrue(map.Pressed(InputAction.GridsCycle, new FakeKeys().Hold(KeyCodes.PAD_LB).Press(KeyCodes.PAD_Y)));
-            Assert.IsTrue(map.Pressed(InputAction.ColourProfile, new FakeKeys().Hold(KeyCodes.PAD_RB).Press(KeyCodes.PAD_Y)));
-            Assert.IsFalse(map.Pressed(InputAction.Fly, new FakeKeys().Hold(KeyCodes.PAD_RB).Press(KeyCodes.PAD_Y)));
-            FakeKeys rbBack = new FakeKeys().Hold(KeyCodes.PAD_RB).Press(KeyCodes.PAD_BACK);
-            Assert.IsTrue(map.Pressed(InputAction.ClashMode, rbBack));
-            Assert.IsFalse(map.Pressed(InputAction.Minimap, rbBack));
-            Assert.IsFalse(map.Pressed(InputAction.ClashPictures, rbBack));
-
-            // Every action named in the review now has a gamepad binding
-            foreach (InputAction action in new[]
+        [TestMethod]
+        public void RetainedToolIds_KeepTheirKeyboardBindingsAndRetiredIdsAreUnknown()
+        {
+            var map = new KeyMap();
+            Assert.AreEqual(KeyChord.Parse("1"), map.Primary(InputCatalog.GunAction(0)));
+            Assert.AreEqual(KeyChord.Parse("2"), map.Primary(InputCatalog.GunAction(1)));
+            Assert.AreEqual(KeyChord.Parse("4"), map.Primary(InputCatalog.GunAction(2)));
+            Assert.AreEqual(InputAction.Gun1, InputCatalog.FromId("Gun1"));
+            Assert.AreEqual(InputAction.Gun2, InputCatalog.FromId("Gun2"));
+            Assert.AreEqual(InputAction.Gun4, InputCatalog.FromId("Gun4"));
+            foreach (string removed in new[] { "Gun3", "Gun5", "PreviousGun", "NextGun", "GunModePrevious", "GunModeNext", "GunWheel" })
             {
-                InputAction.AddBookmark, InputAction.ClashMode, InputAction.GridsPanel, InputAction.GridsCycle, InputAction.ColourProfile,
-                InputAction.ClashGroup, InputAction.ClashUngroup, InputAction.ClashStatusCycle
-            })
-            {
-                Assert.IsFalse(map.PadChord(action).IsEmpty, $"{action} has no gamepad binding");
+                Assert.AreEqual(InputAction.None, InputCatalog.FromId(removed), $"{removed} must not remain a registered action");
             }
+
+            var settings = new LaunchSettings
+            {
+                KeyBindings = new Dictionary<string, List<string>>
+                {
+                    ["Gun1"] = new() { "F6" }, ["Gun2"] = new() { "F7" }, ["Gun4"] = new() { "F8" },
+                    ["Gun3"] = new() { "F9" }, ["Gun5"] = new() { "F10" }
+                }
+            };
+            var restored = new KeyMap();
+            Assert.AreEqual(3, restored.ApplyOverrides(settings.KeyBindings));
+            Assert.AreEqual(KeyChord.Parse("F6"), restored.Primary(InputAction.Gun1));
+            Assert.AreEqual(KeyChord.Parse("F7"), restored.Primary(InputAction.Gun2));
+            Assert.AreEqual(KeyChord.Parse("F8"), restored.Primary(InputAction.Gun4));
         }
 
         [TestMethod]
@@ -958,16 +740,13 @@ namespace BimGo.Tests
         {
             var map = new KeyMap();
             Assert.AreEqual("WASD", map.DescribeJoined(" ", true, InputAction.MoveForward, InputAction.MoveLeft, InputAction.MoveBack, InputAction.MoveRight));
-            Assert.AreEqual("Ctrl+S · Z · Y", map.DescribeJoined(" · ", false, InputAction.Save, InputAction.Undo, InputAction.Redo));
-            Assert.AreEqual("Wheel", map.DescribeJoined(" · ", false, InputAction.GunModePrevious, InputAction.GunModeNext));
-            Assert.AreEqual("Shift+Wheel up · Wheel down", map.DescribeJoined(" · ", false, InputAction.PreviousGun, InputAction.NextGun), "shared modifier shown once");
-            Assert.AreEqual("1–9", map.DescribeRange(InputAction.Gun1, 9));
+            Assert.AreEqual("Ctrl+S", map.DescribeJoined(" · ", false, InputAction.Save));
+            Assert.AreEqual("1–5", map.DescribeRange(InputAction.ClashStatusNew, 5));
             Assert.AreEqual("Shift+1–9", map.DescribeRange(InputAction.Bookmark1, 9));
-            Assert.AreEqual("Shift", map.DescribeModifierVariant(InputAction.SunEarlier, InputAction.SunEarlierFine));
             Assert.AreEqual("W / ↑", map.AllLabels(InputAction.MoveForward));
 
-            map.Assign(InputAction.Gun5, 0, KeyChord.Parse("F7"), swap: false);
-            Assert.AreEqual("1 2 3 4 F7 6 7 8 9", map.DescribeRange(InputAction.Gun1, 9));
+            map.Assign(InputAction.ClashStatusResolved, 0, KeyChord.Parse("F7"), swap: false);
+            Assert.AreEqual("1 2 3 4 F7", map.DescribeRange(InputAction.ClashStatusNew, 5));
             map.Assign(InputAction.MoveLeft, 0, KeyChord.Parse("Ctrl+J"), swap: false);
             Assert.AreEqual("W Ctrl+J S D", map.DescribeJoined(" ", true, InputAction.MoveForward, InputAction.MoveLeft, InputAction.MoveBack, InputAction.MoveRight));
         }

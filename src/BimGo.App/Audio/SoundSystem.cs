@@ -11,8 +11,6 @@ namespace BimGo.Audio
     {
         ScanLock,
         Click,
-        PortalBlue,
-        PortalRed,
         Teleport,
         CommentPlace,
         Remove,
@@ -20,8 +18,6 @@ namespace BimGo.Audio
         UiClick,
         Blink,
         Prime,
-        Demolish,
-        Grab,
         Commit,
         Count
     }
@@ -136,16 +132,12 @@ namespace BimGo.Audio
             {
                 SoundId.ScanLock => 0.09f,
                 SoundId.Click => 0.035f,
-                SoundId.PortalBlue => 0.28f,
-                SoundId.PortalRed => 0.28f,
                 SoundId.Teleport => 0.42f,
                 SoundId.CommentPlace => 0.24f,
                 SoundId.Remove => 0.12f,
                 SoundId.Error => 0.14f,
                 SoundId.Blink => 0.22f,
                 SoundId.Prime => 0.16f,
-                SoundId.Demolish => 0.45f,
-                SoundId.Grab => 0.12f,
                 SoundId.Commit => 0.2f,
                 _ => 0.02f
             };
@@ -174,18 +166,6 @@ namespace BimGo.Audio
                         phase += MathF.Tau * 1600f / SAMPLE_RATE;
                         sample = MathF.Sin(phase) * (1f - u) * 0.7f;
                         break;
-
-                    case SoundId.PortalBlue:
-                    case SoundId.PortalRed:
-                    {
-                        float f0 = sound == SoundId.PortalBlue ? 320f : 900f;
-                        float f1 = sound == SoundId.PortalBlue ? 900f : 320f;
-                        float f = f0 + (f1 - f0) * u + MathF.Sin(t * 60f) * 25f;
-                        phase += MathF.Tau * f / SAMPLE_RATE;
-                        phase2 += MathF.Tau * f * 1.5f / SAMPLE_RATE;
-                        sample = (MathF.Sin(phase) * 0.45f + MathF.Sin(phase2) * 0.2f) * (1f - u * 0.6f);
-                        break;
-                    }
 
                     case SoundId.Teleport:
                     {
@@ -226,22 +206,6 @@ namespace BimGo.Audio
                         // Two-tone warning beep
                         phase += MathF.Tau * (u < 0.5f ? 520f : 390f) / SAMPLE_RATE;
                         sample = MathF.Sign(MathF.Sin(phase)) * 0.18f + MathF.Sin(phase) * 0.2f;
-                        break;
-
-                    case SoundId.Demolish:
-                    {
-                        // Low thump plus decaying rubble noise
-                        float noise = (float)(random.NextDouble() * 2.0 - 1.0);
-                        lowpass += (noise - lowpass) * 0.12f;
-                        phase += MathF.Tau * (90f - 50f * u) / SAMPLE_RATE;
-                        float decay = MathF.Exp(-5f * u);
-                        sample = (MathF.Sin(phase) * 0.7f + lowpass * 0.8f) * decay;
-                        break;
-                    }
-
-                    case SoundId.Grab:
-                        phase += MathF.Tau * (600f + 300f * u) / SAMPLE_RATE;
-                        sample = MathF.Sin(phase) * 0.45f * (1f - u);
                         break;
 
                     case SoundId.Commit:

@@ -198,9 +198,7 @@ namespace BimGo.Game
             _clashMenuLook = false;
         }
 
-        private float ReviewEyeOffset => _player.Controller.HoldCrouch && !_player.Flying
-            ? _player.Controller.CrouchEye : _player.Controller.StandEye;
-        private Vector3 PlayerEye => _player.Feet + Vector3.UnitZ * ReviewEyeOffset;
+        private Vector3 PlayerEye => _player.Feet + Vector3.UnitZ * Player.EYE_HEIGHT;
 
         private bool ReviewNavigationBlocked(Vector2 mouse)
         {
@@ -281,7 +279,7 @@ namespace BimGo.Game
 
             float forwardAxis = input.Axis(InputAction.MoveForward) - input.Axis(InputAction.MoveBack);
             float sideAxis = input.Axis(InputAction.MoveRight) - input.Axis(InputAction.MoveLeft);
-            float verticalAxis = _clashModeOn ? input.Axis(InputAction.ClashFlyUp) - input.Axis(InputAction.ClashFlyDown) : 0f;
+            float verticalAxis = input.Axis(InputAction.ClashFlyUp) - input.Axis(InputAction.ClashFlyDown);
             Vector3 move = ReviewForward(yaw, pitch) * forwardAxis + ReviewRight(yaw) * sideAxis + Vector3.UnitZ * verticalAxis;
             if (move.LengthSquared() > 1f) { move = Vector3.Normalize(move); }
             if (move.LengthSquared() > 0f)
@@ -332,7 +330,7 @@ namespace BimGo.Game
 
         private void SetReviewCameraPose(Vector3 eye, float yaw, float pitch)
         {
-            _player.TeleportTo(eye - Vector3.UnitZ * ReviewEyeOffset, yaw, pitch);
+            _player.TeleportTo(eye - Vector3.UnitZ * Player.EYE_HEIGHT, yaw, pitch);
         }
 
         private void FitReviewView()

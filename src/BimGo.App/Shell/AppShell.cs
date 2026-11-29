@@ -11,7 +11,7 @@ namespace BimGo.Shell
 {
     /// <summary>
     /// The app: one window that alternates between the home screen and walkthroughs, all on the main thread.
-    /// A walkthrough runs on a .bimgo file (edits go to its journal) or on a live Revit session (edits go to Revit).
+    /// A walkthrough runs on a .bimgo file or on a live Revit session.
     ///
     /// Closing the window quits (after any unsaved-changes prompt); Close model returns to the home screen.
     /// While walking: dropped / double-clicked files are queued until the model is closed; a Go from Revit asks
@@ -114,7 +114,7 @@ namespace BimGo.Shell
 
             var options = new SessionOptions
             {
-                Source = new FileEditSource(document.Scene, Path.GetFileName(document.Path)),
+                Source = new FileModelSource(Path.GetFileName(document.Path)),
                 Document = document,
                 InApp = true,
                 Writer = Writer,

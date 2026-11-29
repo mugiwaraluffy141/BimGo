@@ -30,7 +30,7 @@ namespace BimGo.Platform
         public static void Read(LaunchSettings settings)
         {
             var problems = new List<string>();
-            int applied = Map.ApplyOverrides(settings?.KeyBindings, problems, settings?.PadBindings);
+            int applied = Map.ApplyOverrides(settings?.KeyBindings, problems);
             if (applied > 0) { Utilities.Log_Utils.Write($"Key bindings: {applied} action{(applied == 1 ? string.Empty : "s")} changed from the defaults."); }
             foreach (string problem in problems) { Utilities.Log_Utils.Write($"Key bindings: skipped {problem}."); }
             int clashes = Map.AllClashes().Count;
@@ -120,9 +120,7 @@ namespace BimGo.Platform
         {
             if (settings == null) { return; }
             settings.KeyBindings = Map.ToOverrides();
-            settings.PadBindings = Map.ToPadOverrides();
             if (_seenVersion >= 0) { settings.ControlsDefaultsVersion = _seenVersion; } // P-B
-            Gamepad.Write(settings);
         }
 
         /// <summary>

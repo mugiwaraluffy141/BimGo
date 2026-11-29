@@ -4,7 +4,7 @@ namespace BimGo.Platform
     /// <summary>
     /// Hint text that names keys (input round B2): built from the current bindings (<see cref="Hotkeys.Label"/>) and
     /// cached until a binding changes, so panels drawn every frame don't allocate and always show the user's keys.
-    /// Create once (a field) with the text builder: <c>new KeyHint(() => $"{Hotkeys.Label(InputAction.GizmoSnap)} snap")</c>.
+    /// Create once (a field) with the text builder: <c>new KeyHint(() => Hotkeys.Label(InputAction.Refresh))</c>.
     /// </summary>
     internal sealed class KeyHint
     {

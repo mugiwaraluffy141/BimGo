@@ -16,7 +16,7 @@ namespace BimGo.Rendering
     {
         #region Fields
 
-        /// <summary>Texture unit of the profile texture (free: shadows 1–2, AO / glow 3–4, light shadows 5, materials 6–10, probes 11–13, grass 14).</summary>
+        /// <summary>Texture unit of the profile texture (free: AO 3, materials 6–10).</summary>
         public const int PROFILE_UNIT = 15;
 
         /// <summary>Opacity of ghosted elements (as the clash view's ghost).</summary>
@@ -29,7 +29,7 @@ namespace BimGo.Rendering
 
         /// <summary>
         /// Shows the uploaded profile in the scene passes (the session sets it each frame: the profile is on, and the
-        /// view is one that shows it). Reflection probe captures always draw without it.
+        /// view is one that shows it).
         /// </summary>
         public bool ProfileOn { get; set; }
 
@@ -132,13 +132,10 @@ namespace BimGo.Rendering
                 {
                     Gl.BufferData(Gl.ARRAY_BUFFER, (nint)perVertex.Length * sizeof(float), data, Gl.STATIC_DRAW);
                 }
-                foreach (uint vao in new[] { _vao, _dynamicVao })
-                {
-                    Gl.BindVertexArray(vao);
-                    Gl.BindBuffer(Gl.ARRAY_BUFFER, _elementVbo);
-                    Gl.EnableVertexAttribArray(6);
-                    Gl.VertexAttribPointer(6, 1, Gl.FLOAT, false, sizeof(float), 0);
-                }
+                Gl.BindVertexArray(_vao);
+                Gl.BindBuffer(Gl.ARRAY_BUFFER, _elementVbo);
+                Gl.EnableVertexAttribArray(6);
+                Gl.VertexAttribPointer(6, 1, Gl.FLOAT, false, sizeof(float), 0);
                 Gl.BindVertexArray(0);
                 Gl.BindBuffer(Gl.ARRAY_BUFFER, 0);
 
@@ -188,25 +185,19 @@ namespace BimGo.Rendering
         #region Drawing
 
         /// <summary>
-        /// The ghost pass: the ghosted elements' opaque and glass triangles (and moved ones') as faint grey glass, after
+        /// The ghost pass: the ghosted elements' opaque and glass triangles as faint grey glass, after
         /// the opaque passes. The caller sets blending on and depth writes off (as for the glass pass).
         /// </summary>
-        public void DrawProfileGhosts(in SceneDrawParams p, bool[] groupVisible, DynamicSet dynamics)
+        public void DrawProfileGhosts(in SceneDrawParams p, bool[] groupVisible)
         {
             if (!ProfileGhostsWanted) { return; }
             _profileGhostPass = true;
             try
             {
                 _sceneProgram.Use();
-                ApplyUniforms(_sceneUniforms, p, System.Numerics.Vector4.Zero, transmit: false);
+                ApplyUniforms(_sceneUniforms, p, System.Numerics.Vector4.Zero, ao: false);
                 DrawBatches(p.Planes, groupVisible, transparent: false, countStats: false);
                 DrawBatches(p.Planes, groupVisible, transparent: true, countStats: false);
-                if (dynamics != null && dynamics.Instances.Count > 0)
-                {
-                    FlushDynamic();
-                    DrawDynamicInstances(dynamics, p.Planes, transparent: false, _sceneUniforms.Model);
-                    DrawDynamicInstances(dynamics, p.Planes, transparent: true, _sceneUniforms.Model);
-                }
             }
             finally
             {

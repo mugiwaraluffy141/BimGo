@@ -57,7 +57,7 @@ namespace BimGo.Extraction
             "hardwood_color",             // Hardwood (bitmap)
             "ceramic_color", "metal_color", "plasticvinyl_color", "wallpaint_color", "metallicpaint_base_color",
             "concrete_color", "masonrycmu_color", "stone_color", "solidglass_transmittance_custom_color",
-            "glazing_transmittance_map", "mirror_tintcolor", "water_tint_color"
+            "glazing_transmittance_map", "mirror_tintcolor"
         };
 
         #endregion
@@ -348,7 +348,6 @@ namespace BimGo.Extraction
             {
                 // No readable appearance (legacy presets with no properties): the shading colour stands in
                 entry.Schema = asset?.Name ?? string.Empty;
-                ApplyReflectivity(entry, asset, entry.Schema, material);
                 Finish(entry, choice, shading);
                 return entry;
             }
@@ -383,7 +382,6 @@ namespace BimGo.Extraction
                 entry.Fade = (float)NumericCompat.Clamp(fade, 0.0, 1.0);
             }
 
-            ApplyReflectivity(entry, asset, entry.Schema, material);
             Finish(entry, choice, shading);
             return entry;
         }
@@ -504,62 +502,6 @@ namespace BimGo.Extraction
             }
             catch { /* none */ }
             return null;
-        }
-
-        /// <summary>
-        /// Reflection probes round: reads the material's reflections with <see cref="ReflectivityReader"/> (every
-        /// schema; mirror / water name rules) and stores the raw values. Glass keeps <see cref="SceneMaterial.Reflectivity"/>
-        /// (its sky sheen, as in build A/B); everything else gets <see cref="SceneMaterial.Shine"/> (tiered in the app).
-        /// </summary>
-        private void ApplyReflectivity(SceneMaterial entry, Visual.Asset asset, string schema, Material material)
-        {
-            ReflectivityInfo info = ReflectivityReader.Read(asset, schema ?? string.Empty, material, RoughnessMapAverage);
-            entry.ReflectSource = string.IsNullOrEmpty(info.Source) ? null : info.Source;
-            // QOL round: lets the session re-apply the water keywords to see-through materials only
-            entry.SeeThrough = info.Glass || (info.Water && ReflectivityReader.IsSeeThrough(asset, schema ?? string.Empty, material));
-            if (!info.Mapped) { return; }
-
-            if (info.Glass)
-            {
-                entry.Reflectivity = info.Strength;
-                return;
-            }
-            entry.Shine = info.Strength;
-            entry.Roughness = info.Roughness;
-            entry.Metallic = info.Metallic;
-            entry.Water = info.Water;
-            entry.WaterBump = info.Water ? info.WaterBump : 0f;
-        }
-
-        /// <summary>Average brightness of roughness maps by resolved path (shared across extractions; null = unreadable).</summary>
-        private static readonly Dictionary<string, double?> ROUGHNESS_AVERAGES = new(StringComparer.OrdinalIgnoreCase);
-
-        /// <summary>
-        /// The average brightness of a connected roughness bitmap (Prism), found like a colour texture and cached by
-        /// path. Null when the path is empty, missing or not decodable.
-        /// </summary>
-        private double? RoughnessMapAverage(Visual.Asset bitmap)
-        {
-            try
-            {
-                if (_locator == null) { return null; }
-                if (bitmap.FindByName("unifiedbitmap_Bitmap") is not Visual.AssetPropertyString path || string.IsNullOrWhiteSpace(path.Value)) { return null; }
-                TextureLookup lookup = _locator.Resolve(path.Value, DocumentFolder());
-                if (lookup.Path == null) { return null; }
-                lock (ROUGHNESS_AVERAGES)
-                {
-                    if (!ROUGHNESS_AVERAGES.TryGetValue(lookup.Path, out double? average))
-                    {
-                        average = ReflectivityReader.AverageLuminance(lookup.Path);
-                        ROUGHNESS_AVERAGES[lookup.Path] = average;
-                    }
-                    return average;
-                }
-            }
-            catch
-            {
-                return null;
-            }
         }
 
         /// <summary>
@@ -844,6 +786,13 @@ namespace BimGo.Extraction
         {
             Visual.AssetPropertyInteger i => i.Value,
             Visual.AssetPropertyEnum e => e.Value,
+            _ => null
+        };
+
+        private static double? FindDouble(Visual.Asset asset, string name) => asset.FindByName(name) switch
+        {
+            Visual.AssetPropertyDouble d => d.Value,
+            Visual.AssetPropertyFloat f => f.Value,
             _ => null
         };
 

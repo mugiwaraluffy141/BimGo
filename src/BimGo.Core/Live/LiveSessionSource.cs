@@ -1,11 +1,10 @@
-using BimGo.Edits;
 using BimGo.Sources;
 
 // The class belongs to the Live namespace
 namespace BimGo.Live
 {
     /// <summary>
-    /// What a walkthrough can do with a live Revit session beyond submitting edits.
+    /// What a walkthrough can do with a live Revit session beyond reading its current snapshot.
     /// </summary>
     public interface ILiveLink
     {
@@ -80,22 +79,18 @@ namespace BimGo.Live
     }
 
     /// <summary>
-    /// The app side of a live Revit session: an <see cref="IModelSource"/> whose edits travel to Revit over the
+    /// The app side of a live Revit session: an <see cref="IModelSource"/> that pumps review messages over the
     /// session's folders, plus the session extras (<see cref="ILiveLink"/>). Game thread only, except the channel's
     /// own watcher.
     ///
     /// Connection health comes from Revit's session.json heartbeat, checked every couple of seconds; the app's own
-    /// heartbeat (app.json) tells Revit someone is attached. If Revit goes away, waiting edits are answered as
-    /// failed so the guns put things back, and further edits are refused.
+    /// heartbeat (app.json) tells Revit someone is attached.
     /// </summary>
     public sealed class LiveSessionSource : IModelSource, ILiveLink, IDisposable
     {
         private readonly FolderChannel _channel;
-        private readonly Queue<EditResult> _results = new();
         private readonly Queue<string> _notices = new();
-        private readonly Dictionary<int, EditRequest> _pending = new();
         private readonly AppAttachment _attachment;
-        private int _nextTicket;
         private float _heartbeatTimer;
         private bool _connected = true;
         private bool _closed;
@@ -151,12 +146,6 @@ namespace BimGo.Live
         public bool IsRevit => true;
 
         /// <inheritdoc/>
-        public bool CanEdit => _connected && !_closed;
-
-        /// <inheritdoc/>
-        public int Pending => _pending.Count;
-
-        /// <inheritdoc/>
         public bool Connected => _connected && !_closed;
 
         /// <inheritdoc/>
@@ -172,21 +161,6 @@ namespace BimGo.Live
         public bool SnapshotReady { get; private set; }
 
         #endregion
-
-        #region IModelSource
-
-        /// <inheritdoc/>
-        public int Submit(EditRequest request)
-        {
-            if (!CanEdit) { return -1; }
-            request.Ticket = ++_nextTicket;
-            if (_channel.Send(MessageTypes.EDIT, request) == null) { return -1; }
-            _pending[request.Ticket] = request;
-            return request.Ticket;
-        }
-
-        /// <inheritdoc/>
-        public bool TryGetResult(out EditResult result) => _results.TryDequeue(out result);
 
         /// <inheritdoc/>
         public void Pump(float dt)
@@ -210,8 +184,6 @@ namespace BimGo.Live
                 Heartbeat();
             }
         }
-
-        #endregion
 
         #region ILiveLink
 
@@ -334,11 +306,6 @@ namespace BimGo.Live
                     if (asked != null && _viewRequests.Count < 4) { RevitViewsSupported = true; _viewRequests.Enqueue(asked.Action); }
                     break;
 
-                case MessageTypes.EDIT_RESULT:
-                    EditResult result = envelope.Read<EditResult>();
-                    if (result != null && _pending.Remove(result.Ticket)) { _results.Enqueue(result); }
-                    break;
-
                 case MessageTypes.MODEL_CHANGED:
                     ModelChangedPayload changed = envelope.Read<ModelChangedPayload>();
                     if (changed != null) { ModelChanges += changed.Total; }
@@ -402,8 +369,7 @@ namespace BimGo.Live
             }
             else
             {
-                FailPending("Lost contact with Revit");
-                _notices.Enqueue("Lost contact with Revit: edits are paused (Revit may be busy or closed)");
+                _notices.Enqueue("Lost contact with Revit");
             }
         }
 
@@ -412,20 +378,7 @@ namespace BimGo.Live
             if (_closed) { return; }
             _closed = true;
             Refreshing = false;
-            FailPending(reason);
-            _notices.Enqueue($"{reason}. The walkthrough is now read-only: save it as a .bimgo file to keep working.");
-        }
-
-        /// <summary>
-        /// Answers every waiting edit as failed (the guns then put things back).
-        /// </summary>
-        private void FailPending(string message)
-        {
-            foreach (EditRequest request in _pending.Values)
-            {
-                _results.Enqueue(new EditResult { Ticket = request.Ticket, Op = request.Op, Success = false, Message = message, CloneKey = request.NewCloneKey });
-            }
-            _pending.Clear();
+            _notices.Enqueue($"{reason}. The walkthrough is no longer connected.");
         }
 
         #endregion

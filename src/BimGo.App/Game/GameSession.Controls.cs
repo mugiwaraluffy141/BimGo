@@ -338,7 +338,7 @@ namespace BimGo.Game
                 if (SmallButton(f, input, x + w - buttonsW - S(6), by, S(120), S(28), "CONFIRM"))
                 {
                     _resetAllAsk = false;
-                    Hotkeys.Map.ResetAll(keysOnly: true);
+                    Hotkeys.Map.ResetAll();
                     Hotkeys.Save();
                     Sound.Play(SoundId.UiClick);
                     SetControlsNotice("Every key is back to its default.", error: false);
@@ -504,7 +504,7 @@ namespace BimGo.Game
                 {
                     if (SmallButton(f, input, resetX, ry + S(2), S(90), rowH - S(6), "RESET"))
                     {
-                        map.Reset(action, keysOnly: true);
+                        map.Reset(action);
                         Hotkeys.Save();
                         SetControlsNotice($"{def.Label}: {map.AllLabels(action)} (default)", error: false);
                     }
@@ -556,19 +556,19 @@ namespace BimGo.Game
             }
 
             // Which slots clash with another live action's (red)
-            int count = InputCatalog.ActionCount * KeyMap.ALL_SLOTS;
+            int count = InputCatalog.ActionCount * KeyMap.MAX_SLOTS;
             if (_slotClash.Length != count) { _slotClash = new bool[count]; }
             else { Array.Clear(_slotClash); }
             foreach ((BindingClash first, BindingClash second) in map.AllClashes())
             {
-                _slotClash[(int)first.Action * KeyMap.ALL_SLOTS + first.Slot] = true;
-                _slotClash[(int)second.Action * KeyMap.ALL_SLOTS + second.Slot] = true;
+                _slotClash[(int)first.Action * KeyMap.MAX_SLOTS + first.Slot] = true;
+                _slotClash[(int)second.Action * KeyMap.MAX_SLOTS + second.Slot] = true;
             }
         }
 
         private bool SlotClashes(InputAction action, int slot)
         {
-            int index = (int)action * KeyMap.ALL_SLOTS + slot;
+            int index = (int)action * KeyMap.MAX_SLOTS + slot;
             return index >= 0 && index < _slotClash.Length && _slotClash[index];
         }
 

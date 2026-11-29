@@ -662,12 +662,11 @@ namespace BimGo.Clashes
     }
 
     /// <summary>
-    /// How a clash names one of its elements: stable identity first (UniqueId + link, or a walkthrough clone key),
-    /// then what people read.
+    /// How a clash names one of its model elements: stable identity first (UniqueId + link), then what people read.
     /// </summary>
     public sealed class ClashElementRef
     {
-        /// <summary>The Revit UniqueId (empty for clones / placements made in the walkthrough).</summary>
+        /// <summary>The Revit UniqueId.</summary>
         public string UniqueId { get; set; } = string.Empty;
 
         /// <summary>The ElementId value (only stable within one model copy; a fallback).</summary>
@@ -675,9 +674,6 @@ namespace BimGo.Clashes
 
         /// <summary>The link instance's UniqueId for a linked element, or empty for the host model.</summary>
         public string Link { get; set; } = string.Empty;
-
-        /// <summary>The walkthrough clone key of a clone / placement (0 for model elements).</summary>
-        public int CloneKey { get; set; }
 
         /// <summary>The IFC GUID when known (BCF components).</summary>
         public string IfcGuid { get; set; }
@@ -692,11 +688,12 @@ namespace BimGo.Clashes
         public string Level { get; set; } = string.Empty;
 
         /// <summary>
-        /// The key used to match the element across runs: link + UniqueId (or clone key, or ElementId as a last resort).
+        /// The key used to match the element across runs: link + UniqueId (or ElementId as a last resort).
         /// </summary>
         [JsonIgnore]
-        public string Key => (Link ?? string.Empty) + "/" + (CloneKey > 0 ? "clone:" + CloneKey
-            : !string.IsNullOrEmpty(UniqueId) ? UniqueId : "id:" + ElementId);
+        public string Key => string.IsNullOrEmpty(UniqueId) && ElementId <= 0
+            ? string.Empty
+            : (Link ?? string.Empty) + "/" + (!string.IsNullOrEmpty(UniqueId) ? UniqueId : "id:" + ElementId);
 
         /// <summary>A short label for lists ("Ducts · Rectangular Duct: 600x300").</summary>
         [JsonIgnore]
@@ -973,6 +970,7 @@ namespace BimGo.Clashes
         public static string For(string testId, ClashElementRef a, ClashElementRef b)
         {
             string ka = a?.Key ?? string.Empty, kb = b?.Key ?? string.Empty;
+            if (string.IsNullOrEmpty(ka) || string.IsNullOrEmpty(kb)) { return string.Empty; }
             return string.CompareOrdinal(ka, kb) <= 0 ? $"{testId}|{ka}|{kb}" : $"{testId}|{kb}|{ka}";
         }
     }

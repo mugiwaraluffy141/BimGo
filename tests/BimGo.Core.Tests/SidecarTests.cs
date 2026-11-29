@@ -7,7 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace BimGo.Tests
 {
     /// <summary>
-    /// The sidecars kept beside a Revit model (comments, bookmarks, sun, visibility): naming and round-trips.
+    /// The sidecars kept beside a Revit model (comments, bookmarks, visibility): naming and round-trips.
     /// </summary>
     [TestClass]
     public sealed class SidecarTests
@@ -18,7 +18,6 @@ namespace BimGo.Tests
             string comments = Path.Combine("C:", "Models", "Tower.bimgo-comments.json");
             string folder = Path.Combine("C:", "Models");
             Assert.AreEqual(Path.Combine(folder, "Tower.bimgo-bookmarks.json"), BookmarkFiles.SidecarFor(comments));
-            Assert.AreEqual(Path.Combine(folder, "Tower.bimgo-sun.json"), SunFiles.SidecarFor(comments));
             Assert.AreEqual(Path.Combine(folder, "Tower.bimgo-visibility.json"), VisibilityFiles.SidecarFor(comments));
             Assert.IsNull(BookmarkFiles.SidecarFor(null));
         }
@@ -66,20 +65,12 @@ namespace BimGo.Tests
         }
 
         [TestMethod]
-        public void SunAndVisibility_RoundTrip()
+        public void Visibility_RoundTrip()
         {
             using var folder = new TempFolder();
-            string sunPath = folder.File("Tower.bimgo-sun.json");
             string visibilityPath = folder.File("Tower.bimgo-visibility.json");
 
-            Assert.IsTrue(SunFiles.Write(sunPath, new SunSettings { Enabled = true, SunIntensity = 1.5f, Time = new SunTime { Month = 7, Day = 1, Minutes = 480 } }, out string error), error);
-            Assert.IsTrue(VisibilityFiles.Write(visibilityPath, new VisibilitySettings { HiddenCategories = new List<string> { "walls", "walls", " " } }, out error), error);
-
-            SunSettings sun = SunFiles.Read(sunPath, out error);
-            Assert.IsNotNull(sun, error);
-            Assert.IsTrue(sun.Enabled);
-            Assert.AreEqual(1.5f, sun.SunIntensity);
-            Assert.AreEqual(480, sun.Time.Minutes);
+            Assert.IsTrue(VisibilityFiles.Write(visibilityPath, new VisibilitySettings { HiddenCategories = new List<string> { "walls", "walls", " " } }, out string error), error);
 
             VisibilitySettings visibility = VisibilityFiles.Read(visibilityPath, out error);
             Assert.IsNotNull(visibility, error);
@@ -90,7 +81,7 @@ namespace BimGo.Tests
         public void MissingSidecar_IsNullWithoutError()
         {
             using var folder = new TempFolder();
-            Assert.IsNull(SunFiles.Read(folder.File("none.json"), out string error));
+            Assert.IsNull(VisibilityFiles.Read(folder.File("none.json"), out string error));
             Assert.IsNull(error);
         }
 

@@ -270,7 +270,7 @@ namespace BimGo.Format
 
         /// <summary>
         /// A viewpoint's camera as a BimGo view: feet (eye − eye height, internal metres), yaw and pitch from the look
-        /// direction. Flying is left false (the caller decides from the floor under the feet).
+        /// direction.
         /// </summary>
         /// <returns>False when the camera is unusable.</returns>
         public static bool TryToView(BcfViewpoint viewpoint, double eyeHeight, BcfFrame frame, out CommentView view)
