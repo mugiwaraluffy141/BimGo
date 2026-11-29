@@ -53,11 +53,6 @@ namespace BimGo.Forms
         // Materials: the texture review (null where the caller offers none, e.g. no Revit document)
         private readonly TextureReviewServices _textureServices;
 
-        // Quality profile: a working copy of the settings a profile governs. The visible controls (colour, anti-aliasing,
-        // shadow quality, lights) are read into it; the walkthrough-only values a profile sets (AO, bloom, reflections)
-        // live only here and are written back on Launch.
-        private LaunchSettings _display;
-
         #endregion
 
         /// <summary>
@@ -83,7 +78,6 @@ namespace BimGo.Forms
             _phases = phases ?? new PhaseChoices();
             _links = links ?? new LinkChoices();
             _view = view ?? new ViewChoice();
-            _display = settings.Clone();
 
             InitializeComponent();
             Title = $"BimGo {Globals.ADDIN_VERSION} — Options";
@@ -193,10 +187,6 @@ namespace BimGo.Forms
             RadioMaterial.IsChecked = _settings.Colour == ColourMode.Material;
             RadioRealistic.IsChecked = _settings.Colour == ColourMode.Realistic;
             LoadTextures();
-            TextStep.Text = _settings.MaxStepHeightMm.ToString("0", CultureInfo.InvariantCulture);
-            TextEyeStanding.Text = _settings.EyeHeightStanding.ToString("0.00", CultureInfo.InvariantCulture);
-            TextEyeSeated.Text = _settings.EyeHeightSeated.ToString("0.00", CultureInfo.InvariantCulture);
-            TextEyeChild.Text = _settings.EyeHeightChild.ToString("0.00", CultureInfo.InvariantCulture);
             ComboUnits.SelectedIndex = _settings.DisplayUnits == BimGo.Scene.UnitSystem.Imperial ? 1 : 0;
             CheckDecimalFeet.IsChecked = _settings.DecimalFeet;
 
@@ -206,8 +196,6 @@ namespace BimGo.Forms
             CheckInvertY.IsChecked = _settings.InvertY;
             CheckVSync.IsChecked = _settings.VSync;
             CheckComments.IsChecked = _settings.LoadComments;
-            ComboShadowQuality.SelectedIndex = NumericCompat.Clamp((int)_settings.ShadowQuality, 0, 2);
-            ComboArtificialLights.SelectedIndex = NumericCompat.Clamp((int)_settings.ArtificialLights, 0, 2);
             CheckViewOnly.IsChecked = _settings.ActiveViewOnly && _view.Available;
             CheckViewOnly.IsEnabled = _view.Available;
             CheckSkipHelpers.IsChecked = _settings.SkipHelperGeometry;
@@ -230,7 +218,6 @@ namespace BimGo.Forms
             RefreshGroupChecks();
             UpdateSliderLabels();
             UpdateViewOnly();
-            RefreshProfile();
         }
 
         #endregion
@@ -282,26 +269,7 @@ namespace BimGo.Forms
         {
             CheckTextures.IsChecked = _settings.ExtractTextures;
             CheckProxyTextures.IsChecked = _settings.ProxyMissingTextures;
-            CheckWaterAsset.IsChecked = _settings.WaterFromAsset;
-            TextWaterKeywords.Text = MaterialOverrides.FormatKeywords(_settings.WaterKeywords);
-            CheckWaterOpaque.IsChecked = _settings.WaterKeywordsOpaque;
             TextGlassKeywords.Text = MaterialOverrides.FormatKeywords(_settings.GlassKeywords);
-            TextGrassKeywords.Text = MaterialOverrides.FormatKeywords(_settings.GrassKeywords);
-            ComboWaterColour.Items.Clear();
-            foreach ((string label, string _) in MaterialOverrides.WATER_PRESETS) { ComboWaterColour.Items.Add(label); }
-            ComboWaterColour.Items.Add("Custom");
-            int waterPreset = MaterialOverrides.WaterPresetIndex(_settings.WaterColour);
-            ComboWaterColour.SelectedIndex = waterPreset >= 0 ? waterPreset : MaterialOverrides.WATER_PRESETS.Length;
-            TextWaterColour.Text = _settings.WaterColour ?? string.Empty;
-            SliderWaterReflection.Value = Math.Round(_settings.WaterReflection * 100.0);
-            SliderWaterRipple.Value = Math.Round(LaunchSettings.CleanLookScale(_settings.WaterRipple) * 100.0);
-            SliderWaterRippleSpeed.Value = Math.Round(LaunchSettings.CleanLookScale(_settings.WaterRippleSpeed) * 100.0);
-            SliderGrassSway.Value = Math.Round(LaunchSettings.CleanLookScale(_settings.GrassSway) * 100.0);
-            SliderWaterWaveScale.Value = Math.Round(LaunchSettings.CleanWaveScale(_settings.WaterWaveScale) * 100.0);
-            CheckGrassBlades.IsChecked = _settings.GrassBlades;
-            ComboGrassDensity.Items.Clear();
-            foreach (string density in new[] { "Low", "Medium", "High" }) { ComboGrassDensity.Items.Add(density); }
-            ComboGrassDensity.SelectedIndex = NumericCompat.Clamp(_settings.GrassDensity, 0, 2);
             ButtonReviewTextures.Visibility = _textureServices?.Review != null ? Win.Visibility.Visible : Win.Visibility.Collapsed;
             UpdateOverrideSummary();
             ComboTextureSize.Items.Clear();
@@ -425,7 +393,6 @@ namespace BimGo.Forms
         {
             if (RadioRealistic.IsChecked == true) { CheckTextures.IsChecked = true; }
             UpdateTextureControls();
-            RefreshProfile();
         }
 
         /// <summary>
@@ -435,7 +402,6 @@ namespace BimGo.Forms
         {
             if (CheckTextures.IsChecked != true && RadioRealistic.IsChecked == true) { RadioMaterial.IsChecked = true; }
             UpdateTextureControls();
-            RefreshProfile();
         }
 
         /// <summary>
@@ -450,19 +416,6 @@ namespace BimGo.Forms
                 TextThreshold.Focus();
                 return;
             }
-            if (!float.TryParse(TextStep.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float step) || step < 50f || step > 450f)
-            {
-                ShowTabOf(TextStep);
-                Win.MessageBox.Show(this, "The max step height must be between 50 and 450 mm.", "BimGo", Win.MessageBoxButton.OK, Win.MessageBoxImage.Warning);
-                TextStep.Focus();
-                return;
-            }
-            if (!ReadEyeHeight(TextEyeStanding, out float eyeStanding) || !ReadEyeHeight(TextEyeSeated, out float eyeSeated)
-                || !ReadEyeHeight(TextEyeChild, out float eyeChild))
-            {
-                return;
-            }
-
             if (!ReadPhases(out string existingPhase, out string newPhase)) { return; }
 
             bool viewOnly = CheckViewOnly.IsChecked == true;
@@ -489,24 +442,8 @@ namespace BimGo.Forms
                 : ColourMode.Whitecard;
             _settings.ExtractTextures = CheckTextures.IsChecked == true;
             _settings.ProxyMissingTextures = CheckProxyTextures.IsChecked == true;
-            _settings.WaterFromAsset = CheckWaterAsset.IsChecked == true;
-            _settings.WaterKeywords = MaterialOverrides.ParseKeywords(TextWaterKeywords.Text);
-            _settings.WaterKeywordsOpaque = CheckWaterOpaque.IsChecked == true;
             _settings.GlassKeywords = MaterialOverrides.ParseKeywords(TextGlassKeywords.Text);
-            _settings.GrassKeywords = MaterialOverrides.ParseKeywords(TextGrassKeywords.Text);
-            _settings.WaterColour = (TextWaterColour.Text ?? string.Empty).Trim(); // Sanitise keeps a valid #RRGGBB, else empty
-            _settings.WaterReflection = (float)(SliderWaterReflection.Value / 100.0);
-            _settings.WaterRipple = LaunchSettings.CleanLookScale((float)(SliderWaterRipple.Value / 100.0));
-            _settings.WaterRippleSpeed = LaunchSettings.CleanLookScale((float)(SliderWaterRippleSpeed.Value / 100.0));
-            _settings.GrassSway = LaunchSettings.CleanLookScale((float)(SliderGrassSway.Value / 100.0));
-            _settings.WaterWaveScale = LaunchSettings.CleanWaveScale((float)(SliderWaterWaveScale.Value / 100.0));
-            _settings.GrassBlades = CheckGrassBlades.IsChecked == true;
-            _settings.GrassDensity = NumericCompat.Clamp(ComboGrassDensity.SelectedIndex, 0, 2);
             _settings.TextureMaxSize = MaterialData.TEXTURE_SIZES[NumericCompat.Clamp(ComboTextureSize.SelectedIndex, 0, MaterialData.TEXTURE_SIZES.Length - 1)];
-            _settings.MaxStepHeightMm = step;
-            _settings.SetEyeHeight(EyePreset.Standing, eyeStanding);
-            _settings.SetEyeHeight(EyePreset.Seated, eyeSeated);
-            _settings.SetEyeHeight(EyePreset.Child, eyeChild);
             _settings.DisplayUnits = ComboUnits.SelectedIndex == 1 ? BimGo.Scene.UnitSystem.Imperial : BimGo.Scene.UnitSystem.Metric; // qualified: Revit has its own UnitSystem
             _settings.DecimalFeet = CheckDecimalFeet.IsChecked == true;
             _settings.Msaa = ComboMsaa.SelectedIndex switch { 2 => 4, 1 => 2, _ => 0 };
@@ -515,20 +452,10 @@ namespace BimGo.Forms
             _settings.InvertY = CheckInvertY.IsChecked == true;
             _settings.VSync = CheckVSync.IsChecked == true;
             _settings.LoadComments = CheckComments.IsChecked == true;
-            _settings.ShadowQuality = (BimGo.Scene.ShadowQuality)NumericCompat.Clamp(ComboShadowQuality.SelectedIndex, 0, 2);
-            _settings.ArtificialLights = (BimGo.Scene.ArtificialLightMode)NumericCompat.Clamp(ComboArtificialLights.SelectedIndex, 0, 2);
             _settings.ExistingPhase = existingPhase;
             _settings.NewPhase = newPhase;
             _settings.ExtraParameters = _knownParameters.Where(_pickedParameters.Contains).ToList();
             _settings.SetLinksFor(_links.HostKey, SelectedLinks());
-
-            // What a picked profile set for the walkthrough only (unchanged unless a profile was picked here)
-            _settings.AmbientOcclusion = _display.AmbientOcclusion;
-            _settings.BloomIntensity = _display.BloomIntensity;
-            _settings.Reflections = _display.Reflections;
-            _settings.ReflectionThreshold = _display.ReflectionThreshold;
-            _settings.ReflectionProbes = _display.ReflectionProbes;
-            _settings.ProbeResolution = _display.ProbeResolution;
 
             _settings.SidecarsBesideModel = CheckSidecarsBesideModel.IsChecked == true;
             _settings.CommentMarkersLive = CheckMarkersLive.IsChecked == true; // Round Z-B
@@ -538,39 +465,6 @@ namespace BimGo.Forms
             _settings.Sanitise();
 
             DialogResult = true;
-        }
-
-        /// <summary>
-        /// Grass round: a water colour preset fills the hex box ("Custom" leaves it to type).
-        /// </summary>
-        private void ComboWaterColour_SelectionChanged(object sender, Wpf.SelectionChangedEventArgs e)
-        {
-            int index = ComboWaterColour.SelectedIndex;
-            if (index < 0 || index >= MaterialOverrides.WATER_PRESETS.Length || TextWaterColour == null) { return; }
-            TextWaterColour.Text = MaterialOverrides.WATER_PRESETS[index].Hex;
-        }
-
-        /// <summary>Grass round: the water reflection slider's readout.</summary>
-        private void SliderWaterReflection_ValueChanged(object sender, Win.RoutedPropertyChangedEventArgs<double> e)
-        {
-            if (TextWaterReflection != null && sender is Wpf.Slider slider) { TextWaterReflection.Text = $"{slider.Value:0} %"; }
-        }
-
-        /// <summary>
-        /// Water round W: the ripple strength / speed, wave size and grass sway sliders' readouts (0 % reads as still / paused).
-        /// Fires while the XAML loads, before every readout exists, hence the null checks.
-        /// </summary>
-        private void SliderLookScale_ValueChanged(object sender, Win.RoutedPropertyChangedEventArgs<double> e)
-        {
-            if (sender is not Wpf.Slider slider) { return; }
-            Wpf.TextBlock readout = ReferenceEquals(slider, SliderWaterRipple) ? TextWaterRipple
-                : ReferenceEquals(slider, SliderWaterRippleSpeed) ? TextWaterRippleSpeed
-                : ReferenceEquals(slider, SliderGrassSway) ? TextGrassSway
-                : ReferenceEquals(slider, SliderWaterWaveScale) ? TextWaterWaveScale
-                : null;
-            if (readout == null) { return; }
-            string zero = ReferenceEquals(slider, SliderWaterRippleSpeed) ? "Paused" : "Still";
-            readout.Text = slider.Value <= 0.0 ? zero : $"{slider.Value:0} %";
         }
 
         /// <summary>
@@ -665,89 +559,7 @@ namespace BimGo.Forms
 
         #endregion
 
-        #region Quality profile and tabs
-
-        /// <summary>
-        /// Writes the visible profile-governed controls (colour, anti-aliasing, shadow quality, lights) into a settings object.
-        /// </summary>
-        private void ReadDisplayControls(LaunchSettings target)
-        {
-            target.Colour = RadioRealistic.IsChecked == true ? ColourMode.Realistic
-                : RadioMaterial.IsChecked == true ? ColourMode.Material
-                : ColourMode.Whitecard;
-            target.Msaa = ComboMsaa.SelectedIndex switch { 2 => 4, 1 => 2, _ => 0 };
-            target.ShadowQuality = (BimGo.Scene.ShadowQuality)NumericCompat.Clamp(ComboShadowQuality.SelectedIndex, 0, 2);
-            target.ArtificialLights = (BimGo.Scene.ArtificialLightMode)NumericCompat.Clamp(ComboArtificialLights.SelectedIndex, 0, 2);
-        }
-
-        /// <summary>
-        /// Shows the profile the current choices match (Custom when none) and what it means.
-        /// </summary>
-        private void RefreshProfile()
-        {
-            if (_display == null || ComboProfile == null || TextProfile == null || ComboArtificialLights == null || RadioRealistic == null) { return; }
-            ReadDisplayControls(_display);
-            QualityProfile profile = QualityProfiles.Detect(_display);
-
-            bool wasUpdating = _updating;
-            _updating = true;
-            ComboProfile.SelectedIndex = (int)profile;
-            _updating = wasUpdating;
-
-            TextProfile.Text = profile switch
-            {
-                QualityProfile.Basic => "Basic: whitecard, 2x anti-aliasing, ambient occlusion and low shadow quality; artificial lights, bloom and reflections off.",
-                QualityProfile.Medium => "Medium: material colours, 2x anti-aliasing, ambient occlusion, medium shadows, glow + light, bloom, sky reflections on the shiniest surfaces.",
-                QualityProfile.Realistic => "Realistic: textures (extraction ticked), 4x anti-aliasing, ambient occlusion, high shadows, glow + light, bloom, probe reflections on all reflective surfaces.",
-                _ => "Custom: your own mix. A profile sets the colour mode, anti-aliasing, shadow quality and lights here, and ambient occlusion, bloom and reflections in the walkthrough. Shadows on / off stays with each model (O)."
-            };
-        }
-
-        /// <summary>
-        /// A profile was picked: sets the controls it governs (and, for Realistic, ticks the extraction).
-        /// </summary>
-        private void ComboProfile_SelectionChanged(object sender, Wpf.SelectionChangedEventArgs e)
-        {
-            if (_updating || _display == null) { return; }
-            var profile = (QualityProfile)NumericCompat.Clamp(ComboProfile.SelectedIndex, 0, 3);
-            if (profile == QualityProfile.Custom)
-            {
-                RefreshProfile(); // Custom is shown, not picked
-                return;
-            }
-
-            ReadDisplayControls(_display);
-            QualityProfiles.Apply(_display, profile);
-
-            _updating = true;
-            RadioWhitecard.IsChecked = _display.Colour == ColourMode.Whitecard;
-            RadioMaterial.IsChecked = _display.Colour == ColourMode.Material;
-            RadioRealistic.IsChecked = _display.Colour == ColourMode.Realistic;
-            ComboMsaa.SelectedIndex = _display.Msaa >= 4 ? 2 : _display.Msaa >= 2 ? 1 : 0;
-            ComboShadowQuality.SelectedIndex = NumericCompat.Clamp((int)_display.ShadowQuality, 0, 2);
-            ComboArtificialLights.SelectedIndex = NumericCompat.Clamp((int)_display.ArtificialLights, 0, 2);
-            if (profile == QualityProfile.Realistic) { CheckTextures.IsChecked = true; }
-            _updating = false;
-
-            UpdateTextureControls();
-            RefreshProfile();
-        }
-
-        /// <summary>
-        /// A colour radio changed (Whitecard / Material; Realistic has its own handler).
-        /// </summary>
-        private void DisplayControl_Changed(object sender, Win.RoutedEventArgs e)
-        {
-            if (!_updating) { RefreshProfile(); }
-        }
-
-        /// <summary>
-        /// Anti-aliasing, shadow quality or lights changed (fires during InitializeComponent too, hence the guard).
-        /// </summary>
-        private void DisplayCombo_Changed(object sender, Wpf.SelectionChangedEventArgs e)
-        {
-            if (!_updating) { RefreshProfile(); }
-        }
+        #region Tabs
 
         /// <summary>
         /// Selects the tab holding a control (before a validation message focuses it).
@@ -808,23 +620,6 @@ namespace BimGo.Forms
                 if (match != null) { return match; }
             }
             return fallback;
-        }
-
-        /// <summary>
-        /// Reads one eye height (m) from its box, telling the user when it is out of range.
-        /// </summary>
-        /// <returns>False (after telling the user) if the text isn't a height between 0.9 and 2.0 m.</returns>
-        private bool ReadEyeHeight(Wpf.TextBox box, out float metres)
-        {
-            if (float.TryParse(box.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out metres)
-                && metres >= LaunchSettings.MIN_EYE_HEIGHT && metres <= LaunchSettings.MAX_EYE_HEIGHT)
-            {
-                return true;
-            }
-            ShowTabOf(box);
-            Win.MessageBox.Show(this, $"Eye heights must be between {LaunchSettings.MIN_EYE_HEIGHT:0.0} and {LaunchSettings.MAX_EYE_HEIGHT:0.0} m (e.g. 1.62).", "BimGo", Win.MessageBoxButton.OK, Win.MessageBoxImage.Warning);
-            box.Focus();
-            return false;
         }
 
         /// <summary>

@@ -128,10 +128,6 @@ namespace BimGo.Tests
             Assert.AreEqual(-98765.4321, link.OriginY);
             Assert.AreSame(link, scene.LinkOf(scene.Elements[1]));
 
-            Assert.IsTrue(scene.Site.HasLocation);
-            Assert.AreEqual(-34.9285, scene.Site.Latitude);
-            Assert.AreEqual(9.5, scene.Site.TimeZone);
-            Assert.AreEqual("2026-03-20T15:00", scene.Site.SunStart);
             Assert.AreEqual(280000.123456, scene.Site.SharedEast);
             Assert.AreEqual(0.3, scene.Site.SharedAngle);
 
@@ -158,7 +154,7 @@ namespace BimGo.Tests
         }
 
         [TestMethod]
-        public void Bookmarks_RoundTripWithHomeThumbnailAndSun()
+        public void Bookmarks_RoundTripWithHomeAndThumbnail()
         {
             using var folder = new TempFolder();
             BookmarkDocument bookmarks = WriteAndRead(TestData.BuildDocument(), folder).Bookmarks;
@@ -171,10 +167,6 @@ namespace BimGo.Tests
             Assert.AreEqual(0.75f, entry.Yaw);
             Assert.IsTrue(entry.Flying);
             Assert.AreEqual("iVBORw0KGgo=", entry.Thumbnail);
-            Assert.IsNotNull(entry.Sun);
-            Assert.AreEqual(2, entry.Sun.Month);
-            Assert.AreEqual(600, entry.Sun.Minutes);
-            Assert.IsTrue(entry.Sun.DaylightSaving);
 
             Assert.IsNotNull(bookmarks.Home);
             Assert.AreEqual("home", bookmarks.Home.Id);
@@ -182,18 +174,10 @@ namespace BimGo.Tests
         }
 
         [TestMethod]
-        public void SunVisibilityAndComments_RoundTrip()
+        public void VisibilityAndComments_RoundTrip()
         {
             using var folder = new TempFolder();
             BimGoDocument read = WriteAndRead(TestData.BuildDocument(), folder);
-
-            Assert.IsNotNull(read.Sun);
-            Assert.IsTrue(read.Sun.Enabled);
-            Assert.AreEqual(2, read.Sun.Time.Month);
-            Assert.AreEqual(28, read.Sun.Time.Day);
-            Assert.AreEqual(900, read.Sun.Time.Minutes);
-            Assert.AreEqual(1.5f, read.Sun.SunIntensity);
-            Assert.AreEqual(1.25f, read.Sun.GlassTransmission);
 
             Assert.IsNotNull(read.Visibility);
             CollectionAssert.AreEqual(new[] { "furniture" }, read.Visibility.HiddenCategories);
@@ -220,13 +204,11 @@ namespace BimGo.Tests
             CollectionAssert.Contains(names, "geometry.bin");
             CollectionAssert.DoesNotContain(names, "journal.json");
             CollectionAssert.DoesNotContain(names, "bookmarks.json");
-            CollectionAssert.DoesNotContain(names, "sun.json");
             CollectionAssert.DoesNotContain(names, "visibility.json");
 
             BimGoDocument read = BimGoReader.Read(path, null, out error);
             Assert.IsNotNull(read, error);
             Assert.IsTrue(read.Bookmarks.IsEmpty);
-            Assert.IsNull(read.Sun);
             Assert.IsNull(read.Visibility);
         }
 

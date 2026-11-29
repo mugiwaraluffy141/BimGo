@@ -1,6 +1,6 @@
 # Simplify the renderer/navigation for clash review and filter insulation clash noise
 
-Status: scope approved by Minh on 2026-11-29. Not started. Workflow: Sonnet 5.5 implements, Opus 5.5 reviews.
+Status: implementation and automated verification complete 2026-11-29; manual acceptance pending; nothing committed. Scope approved by Minh on 2026-11-29. Workflow: Sonnet 5.5 implements, Opus 5.5 reviews.
 
 Goal: BimGo is an internal clash-review tool. Remove presentation rendering and first-person walking that do not
 help clash review, and stop reporting insulation/lining clashing with the pipe or duct it wraps. Keep everything
@@ -15,6 +15,16 @@ simple; no new features.
 | Rooms | Remove the 3D room overlay/labels; keep room data so the clash card still names the room at the clash point. |
 | Clash noise | Skip insulation/lining against the element it wraps. Nothing else (no system/link/nested-family rules). |
 | Improvements/additions | None beyond the above (no dashboard, priority, Navisworks import, Excel changes). |
+| Depth cues / quality | Keep ambient occlusion, the depth pre-pass and MSAA; remove the Basic/Medium/Realistic quality presets and glow/bloom. |
+| Room HUD | Keep the current-room banner, the status-panel ROOM row, fit-section-box-to-room and Find room (room from the camera position). Remove 3D labels/tags/tint, room parameters/`rooms.json` and the ROOM DATA tab. |
+| Saved cameras | Bookmarks, comment views, BCF viewpoints and spawn keep their position: use a fixed eye constant (1.62 m) where an old eye height is absent. |
+| Input actions | Delete removed `InputAction` members (bindings persist by name; unknown ids are dropped). |
+
+Dependency inventory (Sonnet, reviewed by Opus 2026-11-29) proposes slices: S0 quality presets → S1 grass/water →
+S2 reflections (move glass/mirror transparency helpers out of `ReflectivityReader` first) → S3 artificial lighting,
+emissive, IES, bloom (move `FindDouble` first) → S4 sun/sky/shadows/location/weather/`CoverMap` → S5 free fly
+everywhere → S6 room overlay → S7 input actions, controls doc, docs. Shaders are runtime-compiled: each shader slice
+needs a manual run.
 
 ## Remove
 
@@ -92,15 +102,36 @@ an insulated pipe through a wall reports the pipe–wall clash but not pipe–in
 
 ## Acceptance
 
-- [ ] Removed features have no executable path, setting, control, persistence or feature-only resource left.
-- [ ] Retained views render readable geometry with the fixed light; no shadows/reflections/sky code remains.
-- [ ] Navigation is free fly + orbit; no gravity/collision/eye-height code or settings remain.
-- [ ] Clash card still shows the room; the room overlay is gone.
-- [ ] Insulation/lining vs. its host is skipped (host model and links) with tests; other clashes unchanged.
-- [ ] Builds/tests pass; docs and `docs/controls.md` describe the current app.
-- [ ] Opus review has no outstanding findings; manual gaps recorded.
+- [x] Removed features have no executable path, setting, control, persistence or feature-only resource left.
+- [ ] Retained views render readable geometry with the fixed light (no shadows/reflections/sky code remains: verified by code search and shader smoke tests; readability in Whitecard/Material/Realistic is manual, pending).
+- [x] Navigation is free fly + orbit; no gravity/collision/eye-height code or settings remain.
+- [x] Clash card still shows the room; the room overlay is gone.
+- [ ] Insulation/lining vs. its host is skipped (host model and links) with tests; other clashes unchanged (tests pass; an insulated pipe through a wall on a real Revit model needs re-extraction, manual, pending).
+- [x] Builds/tests pass; docs and `docs/controls.md` describe the current app.
+- [x] Opus review has no outstanding findings; manual gaps recorded.
 
 ## Execution log
 
 - 2026-11-29: Scope and decisions approved by Minh. The previous legacy-removal cleanup is still uncommitted in the
   same working tree; this work builds on it.
+- 2026-11-29: Implementation S0-S7 complete; Opus reviewed each slice. Nothing is committed.
+  - S0 quality presets: removed the Basic/Medium/Realistic quality presets and their settings; kept AO, the depth pre-pass and MSAA.
+  - S1 grass/water: removed grass and water rendering, settings and resources; kept the ground plane and the grass proxy texture (ProxyCatalog).
+  - S2 reflections: removed probes, planar and screen-space reflections and reflective planes; kept glass/mirror transparency through the new `GlassDetection`; glass is slightly clearer without Fresnel.
+  - S3 artificial lighting: removed fixtures, IES/light profiles, fixture profiles, emissive lighting and bloom/glow; kept the extraction skip of fixture helper geometry (IES cones option).
+  - S4 sun/sky/shadows: removed sun, sky, shadows, location/time, weather and `CoverMap`; one fixed light plus ambient and a plain background; kept coordinates; `model.json` no longer carries latitude/longitude/time zone/`sunStart`.
+  - S5 free fly: removed first-person walking (gravity, collision, step-up, jump, crouch, eye-height presets); free fly + orbit everywhere with a fixed eye constant (`Player.EYE_HEIGHT`); saved views keep their position through `Player.FeetFor`; fly-up default is now Space only (E dropped, `DEFAULTS_VERSION` 14).
+  - S6 room overlay: removed the 3D room labels/tags/tint, room parameters/`rooms.json` and the ROOM DATA tab; kept room data for the clash card, Find room, the current-room banner, the status-panel ROOM row and fit-section-box-to-room; docks are about 62 px taller.
+  - S7 final cleanup: stale comments and the "Building collision and picking" progress label reworded, DEVELOPING.md and THIRD-PARTY-NOTICES.txt updated (Fresnel, Media Foundation/video, panorama entries removed), unused `Gl` constants removed.
+  - Old payloads of removed features are ignored on read and dropped on re-save.
+  - Runtime shader smoke test (Opus): a scratch-generated .bimgo opened with `--safe` showed no shader compile/link errors after S2, S3, S4, S5 and S6.
+  - Acceptance verified by automated means: removed-feature code search, builds, tests. Manual (pending, Minh): geometry readability in Whitecard/Material/Realistic; clash views; section box; F12, thumbnails and clash pictures; fly/orbit feel; an insulated pipe through a wall on a real Revit model (needs re-extraction); live Revit refresh. `home-hero.gif` may still show walking (Minh to decide).
+  - Final results (run sequentially):
+    - `dotnet build src/BimGo.App/BimGo.App.csproj -c Release -p:DeployBimGoLocally=false`: 72 warnings, 0 errors.
+    - `dotnet build src/BimGo.Core/BimGo.Core.csproj -c Release -f net48`: 0 warnings, 0 errors.
+    - `dotnet build src/BimGo.Revit/BimGo.Revit.csproj -c "Release R23" -p:DeployBimGoLocally=false`: 9 warnings, 0 errors.
+    - `dotnet build ... -c "Release R24" ...`: 29 warnings, 0 errors.
+    - `dotnet build ... -c "Release R25" ...`: 9 warnings, 0 errors.
+    - `dotnet test --project tests/BimGo.Core.Tests/BimGo.Core.Tests.csproj --configuration Release`: 339 passed, 0 failed, 0 skipped.
+    - `dotnet test --project tests/BimGo.App.Tests/BimGo.App.Tests.csproj --configuration Release`: 88 passed, 0 failed, 0 skipped.
+    - `git diff --check`: no whitespace errors (exit 0; only CRLF line-ending notices).

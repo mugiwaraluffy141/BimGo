@@ -48,12 +48,6 @@ namespace BimGo.Game
         private static readonly string[] COLOUR_OPTIONS = { "Whitecard", "Material", "Realistic" };
         private static readonly string[] MSAA_OPTIONS = { "Off", "2x", "4x" };
 
-        /// <summary>Reflections: off, some (shine tiers 50 % +), or all (25 % +).</summary>
-        private static readonly string[] REFLECTION_OPTIONS = { "Off", "Some", "All" };
-
-        /// <summary>The pickable quality profiles (Custom is shown as no selection).</summary>
-        private static readonly string[] PROFILE_OPTIONS = { "Basic", "Medium", "Realistic" };
-
         /// <summary>Display units (review tools round).</summary>
         private static readonly string[] UNIT_OPTIONS = { "Metric", "Imperial" };
 
@@ -69,11 +63,8 @@ namespace BimGo.Game
         // The settings card's scroll (polish round P-A1)
         private readonly ScrollRegion _settingsScroll = new();
 
-        // Open right-column tab: 0 display, 1 reflections, 2 appearance, 3 lights (X-D1) (per session)
+        // Open right-column tab: 0 display, 1 appearance (per session)
         private int _rightTab;
-
-        /// <summary>Slider id of the reflection strength (unique across the menu's sliders).</summary>
-        private const int SLIDER_REFLECT = 17;
 
         #endregion
 
@@ -336,7 +327,7 @@ namespace BimGo.Game
             // capture reads the 3D view before the UI is drawn, so the text box isn't in it)
             string uniqueId = _editElement > 0 && _elementIndexById.TryGetValue(_editElement, out int elementIndex) ? Scene.Elements[elementIndex].UniqueId : null;
             CommentRecord added = Comments.Add(_editPoint, text, _editElement, _editLevel, uniqueId);
-            Comments.SetView(added, _player.Feet, _player.Yaw, _player.Pitch, _player.Flying, section: _section);
+            Comments.SetView(added, _player.Feet, _player.Yaw, _player.Pitch, section: _section);
             _commentThumbnailFor = added;
             _markupAfterCapture = added; // the markup editor opens once the picture is taken
             Sound.Play(SoundId.CommentPlace);
@@ -566,8 +557,8 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// The linked models extracted with the host, each with a show / hide toggle (drawing, picking, collision and
-        /// shadows). Every row is listed (the panel's body scrolls).
+        /// The linked models extracted with the host, each with a show / hide toggle (drawing and
+        /// picking). Every row is listed (the panel's body scrolls).
         /// </summary>
         /// <param name="bottom">The card's bottom.</param>
         /// <returns>True if a toggle changed.</returns>
@@ -616,37 +607,17 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// The first settings column: the quality profile, the eye height and the display units (always visible).
+        /// The first settings column: the display units (always visible).
         /// </summary>
         /// <returns>Its height.</returns>
         private float BuildSettingsColumn(FontAtlas f, InputState input, float x, float top, float width)
         {
-            BuildProfileRow(f, input, x, top, width);
-
-            // Eye height: standing / seated / child (tour round)
-            float y = top + S(68);
-            y += BuildEyeHeightRow(f, input, x, y, width);
-
             // Units (review tools round)
-            y += BuildUnitsRow(f, input, x, y, width);
-            return y - top;
+            return BuildUnitsRow(f, input, x, top, width);
         }
 
         /// <summary>
-        /// Quality profile: Basic / Medium / Realistic, or "Custom" once anything it sets was changed by hand (68 px).
-        /// </summary>
-        private void BuildProfileRow(FontAtlas f, InputState input, float x, float top, float width)
-        {
-            QualityProfile profile = CurrentProfile();
-            _ui.Text(f.Small, x, top + S(2), "QUALITY PROFILE", UiTheme.TEXT_MUTED, S(1.8f));
-            if (profile == QualityProfile.Custom) { _ui.TextRight(f.Small, x + width, top + S(2), "CUSTOM", UiTheme.MEASURE_LABEL, S(1.2f)); }
-            int shown = profile == QualityProfile.Custom ? -1 : (int)profile - 1;
-            int picked = Segmented(f, input, x, top + S(22), width, PROFILE_OPTIONS, shown);
-            if (picked != shown && picked >= 0) { ApplyProfile(QualityProfiles.PICKABLE[picked]); }
-        }
-
-        /// <summary>
-        /// The Display · Reflections · Appearance tabs and the open tab's card. One fixed card height so the column doesn't
+        /// The Display · Appearance tabs and the open tab's card. One fixed card height so the column doesn't
         /// jump between tabs (shorter, and scrolled, in a short window).
         /// </summary>
         /// <param name="reserve">Height kept free under the card (the preview's DONE).</param>
@@ -716,7 +687,6 @@ namespace BimGo.Game
         }
 
         private static readonly string[] OCCLUSION_OPTIONS = { "Off", "Auto", "On" }; // Y-D1 r2
-        private static readonly string[] LIGHT_QUALITY_OPTIONS = { "Low", "Medium", "High" }; // Y-D2
 
         /// <summary>
         /// Display tab: ground plane, colour, anti-aliasing, FOV, sensitivity and toggles.
@@ -800,14 +770,7 @@ namespace BimGo.Game
             }
             y += S(10);
 
-            // Round Y-D2: artificial light quality and the depth pre-pass
-            _ui.Text(f.Body, ix, y + S(4), "Light quality", UiTheme.TEXT);
-            y += S(24);
-            _lightQuality = Segmented(f, input, ix, y, iw, LIGHT_QUALITY_OPTIONS, _lightQuality);
-            y += S(40);
-            y += _ui.TextWrapped(f.Small, ix, y, iw,
-                "Shadowed lights: Low 8, Medium 16 (the 8 strongest soft), High 32, all soft. The rest light without shadows. Off-screen views light every fixture.",
-                UiTheme.TEXT_FAINT, maxLines: 3) + S(8);
+            // Round Y-D2: the depth pre-pass
             _depthPrepass = Checkbox(f, input, ix, y, iw, "Depth pre-pass (light each pixel once)", _depthPrepass);
             y += S(28);
             return y;

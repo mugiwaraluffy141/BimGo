@@ -139,7 +139,7 @@ namespace BimGo.Game
                 _clashThumbWanted.Clear();
                 return;
             }
-            int budget = _clashView == CLASH_VIEW_REAL ? 1 : 2; // the real view re-renders the sun's shadows too
+            int budget = _clashView == CLASH_VIEW_REAL ? 1 : 2; // the real view renders the full scene
             _clashPictureClock.Restart();
             for (int i = 0; i < _clashThumbWanted.Count && budget > 0; i++)
             {
@@ -551,7 +551,7 @@ namespace BimGo.Game
                 outcome = CLASH_COMMENT_UPDATED;
             }
 
-            Comments.SetView(record, frame.Eye - Vector3.UnitZ * _player.Controller.StandEye, frame.Yaw, frame.Pitch, flying: true, save: false, section: cut);
+            Comments.SetView(record, frame.Eye - Vector3.UnitZ * Player.EYE_HEIGHT, frame.Yaw, frame.Pitch, save: false, section: cut);
             if (record.HasMarkup && !replaceMarkup) { return CLASH_COMMENT_KEPT; }
 
             string thumbnail = Convert.ToBase64String(EncodeJpeg(pixels, width, height, THUMB_WIDTH, THUMB_HEIGHT, THUMB_JPEG_QUALITY));

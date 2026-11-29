@@ -132,7 +132,7 @@ namespace BimGo.Scene
 
         /// <summary>
         /// How much of the surface's own detail (texture, material shade) shows through the colour: 0 = flat colour,
-        /// 1 = the colour multiplies the surface. Lighting and shadows always stay.
+        /// 1 = the colour multiplies the surface. The lighting always stays.
         /// </summary>
         public float Detail { get; set; } = AppearanceProfiler.DEFAULT_DETAIL;
 

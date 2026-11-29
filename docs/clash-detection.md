@@ -9,7 +9,9 @@ Clash detection stays off until you use it: **MORE → CLASHES**, or **Y** for c
 **SETS** are search sets: rules on category, family, type, level, phase, model or any extracted parameter (is, is one
 of, contains, number ranges, and "not" rules that take elements out), in groups. **TESTS** run set A against set B (or
 a set against itself) as **hard** clashes (crossing deeper than the tolerance) or **clearance** clashes (closer than a
-distance). Tests and sets can be exported and imported to share between models.
+distance). Tests and sets can be exported and imported to share between models. Insulation and lining are not
+reported against the pipe or duct they wrap; .bimgo files extracted before this change need to be extracted again from
+Revit to benefit.
 
 Right-click a Test/Set for its setup actions; **F2** renames and **Ctrl+C/V** copies/pastes its configuration
 within the same model/session. Paste creates a new ID and does not duplicate results or review history.

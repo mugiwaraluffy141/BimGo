@@ -227,28 +227,6 @@ namespace BimGo.Scene
         public float Area { get; init; } = float.NaN;
 
         /// <summary>
-        /// Round Z-A: every non-empty instance parameter of the room (display text as Revit shows it, and a number in the
-        /// project's display units where the value is numeric). Never null.
-        /// </summary>
-        public RoomParameter[] Parameters { get; init; } = Array.Empty<RoomParameter>();
-
-        /// <summary>Round Z-A: a parameter by name (case ignored), or false. No allocation.</summary>
-        public bool TryGetParameter(string name, out RoomParameter parameter)
-        {
-            parameter = default;
-            if (string.IsNullOrEmpty(name) || Parameters == null) { return false; }
-            foreach (RoomParameter p in Parameters)
-            {
-                if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    parameter = p;
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        /// <summary>
         /// True when a plan point is inside the room (even-odd over all its loops, so islands are holes).
         /// </summary>
         public bool Contains(Vector2 p)
@@ -392,9 +370,6 @@ namespace BimGo.Scene
         /// <summary>The link an element comes from, or null for a host element (or an unknown link number).</summary>
         public LinkInfo LinkOf(ElementRecord record) =>
             record != null && record.Link > 0 && record.Link <= Links.Length ? Links[record.Link - 1] : null;
-
-        /// <summary>Glowing surfaces and lighting-fixture lights (optional; never null).</summary>
-        public LightingData Lighting { get; init; } = LightingData.Empty;
 
         /// <summary>Materials, textures and surface coordinates for Realistic mode (optional; never null).</summary>
         public MaterialData Materials { get; init; } = MaterialData.Empty;

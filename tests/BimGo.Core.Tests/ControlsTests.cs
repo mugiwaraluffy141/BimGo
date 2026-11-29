@@ -176,7 +176,7 @@ namespace BimGo.Tests
             Assert.AreEqual(2, map.ApplyOverrides(settings.KeyBindings));
             Assert.AreEqual(KeyChord.Parse("Delete"), map.Primary(InputAction.Screenshot));
             Assert.AreEqual(KeyChord.Parse("F2"), map.Primary(InputAction.Help));
-            Assert.AreEqual(13, InputCatalog.ChangesSince(settings.ControlsDefaultsVersion).Count);
+            Assert.AreEqual(14, InputCatalog.ChangesSince(settings.ControlsDefaultsVersion).Count);
             Assert.AreEqual(5, InputCatalog.ChangesSince(9).Count(c => c.Added && c.Version == 10));
             Assert.IsTrue(map.FindClashes(InputAction.SetupDelete, KeyChord.Parse("Delete")).Any(c => c.Action == InputAction.Screenshot));
             var delete = new FakeKeys().Press(KeyCodes.DELETE);
@@ -273,10 +273,10 @@ namespace BimGo.Tests
             Assert.IsTrue(map.Assign(InputAction.IssuesCopy, 0, KeyChord.Parse("Ctrl+F3"), false).Done);
             Assert.AreEqual("Ctrl+F3", map.Label(InputAction.IssuesCopy));
             Assert.IsFalse(map.Pressed(InputAction.IssuesCopy, new FakeKeys().Hold(KeyCodes.CTRL).Press(KeyCodes.Letter('C'))));
-            Assert.AreEqual(5, InputCatalog.ChangesSince(11).Count);
+            Assert.AreEqual(6, InputCatalog.ChangesSince(11).Count);
             Assert.IsTrue(InputCatalog.ChangesSince(11).Where(c => c.Version == 12).All(c => c.Added));
-            Assert.AreEqual(2, InputCatalog.ChangesSince(12).Count);
-            Assert.IsTrue(InputCatalog.ChangesSince(12).All(c => c.Added && c.Version == 13));
+            Assert.AreEqual(2, InputCatalog.ChangesSince(12).Count(c => c.Version == 13));
+            Assert.IsTrue(InputCatalog.ChangesSince(12).Where(c => c.Version == 13).All(c => c.Added));
             Assert.IsFalse(issues.Contains(InputAction.SetupRename), "Issue content editing is not F2 Rename");
         }
 
@@ -320,8 +320,8 @@ namespace BimGo.Tests
                 Assert.AreEqual(InputAction.Save, InputCatalog.PressedCommandConflict(map, action,
                     new FakeKeys().Hold(KeyCodes.CTRL).Press(KeyCodes.Letter('C')), situationName));
             }
-            Assert.AreEqual(2, InputCatalog.ChangesSince(12).Count);
-            Assert.IsTrue(InputCatalog.ChangesSince(12).All(c => c.Added && c.Version == 13));
+            Assert.AreEqual(2, InputCatalog.ChangesSince(12).Count(c => c.Version == 13));
+            Assert.IsTrue(InputCatalog.ChangesSince(12).Where(c => c.Version == 13).All(c => c.Added));
         }
 
         #endregion
@@ -391,17 +391,14 @@ namespace BimGo.Tests
             Assert.IsFalse(map.Pressed(InputAction.Gun1, shift1));
             Assert.IsTrue(map.Pressed(InputAction.Gun1, new FakeKeys().Hold(KeyCodes.CTRL).Press(one)));
 
-            // Running jump
-            Assert.IsTrue(map.Pressed(InputAction.Jump, new FakeKeys().Hold(KeyCodes.SHIFT).Press(KeyCodes.SPACE)));
+            // Running fly up
+            Assert.IsTrue(map.Pressed(InputAction.ClashFlyUp, new FakeKeys().Hold(KeyCodes.SHIFT).Press(KeyCodes.SPACE)));
             Assert.IsTrue(map.Down(InputAction.Run, new FakeKeys().Hold(KeyCodes.SHIFT)));
 
-            // Sun time: [ steps 5 min, Shift+[ 1 min, both on auto-repeat
-            FakeKeys repeat = new FakeKeys().Repeat(KeyCodes.OEM_4);
-            Assert.IsFalse(map.Pressed(InputAction.SunEarlier, repeat));
-            Assert.IsTrue(map.PressedOrRepeated(InputAction.SunEarlier, repeat));
-            FakeKeys shiftRepeat = new FakeKeys().Hold(KeyCodes.SHIFT).Repeat(KeyCodes.OEM_4);
-            Assert.IsTrue(map.PressedOrRepeated(InputAction.SunEarlierFine, shiftRepeat));
-            Assert.IsFalse(map.PressedOrRepeated(InputAction.SunEarlier, shiftRepeat));
+            // Next clash: . steps on auto-repeat (a plain press doesn't count as a repeat)
+            FakeKeys repeat = new FakeKeys().Repeat(KeyCodes.OEM_PERIOD);
+            Assert.IsFalse(map.Pressed(InputAction.ClashNext, repeat));
+            Assert.IsTrue(map.PressedOrRepeated(InputAction.ClashNext, repeat));
 
             // Held movement ignores modifiers; mouse buttons are keys like any other
             Assert.IsTrue(map.Down(InputAction.MoveForward, new FakeKeys().Hold(KeyCodes.CTRL, KeyCodes.Letter('W'))));
@@ -427,25 +424,25 @@ namespace BimGo.Tests
         public void Assign_ClashNeedsSwap()
         {
             var map = new KeyMap();
-            KeyChord v = KeyChord.Parse("V");
+            KeyChord v = KeyChord.Parse("L");
 
-            // Help → V clashes with Fly: refused without swap
+            // Help → L clashes with Coordinates: refused without swap
             List<BindingClash> clashes = map.FindClashes(InputAction.Help, v);
             Assert.AreEqual(1, clashes.Count);
-            Assert.AreEqual(InputAction.Fly, clashes[0].Action);
+            Assert.AreEqual(InputAction.Coordinates, clashes[0].Action);
             BindResult refused = map.Assign(InputAction.Help, 0, v, swap: false);
             Assert.IsFalse(refused.Done);
-            StringAssert.Contains(refused.Message, "Fly");
+            StringAssert.Contains(refused.Message, "Coordinate readout");
             Assert.AreEqual(KeyChord.Parse("F1"), map.Get(InputAction.Help, 0));
 
-            // With swap Fly takes F1
+            // With swap Coordinates takes F1
             int version = map.Version;
             Assert.IsTrue(map.Assign(InputAction.Help, 0, v, swap: true).Done);
             Assert.AreEqual(v, map.Get(InputAction.Help, 0));
-            Assert.AreEqual(KeyChord.Parse("F1"), map.Get(InputAction.Fly, 0));
+            Assert.AreEqual(KeyChord.Parse("F1"), map.Get(InputAction.Coordinates, 0));
             Assert.AreNotEqual(version, map.Version);
             Assert.AreEqual(0, map.AllClashes().Count);
-            Assert.IsTrue(map.Pressed(InputAction.Help, new FakeKeys().Press(KeyCodes.Letter('V'))));
+            Assert.IsTrue(map.Pressed(InputAction.Help, new FakeKeys().Press(KeyCodes.Letter('L'))));
 
         }
 
@@ -457,13 +454,13 @@ namespace BimGo.Tests
             // Comment gun E → F (Gizmo's drop isn't live with the Comment gun: no clash at all)
             Assert.AreEqual(0, map.FindClashes(InputAction.CommentEdit, KeyChord.Parse("F")).Count);
 
-            // Fly (V) → B clashes with Bookmark this view; B would get V back: free for it
-            Assert.IsTrue(map.Assign(InputAction.Fly, 0, KeyChord.Parse("B"), swap: true).Done);
-            Assert.AreEqual(KeyChord.Parse("V"), map.Get(InputAction.AddBookmark, 0));
+            // Coordinates (L) → B clashes with Bookmark this view; B would get L back: free for it
+            Assert.IsTrue(map.Assign(InputAction.Coordinates, 0, KeyChord.Parse("B"), swap: true).Done);
+            Assert.AreEqual(KeyChord.Parse("L"), map.Get(InputAction.AddBookmark, 0));
 
             // Empty slot taking a used key: the other action is left unbound
             Assert.IsTrue(map.Assign(InputAction.MoveForward, 2, KeyChord.Parse("K"), swap: true).Done);
-            Assert.IsTrue(map.IsUnbound(InputAction.Lights));
+            Assert.IsTrue(map.IsUnbound(InputAction.ClashPickPoints));
             Assert.AreEqual(0, map.AllClashes().Count);
 
             // The same chord in another slot of the action moves
@@ -476,13 +473,13 @@ namespace BimGo.Tests
         public void ResetAndClear()
         {
             var map = new KeyMap();
-            Assert.IsTrue(map.Clear(InputAction.Jump, 0));
-            Assert.IsTrue(map.IsUnbound(InputAction.Jump));
-            Assert.AreEqual("unbound", map.Label(InputAction.Jump));
+            Assert.IsTrue(map.Clear(InputAction.ClashFlyUp, 0));
+            Assert.IsTrue(map.IsUnbound(InputAction.ClashFlyUp));
+            Assert.AreEqual("unbound", map.Label(InputAction.ClashFlyUp));
             Assert.IsFalse(map.Clear(InputAction.Back, 0));
-            map.Reset(InputAction.Jump);
-            Assert.AreEqual("Space", map.Label(InputAction.Jump));
-            Assert.IsTrue(map.Assign(InputAction.Jump, 0, KeyChord.Parse("Mouse4"), swap: false).Done);
+            map.Reset(InputAction.ClashFlyUp);
+            Assert.AreEqual("Space", map.Label(InputAction.ClashFlyUp));
+            Assert.IsTrue(map.Assign(InputAction.ClashFlyUp, 0, KeyChord.Parse("Mouse4"), swap: false).Done);
             map.ResetAll();
             Assert.IsTrue(map.AllDefault());
         }
@@ -499,12 +496,12 @@ namespace BimGo.Tests
 
             Assert.IsTrue(map.Assign(InputAction.Help, 0, KeyChord.Parse("F3"), swap: false).Done);
             map.Clear(InputAction.MoveForward, 1);
-            map.Clear(InputAction.Fly, 0);
+            map.Clear(InputAction.Coordinates, 0);
             Dictionary<string, List<string>> overrides = map.ToOverrides();
             Assert.AreEqual(3, overrides.Count);
             CollectionAssert.AreEqual(new[] { "F3" }, overrides["Help"]);
             CollectionAssert.AreEqual(new[] { "W" }, overrides["MoveForward"]);
-            CollectionAssert.AreEqual(new[] { "" }, overrides["Fly"]);
+            CollectionAssert.AreEqual(new[] { "" }, overrides["Coordinates"]);
 
             // Through settings.json and back
             var settings = new LaunchSettings { KeyBindings = overrides };
@@ -515,8 +512,8 @@ namespace BimGo.Tests
             Assert.AreEqual(0, problems.Count);
             Assert.AreEqual(KeyChord.Parse("F3"), restored.Primary(InputAction.Help));
             Assert.IsTrue(restored.Get(InputAction.MoveForward, 1).IsEmpty);
-            Assert.IsTrue(restored.IsUnbound(InputAction.Fly));
-            Assert.IsTrue(restored.IsDefault(InputAction.Jump));
+            Assert.IsTrue(restored.IsUnbound(InputAction.Coordinates));
+            Assert.IsTrue(restored.IsDefault(InputAction.ClashFlyUp));
         }
 
         [TestMethod]
@@ -529,13 +526,13 @@ namespace BimGo.Tests
                 ["NoSuchAction"] = new() { "F2" },
                 ["Back"] = new() { "F2" },
                 ["Help"] = new() { "Ctrl+Nope" },
-                ["Jump"] = new() { "Esc", "Mouse4" },
+                ["ClashFlyUp"] = new() { "Esc", "Mouse4" },
                 ["Run"] = new() { "WheelUp" }
             };
             Assert.AreEqual(2, map.ApplyOverrides(overrides, problems));
             Assert.AreEqual(5, problems.Count);
             Assert.AreEqual(KeyChord.Parse("F1"), map.Primary(InputAction.Help));
-            Assert.AreEqual(KeyChord.Parse("Mouse4"), map.Primary(InputAction.Jump));
+            Assert.AreEqual(KeyChord.Parse("Mouse4"), map.Primary(InputAction.ClashFlyUp));
             Assert.IsTrue(map.IsUnbound(InputAction.Run));
             Assert.AreEqual(KeyChord.Parse("Esc"), map.Primary(InputAction.Back));
         }
@@ -550,7 +547,7 @@ namespace BimGo.Tests
                     [" Help "] = new() { " F2 ", null, "F3", "F4" },
                     ["Help"] = new() { "F9" },
                     [""] = new() { "F5" },
-                    ["Fly"] = null
+                    ["Coordinates"] = null
                 }
             };
             settings.Sanitise();
@@ -566,11 +563,11 @@ namespace BimGo.Tests
         public void KeymapFile_RoundTrips()
         {
             var map = new KeyMap();
-            map.Assign(InputAction.Jump, 1, KeyChord.Parse("Mouse4"), swap: false);
-            map.Assign(InputAction.SunEarlier, 0, KeyChord.Parse("Ctrl+["), swap: false);
+            map.Assign(InputAction.ClashFlyUp, 1, KeyChord.Parse("Mouse4"), swap: false);
+            map.Assign(InputAction.ClashNext, 0, KeyChord.Parse("Ctrl+."), swap: false);
             string json = map.Export("BimGo test");
             StringAssert.Contains(json, KeyMap.FILE_FORMAT);
-            StringAssert.Contains(json, "\"Ctrl+[\"");
+            StringAssert.Contains(json, "\"Ctrl+.\"");
             Assert.IsFalse(json.Contains("\"pad\"", StringComparison.OrdinalIgnoreCase));
 
             var other = new KeyMap();
@@ -579,15 +576,15 @@ namespace BimGo.Tests
             Assert.IsTrue(result.Valid);
             Assert.AreEqual(0, result.Problems.Count);
             Assert.AreEqual(0, result.Clashes);
-            Assert.AreEqual(KeyChord.Parse("Mouse4"), other.Get(InputAction.Jump, 1));
-            Assert.AreEqual(KeyChord.Parse("Ctrl+["), other.Primary(InputAction.SunEarlier));
+            Assert.AreEqual(KeyChord.Parse("Mouse4"), other.Get(InputAction.ClashFlyUp, 1));
+            Assert.AreEqual(KeyChord.Parse("Ctrl+."), other.Primary(InputAction.ClashNext));
             Assert.AreEqual(KeyChord.Parse("F1"), other.Primary(InputAction.Help));
             CollectionAssert.AreEquivalent(map.ToOverrides().Keys.ToList(), other.ToOverrides().Keys.ToList());
 
             var oldFormat = new KeyMap();
-            KeymapImport oldImport = oldFormat.Import("{\"format\":\"bimgo-keymap\",\"version\":1,\"bindings\":{\"Fly\":[\"J\"]},\"pad\":{\"Fly\":\"PadY\"}}");
+            KeymapImport oldImport = oldFormat.Import("{\"format\":\"bimgo-keymap\",\"version\":1,\"bindings\":{\"Coordinates\":[\"J\"]},\"pad\":{\"Coordinates\":\"PadY\"}}");
             Assert.IsTrue(oldImport.Valid);
-            Assert.AreEqual(KeyChord.Parse("J"), oldFormat.Primary(InputAction.Fly));
+            Assert.AreEqual(KeyChord.Parse("J"), oldFormat.Primary(InputAction.Coordinates));
             Assert.IsFalse(oldFormat.Export("test").Contains("\"pad\"", StringComparison.OrdinalIgnoreCase));
         }
 
@@ -602,10 +599,10 @@ namespace BimGo.Tests
             Assert.AreEqual(KeyChord.Parse("F3"), map.Primary(InputAction.Help)); // nothing changed
 
             // A file with a clash imports, and reports it
-            KeymapImport clash = map.Import("{ \"format\": \"bimgo-keymap\", \"version\": 1, \"bindings\": { \"Help\": [\"V\"] } }");
+            KeymapImport clash = map.Import("{ \"format\": \"bimgo-keymap\", \"version\": 1, \"bindings\": { \"Help\": [\"L\"] } }");
             Assert.IsTrue(clash.Valid);
             Assert.AreEqual(1, clash.Clashes);
-            Assert.IsTrue(map.HasClash(InputAction.Fly));
+            Assert.IsTrue(map.HasClash(InputAction.Coordinates));
         }
 
         #endregion
@@ -649,7 +646,7 @@ namespace BimGo.Tests
             {
                 InputCatalog.SIT_WALKING, InputCatalog.SIT_SCAN, InputCatalog.SIT_MEASURE, InputCatalog.SIT_COMMENT,
                 InputCatalog.SIT_MARKUP, InputCatalog.SIT_SECTION,
-                InputCatalog.SIT_SUN_PANEL, InputCatalog.SIT_CLASHES, InputCatalog.SIT_GRIDS,
+                InputCatalog.SIT_CLASHES, InputCatalog.SIT_GRIDS,
                 InputCatalog.SIT_START, InputCatalog.SIT_PAUSE
             })
             {
@@ -687,9 +684,9 @@ namespace BimGo.Tests
             var map = new KeyMap();
             ushort k = KeyCodes.Letter('K');
 
-            // K: pick points in clash mode, artificial lights walking (never live together)
+            // K: pick points in clash mode
             Assert.AreEqual(KeyChord.Parse("K"), map.Primary(InputAction.ClashPickPoints));
-            Assert.IsFalse(InputCatalog.LiveTogether(InputAction.ClashPickPoints, InputAction.Lights));
+            Assert.IsFalse(InputCatalog.LiveTogether(InputAction.ClashPickPoints, InputAction.Coordinates));
             Assert.IsTrue(map.Pressed(InputAction.ClashPickPoints, new FakeKeys().Press(k)));
 
         }
@@ -746,7 +743,6 @@ namespace BimGo.Tests
             Assert.AreEqual("Ctrl+S", map.DescribeJoined(" · ", false, InputAction.Save));
             Assert.AreEqual("1–5", map.DescribeRange(InputAction.ClashStatusNew, 5));
             Assert.AreEqual("Shift+1–9", map.DescribeRange(InputAction.Bookmark1, 9));
-            Assert.AreEqual("Shift", map.DescribeModifierVariant(InputAction.SunEarlier, InputAction.SunEarlierFine));
             Assert.AreEqual("W / ↑", map.AllLabels(InputAction.MoveForward));
 
             map.Assign(InputAction.ClashStatusResolved, 0, KeyChord.Parse("F7"), swap: false);

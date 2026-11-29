@@ -119,8 +119,7 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Opens the panel. Walking: one panel at a time, the cursor is freed and the player stands still (like the sun
-        /// panel). Clash mode keeps its cursor, flying and keys; the panel sits beside the dock.
+        /// Opens the panel. Walking: one panel at a time, the cursor is freed and the player stands still. Clash mode keeps its cursor, flying and keys; the panel sits beside the dock.
         /// </summary>
         private void OpenGridsPanel()
         {
@@ -128,9 +127,7 @@ namespace BimGo.Game
             CountGrids();
             if (!_clashModeOn)
             {
-                CloseSunPanel();
                 CloseSectionEditor();
-                CloseFixtureDock(); // Round Y-C2
                 _window.SetCaptured(false);
                 _window.Input.ReleaseAll();
             }

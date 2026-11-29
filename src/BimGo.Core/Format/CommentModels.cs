@@ -216,11 +216,12 @@ namespace BimGo.Format
         /// <summary>Pitch (radians).</summary>
         public float Pitch { get; set; }
 
+        /// <summary>Read from older files only: the camera always flies, so nothing acts on it.</summary>
         public bool Flying { get; set; }
 
         /// <summary>
-        /// Polish round P-C: the standing eye height when the view was saved (m; the eye-height preset). GO, BCF export
-        /// and the camera use it; null (older comments) uses the current preset.
+        /// The eye height the view was saved with (m): the camera sits this far above the stored position. GO and BCF
+        /// export use it; null uses <see cref="BookmarkRecord.EYE_HEIGHT"/>.
         /// </summary>
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public float? EyeHeight { get; set; }

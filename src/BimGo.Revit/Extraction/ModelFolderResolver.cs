@@ -6,7 +6,7 @@ namespace BimGo.Extraction
 {
     /// <summary>
     /// Finds a Revit model's BimGo folder (<see cref="ModelFolders"/>): where a live session keeps its comments,
-    /// bookmarks, sun, visibility and texture choices. Read-only on the model.
+    /// bookmarks, visibility and texture choices. Read-only on the model.
     /// </summary>
     internal static class ModelFolderResolver
     {

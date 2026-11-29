@@ -51,11 +51,9 @@ namespace BimGo.Game
                 Feet = _player.Feet + origin,
                 Yaw = _player.Yaw,
                 Pitch = _player.Pitch,
-                Flying = _player.Flying,
                 HomeFeet = _player.HomeFeet + origin,
                 HomeYaw = _player.HomeYaw,
                 HomePitch = _player.HomePitch,
-                HomeFlying = _player.HomeFlying,
                 ActiveGun = _activeGun,
                 ShowMap = _showMap
             };
@@ -67,9 +65,8 @@ namespace BimGo.Game
         private void ApplyPose(SessionPose pose)
         {
             Vector3 origin = Scene.OriginOffset;
-            if (pose.Flying != _player.Flying) { _player.ToggleFly(); }
             _player.TeleportTo(pose.Feet - origin, pose.Yaw, pose.Pitch);
-            _player.SetHome(pose.HomeFeet - origin, pose.HomeYaw, pose.HomePitch, pose.HomeFlying);
+            _player.SetHome(pose.HomeFeet - origin, pose.HomeYaw, pose.HomePitch);
             if (pose.ActiveGun >= 0 && pose.ActiveGun < _guns.Length) { _activeGun = pose.ActiveGun; }
             _showMap = pose.ShowMap;
         }

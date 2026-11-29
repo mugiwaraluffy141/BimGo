@@ -75,7 +75,7 @@ namespace BimGo.Tests
         /// A two-element scene: a host wall (opaque) and a door inside a linked model (opaque + transparent),
         /// one level, one room, one link, a parameter table and a geo-located site.
         /// </summary>
-        public static SceneData BuildScene(LightingData lighting = null, MaterialData materials = null, GridLine[] grids = null,
+        public static SceneData BuildScene(MaterialData materials = null, GridLine[] grids = null,
             RoomInfo[] rooms = null)
         {
             // Three triangles: wall (0..2), door opaque (3..5), door glass (6..8)
@@ -100,7 +100,6 @@ namespace BimGo.Tests
 
             return new SceneData
             {
-                Lighting = lighting ?? LightingData.Empty,
                 Materials = materials ?? MaterialData.Empty,
                 Vertices = vertices,
                 Indices = indices,
@@ -151,8 +150,7 @@ namespace BimGo.Tests
                 Provenance = new ModelProvenance { ModelTitle = "Test Model", ModelKey = "host-key", RevitVersion = "2026" },
                 Site = new SiteInfo
                 {
-                    HasLocation = true, Latitude = -34.9285, Longitude = 138.6007, TimeZone = 9.5, PlaceName = "Adelaide",
-                    SunStart = "2026-03-20T15:00", HasSharedTransform = true, SharedEast = 280000.123456, SharedNorth = 6130000.654321,
+                    HasSharedTransform = true, SharedEast = 280000.123456, SharedNorth = 6130000.654321,
                     SharedElevation = 50.5, SharedAngle = 0.3
                 },
                 Parameters = parameters.Build(),
@@ -167,14 +165,14 @@ namespace BimGo.Tests
         }
 
         /// <summary>
-        /// A document holding <see cref="BuildScene"/> plus comments, bookmarks, sun settings and visibility.
+        /// A document holding <see cref="BuildScene"/> plus comments, bookmarks and visibility.
         /// </summary>
-        public static BimGoDocument BuildDocument(LightingData lighting = null, MaterialData materials = null, GridLine[] grids = null,
+        public static BimGoDocument BuildDocument(MaterialData materials = null, GridLine[] grids = null,
             RoomInfo[] rooms = null)
         {
             return new BimGoDocument
             {
-                Scene = BuildScene(lighting, materials, grids, rooms),
+                Scene = BuildScene(materials, grids, rooms),
                 Comments = new CommentDocument
                 {
                     Model = "Test Model",
@@ -192,15 +190,10 @@ namespace BimGo.Tests
                         new()
                         {
                             Id = "b1", Name = "Entry", X = 1.25, Y = 2.5, Z = 1.7, Yaw = 0.75f, Pitch = -0.2f, Flying = true,
-                            Level = "Level 1", Thumbnail = "iVBORw0KGgo=", Sun = new SunTime { Month = 2, Day = 28, Minutes = 600, DaylightSaving = true }
+                            Level = "Level 1", Thumbnail = "iVBORw0KGgo="
                         }
                     },
                     Home = new BookmarkRecord { Id = "home", Name = "Home", X = 0.5, Y = 0.5, Z = 1.7, Thumbnail = "AAAA" }
-                },
-                Sun = new SunSettings
-                {
-                    Enabled = true, Time = new SunTime { Month = 2, Day = 28, Minutes = 900 },
-                    SunIntensity = 1.5f, SkyIntensity = 0.5f, ShadowIntensity = 0.75f, GlassTransmission = 1.25f
                 },
                 Visibility = new VisibilitySettings
                 {

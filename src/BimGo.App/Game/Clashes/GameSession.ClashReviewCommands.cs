@@ -19,7 +19,7 @@ namespace BimGo.Game
         private bool ClashReviewCommandsHaveFocus => _window.IsActive && _clashModeOn && !_paused
             && !_editing && !IsCapturingKey && !OverlayOpen && !_clashSearchFocused
             && _clashTool == CLASH_TOOL_NONE && _clashBatch == null && _clashReportJob == null
-            && !_clashReportCardOpen && !_markupOpen && !_gridsPanelOpen && !FixtureDockHasKeys;
+            && !_clashReportCardOpen && !_markupOpen && !_gridsPanelOpen;
 
         private ClashRecord ResolveReviewClash(string id)
         {

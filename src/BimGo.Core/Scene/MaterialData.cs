@@ -8,7 +8,7 @@ namespace BimGo.Scene
     /// Materials and textures captured at extraction (optional: only when "Extract materials and textures" was ticked
     /// at Go / Export). Drives the walkthrough's Realistic colour mode:
     /// <list type="bullet">
-    /// <item>a material table (render colour, texture, real-world placement, glass reflectivity);</item>
+    /// <item>a material table (render colour, texture, real-world placement);</item>
     /// <item>a per-vertex material index (<see cref="NONE"/> = the vertex keeps its baked colour);</item>
     /// <item>per-vertex surface coordinates in metres along each face's own axes (Revit-like alignment);</item>
     /// <item>the texture images, re-encoded and size-capped, keyed by their entry name in the .bimgo.</item>
@@ -242,44 +242,6 @@ namespace BimGo.Scene
         public Vector3 Tint { get; set; } = Vector3.One;
 
         /// <summary>
-        /// Reflectivity facing the surface head-on (0–1; glass ≈ 0.04–0.15, a mirror ≈ 0.9). 0 = no sky reflection.
-        /// </summary>
-        public float Reflectivity { get; set; }
-
-        /// <summary>
-        /// Reflection probes round: reflection strength of an <b>opaque</b> surface as Revit's appearance sets it
-        /// (0–1, the intent; the app rounds it to 25 % tiers and applies the user's threshold). 0 = reflects nothing.
-        /// Glass keeps <see cref="Reflectivity"/>. Not written when 0, so older files read as "no shine".
-        /// </summary>
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-        public float Shine { get; set; }
-
-        /// <summary>How blurred the reflection is: 0 = mirror sharp, 1 = matt. Null = not read (treated as 1).</summary>
-        public float? Roughness { get; set; }
-
-        /// <summary>A metal: its reflection takes the material's colour.</summary>
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-        public bool Metallic { get; set; }
-
-        /// <summary>Water (Revit Water schema, or a see-through material named "water"): animated ripples.</summary>
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-        public bool Water { get; set; }
-
-        /// <summary>Ripple strength for <see cref="Water"/> (Revit <c>water_bump_amount</c>, 0.1 typical).</summary>
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-        public float WaterBump { get; set; }
-
-        /// <summary>
-        /// QOL round: the material is see-through (transparency, a glass schema or a glass keyword) at extraction. Lets
-        /// the session re-apply the water keyword rule; older files infer it (<see cref="MaterialOverrides.IsSeeThrough"/>).
-        /// </summary>
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-        public bool SeeThrough { get; set; }
-
-        /// <summary>Which Revit property the reflection values came from (diagnostics), or null.</summary>
-        public string ReflectSource { get; set; }
-
-        /// <summary>
         /// Creates a defensive copy with values clamped into range (guards against hand-edited or damaged files).
         /// </summary>
         public SceneMaterial Clean()
@@ -307,15 +269,7 @@ namespace BimGo.Scene
                 OffsetV = Finite(OffsetV),
                 Angle = Finite(Angle) % 360f,
                 Fade = BimGo.NumericCompat.IsFinite(Fade) ? BimGo.NumericCompat.Clamp(Fade, 0f, 1f) : 1f,
-                Tint = Clamp(Tint, 0f, 4f, Vector3.One),
-                Reflectivity = BimGo.NumericCompat.IsFinite(Reflectivity) ? BimGo.NumericCompat.Clamp(Reflectivity, 0f, 1f) : 0f,
-                Shine = BimGo.NumericCompat.IsFinite(Shine) ? BimGo.NumericCompat.Clamp(Shine, 0f, 1f) : 0f,
-                Roughness = Roughness is float rough && BimGo.NumericCompat.IsFinite(rough) ? BimGo.NumericCompat.Clamp(rough, 0f, 1f) : null,
-                Metallic = Metallic,
-                Water = Water,
-                SeeThrough = SeeThrough,
-                WaterBump = BimGo.NumericCompat.IsFinite(WaterBump) ? BimGo.NumericCompat.Clamp(WaterBump, 0f, 1f) : 0f,
-                ReflectSource = string.IsNullOrWhiteSpace(ReflectSource) ? null : ReflectSource
+                Tint = Clamp(Tint, 0f, 4f, Vector3.One)
             };
 
             static float Finite(float v) => BimGo.NumericCompat.IsFinite(v) ? v : 0f;

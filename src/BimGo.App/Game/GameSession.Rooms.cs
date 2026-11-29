@@ -58,7 +58,6 @@ namespace BimGo.Game
             }
             if (!_paused) { SetPaused(true); }
             _window.HideNativeSearch();
-            _roomTab = 0;
             _roomSearchFocusRequested = true;
             _roomsOpen = true;
             _roomScroll.Reset();
@@ -82,10 +81,10 @@ namespace BimGo.Game
         #region Teleport
 
         /// <summary>
-        /// Stands the player in a room: the clear floor spot nearest the middle of the room (at least 0.45 m from its
+        /// Moves the camera into a room: the spot nearest the middle of the room (at least 0.45 m from its
         /// walls), on the floor under it, facing the room's far side.
         /// </summary>
-        /// <returns>False when no clear spot was found (the player stays put).</returns>
+        /// <returns>False when the room has no usable spot (the camera stays put).</returns>
         public bool TeleportToRoom(int index)
         {
             if (index < 0 || index >= Scene.Rooms.Length || _player == null) { return false; }
@@ -119,7 +118,6 @@ namespace BimGo.Game
             {
                 Vector3 feet = FloorAt(spot, room.BottomZ);
                 if (feet.Z > room.TopZ - 1f) { continue; }
-                if (_player.Controller.Overlaps(feet + new Vector3(0f, 0f, 0.01f), CharacterController.STAND_HEIGHT)) { continue; }
 
                 // Face the far side of the room (along its longer side when standing at the middle)
                 Vector2 look = centre - spot;
@@ -128,7 +126,6 @@ namespace BimGo.Game
                     Vector2 size = room.Max - room.Min;
                     look = size.X >= size.Y ? new Vector2(1f, 0f) : new Vector2(0f, 1f);
                 }
-                if (_player.Flying) { _player.ToggleFly(); }
                 _player.TeleportTo(feet, MathF.Atan2(look.Y, look.X), 0f);
                 return true;
             }
@@ -146,27 +143,10 @@ namespace BimGo.Game
         {
             FontAtlas f = _ui.Atlas;
             InputState input = _window.Input;
-            Text.Clear().AppendGrouped(Scene.Rooms.Length).Append(_roomTab == 1 ? " rooms · tags, parameters and target checks" : " rooms · type a number, name or level");
-            // Round Z-A: FIND · ROOM DATA tabs in the header (as MEDIA's)
-            float tabsW = MathF.Min(S(240), _window.Width * 0.3f);
-            PanelFrame frame = BeginPanel(PanelSize.Standard, "FIND ROOM", UiTheme.ACCENT, Text.Span, headerControls: tabsW);
-            float tabsX = TakeHeaderSlot(ref frame, tabsW, S(UiTheme.GAP_SMALL));
-            int tab = Tabs(f, input, tabsX, frame.HeaderControlY + S(2), tabsW, ROOM_TABS, _roomTab);
-            if (tab != _roomTab)
-            {
-                _window.HideNativeSearch();
-                _roomSearchFocusRequested = _roomParamFocusRequested = false;
-                _roomTab = tab;
-                _activeSlider = -1;
-            }
+            Text.Clear().AppendGrouped(Scene.Rooms.Length).Append(" rooms · type a number, name or level");
+            PanelFrame frame = BeginPanel(PanelSize.Standard, "FIND ROOM", UiTheme.ACCENT, Text.Span);
             float ix = frame.Ix, iw = frame.Iw;
             float cy = frame.BodyTop;
-            if (_roomTab == 1)
-            {
-                string notice = BuildRoomDataTab(f, input, ix, iw, cy, frame.BodyBottom);
-                EndPanel(frame, notice, "Type to filter · SHOW puts a parameter on the tags · saved with the model · Esc back");
-                return;
-            }
 
             // Search box (typing anywhere in the panel goes here; Enter goes to the first match)
             bool enter = _roomSearchEnterRequested;
@@ -184,11 +164,7 @@ namespace BimGo.Game
                 editor.Show(new System.Drawing.Rectangle((int)MathF.Round(ix + S(6)), (int)MathF.Round(cy + S(4)),
                     Math.Max(1, (int)MathF.Round(iw - S(12))), Math.Max(1, (int)MathF.Round(boxH - S(8)))),
                     UiScale, _roomSearch, OnRoomSearchChanged, focused => _roomSearchFocused = focused,
-                    "rooms.find", "Room search", accepted => _roomSearchEnterRequested = accepted,
-                    previous =>
-                    {
-                        if (!previous && _roomsHaveData) { _roomTab = 1; _roomParamFocusRequested = true; }
-                    });
+                    "rooms.find", "Room search", accepted => _roomSearchEnterRequested = accepted);
                 if (beginSearch || _roomSearchFocusRequested) { editor.Focus(); }
                 _roomSearchFocusRequested = false;
             }
@@ -196,7 +172,6 @@ namespace BimGo.Game
             cy += boxH + S(UiTheme.GAP);
 
             RefreshRoomMatches();
-            if (_roomOverlay.Checks) { RebuildRoomTexts(); } // Round Z-A: the rows' check dots
             RoomRow go = BuildRoomRows(f, input, ix, cy, iw, frame.BodyBottom);
             if (enter && _roomMatches.Count > 0) { go = _roomMatches[0]; }
 
@@ -240,10 +215,6 @@ namespace BimGo.Game
                 bool hover = Hover(input, x, ry, cw, rowH - S(4));
                 bool current = row.Room == _roomIndex;
                 _ui.Rect(x, ry, cw, rowH - S(4), hover ? UiTheme.HOVER : ((i & 1) == 0 ? UiTheme.ROW_STRIPE : 0u));
-                if (_roomOverlay.Checks && _roomCheck != null && (uint)row.Room < (uint)_roomCheck.Length && _roomCheck[row.Room] != RoomCheckStatus.None)
-                {
-                    _ui.Circle(x + S(5), ry + (rowH - S(4)) * 0.5f, S(3.5f), RoomCheckColour(_roomCheck[row.Room]), 12); // Round Z-A: the check
-                }
                 _ui.TextWrapped(f.Bold, x + S(12), ry + S(10), cw * 0.55f, row.Title, current ? UiTheme.ACCENT : UiTheme.TEXT, maxLines: 1);
                 _ui.TextRight(f.Body, x + cw - S(12), ry + S(11), row.Detail, UiTheme.TEXT_MUTED);
                 if (hover && input.LeftPressed)

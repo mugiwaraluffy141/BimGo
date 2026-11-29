@@ -25,11 +25,11 @@ namespace BimGo.Game
         {
             if (Scene.Rooms.Length == 0) { return; }
 
-            Vector3 feet = _player.Feet;
-            if (Vector3.DistanceSquared(feet, _roomCheckedAt) < 0.05f * 0.05f) { return; }
-            _roomCheckedAt = feet;
+            Vector3 eye = PlayerEye;
+            if (Vector3.DistanceSquared(eye, _roomCheckedAt) < 0.05f * 0.05f) { return; }
+            _roomCheckedAt = eye;
 
-            int room = FindRoom(new Vector3(feet.X, feet.Y, feet.Z + 0.3f));
+            int room = FindRoom(eye);
             if (room == _roomIndex) { return; }
 
             _roomIndex = room;

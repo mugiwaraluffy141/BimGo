@@ -346,11 +346,10 @@ namespace BimGo.Game
         private bool _dockOverMap, _dockOverMapNext;
 
         // The docks' bodies
-        private readonly ScrollRegion _sunDockScroll = new(), _sectionDockScroll = new(), _gridsDockScroll = new();
+        private readonly ScrollRegion _sectionDockScroll = new(), _gridsDockScroll = new();
 
         /// <summary>
-        /// The right-hand column for a dock of this width (walkthrough: under the minimap when it shows, down to just
-        /// above the sun icon; a window too short for <see cref="UiTheme.DOCK_MIN_HEIGHT"/> there puts the dock at the
+        /// The right-hand column for a dock of this width (walkthrough: under the minimap when it shows; a window too short for <see cref="UiTheme.DOCK_MIN_HEIGHT"/> there puts the dock at the
         /// top, over the minimap, which hides). Clash mode: left of the clash dock, the full height.
         /// </summary>
         private void DockColumn(float width, out float x, out float top, out float bottom)
@@ -368,7 +367,7 @@ namespace BimGo.Game
             float margin = S(UiTheme.COLUMN_MARGIN);
             x = screenW - margin - width;
             top = margin;
-            bottom = screenH - margin - S(UiTheme.SUN_ICON_SIZE) - S(10);
+            bottom = screenH - margin;
             if (_showMap) // Y-B: the minimap sits above the dock
             {
                 float under = margin + S(UiTheme.MINIMAP_HEIGHT) + S(UiTheme.COLUMN_GAP);
@@ -379,7 +378,7 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Draws a dock (a compact panel in the right-hand column: sun, section box, grids) and its header, and
+        /// Draws a dock (a compact panel in the right-hand column: section box, grids) and its header, and
         /// lays out the body and footer. The dock is as tall as its content (last frame's) and the column allows; the
         /// body scrolls when it doesn't fit. Draw the body between <see cref="BeginDockBody"/> and
         /// <see cref="EndDockBody"/>, then call <see cref="EndDock"/>.

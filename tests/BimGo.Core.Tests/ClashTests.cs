@@ -249,6 +249,20 @@ namespace BimGo.Tests
         }
 
         [TestMethod]
+        public void Pairs_InsulationOnPipe_SkippedInHardAndClearance_ButNotOtherElements()
+        {
+            BoxSpec pipe = new(new Vector3(0, 0, 0), new Vector3(4, 0.4f, 0.4f), "ducts", Id: 700);
+            BoxSpec insulation = new(new Vector3(0.5f, -0.1f, -0.1f), new Vector3(3.5f, 0.5f, 0.5f), "ducts", Id: 701, HostId: 700);
+            BoxSpec other = new(new Vector3(1, -1, 0.1f), new Vector3(1.4f, 1, 0.3f), "ducts", Id: 702);
+
+            Assert.AreEqual(0, Run(Scene(pipe, insulation), new[] { 0 }, new[] { 1 }).Hits.Count);
+            Assert.AreEqual(0, Run(Scene(pipe, insulation), new[] { 0 }, new[] { 1 }, ClashKind.CLEARANCE, 0.05f).Hits.Count);
+            Assert.AreEqual(1, Run(Scene(pipe, insulation, other), new[] { 1 }, new[] { 2 }).Hits.Count, "still clashes with other elements");
+            Assert.AreEqual(1, Run(Scene(pipe, insulation with { Link = 1 }), new[] { 0 }, new[] { 1 }).Hits.Count, "different links are not skipped");
+            Assert.AreEqual(1, Run(Scene(pipe, insulation with { Link = 1 }), new[] { 0 }, new[] { 1 }, ClashKind.CLEARANCE, 0.05f).Hits.Count);
+        }
+
+        [TestMethod]
         public void Pairs_SelfTestAndSharedMembers_CountOnce()
         {
             BoxSpec d1 = new(new Vector3(0, 0, 0), new Vector3(4, 0.4f, 0.4f));
@@ -671,7 +685,7 @@ namespace BimGo.Tests
         {
             Assert.IsTrue(InputCatalog.LiveTogether(InputAction.ClashNext, InputAction.MoveForward));
             Assert.IsFalse(InputCatalog.LiveTogether(InputAction.ClashStatusNew, InputAction.Gun1), "1–5 are statuses only in clash mode");
-            Assert.IsFalse(InputCatalog.LiveTogether(InputAction.ClashFlyUp, InputAction.Jump));
+            Assert.IsTrue(InputCatalog.LiveTogether(InputAction.ClashFlyUp, InputAction.Gun1), "flying works in every mode");
             Assert.IsTrue(InputCatalog.LiveTogether(InputAction.ClashView, InputAction.ClashSectionToggle));
             Assert.IsFalse(InputCatalog.LiveTogether(InputAction.ClashSectionToggle, InputAction.AddBookmark), "B is the clash box only in clash mode");
             Assert.AreEqual(0, new KeyMap().AllClashes().Count);

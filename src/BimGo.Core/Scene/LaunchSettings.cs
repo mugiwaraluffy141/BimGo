@@ -17,51 +17,6 @@ namespace BimGo.Scene
     }
 
     /// <summary>
-    /// The player's eye-height preset (tour round). Heights are set in the settings; collision follows the eye.
-    /// </summary>
-    public enum EyePreset
-    {
-        /// <summary>A standing adult (the default, 1.62 m).</summary>
-        Standing = 0,
-
-        /// <summary>Seated, or a wheelchair user (1.20 m).</summary>
-        Seated = 1,
-
-        /// <summary>A child (1.10 m).</summary>
-        Child = 2
-    }
-
-    /// <summary>
-    /// How lighting fixtures show in the walkthrough.
-    /// </summary>
-    public enum ArtificialLightMode
-    {
-        /// <summary>Not shown: fixtures look like any other element.</summary>
-        Off = 0,
-
-        /// <summary>Lamps and lenses glow (with a bloom), but cast no light.</summary>
-        Glow = 1,
-
-        /// <summary>Glow, and the nearest fixtures cast light (with cached shadow maps).</summary>
-        Lights = 2
-    }
-
-    /// <summary>
-    /// Shadow-map quality: resolution, number of cascades and edge softening (see the renderer's presets).
-    /// </summary>
-    public enum ShadowQuality
-    {
-        /// <summary>One 2048 px map near the player, hard edges.</summary>
-        Low = 0,
-
-        /// <summary>Three 2048 px cascades, softened edges.</summary>
-        Medium = 1,
-
-        /// <summary>Four 3072 px cascades, softer edges, longer shadow distance.</summary>
-        High = 2
-    }
-
-    /// <summary>
     /// How geometry is coloured.
     /// </summary>
     public enum ColourMode
@@ -142,33 +97,6 @@ namespace BimGo.Scene
         /// <summary>Texture size cap at extraction (longest side, px): one of <see cref="MaterialData.TEXTURE_SIZES"/>.</summary>
         public int TextureMaxSize { get; set; } = 512;
 
-        /// <summary>Reflections in the Realistic colour mode: glass, mirrors and shiny surfaces (on by default).</summary>
-        public bool Reflections { get; set; } = true;
-
-        /// <summary>
-        /// Lowest reflection tier that reflects (%): 50 = shiny things only (the default), 25 = also satin and semi-gloss
-        /// surfaces. Glass and water always reflect while <see cref="Reflections"/> is on.
-        /// </summary>
-        public int ReflectionThreshold { get; set; } = 50;
-
-        /// <summary>Reflection strength multiplier (0.5–2, 1 = default).</summary>
-        public float ReflectionStrength { get; set; } = 1f;
-
-        /// <summary>
-        /// Reflections read reflection probes (captures of the rooms around reflective surfaces) where there are any;
-        /// false = the sky only (cheaper). On by default.
-        /// </summary>
-        public bool ReflectionProbes { get; set; } = true;
-
-        /// <summary>Probe face size in px, per machine: 128 (default) or 256 ("Probes HQ": sharper, fewer probes fit).</summary>
-        public int ProbeResolution { get; set; } = 128;
-
-        /// <summary>
-        /// Round X-C1: screen-space reflections in the Realistic mode (glass, water, shiny floors and metals reflect
-        /// what is on screen; the probes or sky elsewhere): 0 off, 1 low, 2 medium (default), 3 high.
-        /// </summary>
-        public int ScreenReflections { get; set; } = 2;
-
         /// <summary>
         /// Revit's tint (appearance and bitmap "Tint") in the Realistic colour mode: <see cref="TintMode.Multiply"/>
         /// (Revit's blend, the default) or <see cref="TintMode.Off"/>.
@@ -221,109 +149,12 @@ namespace BimGo.Scene
         /// <summary>Screen-space ambient occlusion in the walkthrough (contact shading in corners and under objects).</summary>
         public bool AmbientOcclusion { get; set; } = true;
 
-        /// <summary>Artificial lights at launch (the sun panel and K change it in the walkthrough).</summary>
-        public ArtificialLightMode ArtificialLights { get; set; } = ArtificialLightMode.Lights;
-
-        /// <summary>Artificial light brightness multiplier (0–2, 1 = default).</summary>
-        public float ArtificialLightIntensity { get; set; } = 1f;
-
-        /// <summary>
-        /// Round X-C1: light every fixture in view in the live view too (the nearest 32 keep their shadows, the rest are
-        /// unshadowed; slower with many fixtures). Thumbnails and clash pictures always light every fixture. Off by default.
-        /// </summary>
-        public bool AllLightsLive { get; set; }
-
-        /// <summary>Bloom (the halo around glowing surfaces) multiplier (0–2, 1 = default; 0 = no bloom).</summary>
-        public float BloomIntensity { get; set; } = 1f;
-
-        /// <summary>
-        /// Material name fragments (case-insensitive) that glow inside Lighting Fixtures elements, for families whose
-        /// materials have no self-illumination set. Materials with Revit self-illumination glow anywhere.
-        /// </summary>
-        public List<string> EmissiveKeywords { get; set; } = DefaultEmissiveKeywords();
-
-        /// <summary>The default emissive keywords.</summary>
-        public static List<string> DefaultEmissiveKeywords() => new() { "lamp", "bulb", "led", "lens", "diffuser", "emissive", "glow", "illum", "light source", "luminaire" };
-
-        /// <summary>
-        /// QOL round: materials with Revit's Water appearance asset are water (animated ripples). On by default; off =
-        /// only <see cref="WaterKeywords"/> make water. Applied at Go / Export and again in the session (pause menu →
-        /// Appearance).
-        /// </summary>
-        public bool WaterFromAsset { get; set; } = true;
-
-        /// <summary>
-        /// Material name fragments (case-insensitive) that make a material water. By default only see-through materials
-        /// match (so "Water Heater" stays opaque); <see cref="WaterKeywordsOpaque"/> lets opaque ones match too.
-        /// </summary>
-        public List<string> WaterKeywords { get; set; } = DefaultWaterKeywords();
-
-        /// <summary>The default water keywords (the 2026-10-08 name rule).</summary>
-        public static List<string> DefaultWaterKeywords() => new() { "water" };
-
-        /// <summary>Water keywords also match opaque materials (off by default).</summary>
-        public bool WaterKeywordsOpaque { get; set; }
-
         /// <summary>
         /// Material name fragments (case-insensitive) that make an opaque material see-through glass at Go / Export
         /// (empty by default: glass is found by transparency and glass schemas). Not applied to "mirror" materials.
         /// Transparency is baked into the geometry, so changing it in the session takes effect at the next Go / Export.
         /// </summary>
         public List<string> GlassKeywords { get; set; } = new();
-
-        /// <summary>
-        /// Sky round: material name fragments (case-insensitive) that the grass build draws as grass blades in the
-        /// Realistic mode (stored now; the blades come in the grass build).
-        /// </summary>
-        public List<string> GrassKeywords { get; set; } = DefaultGrassKeywords();
-
-        /// <summary>The default grass keywords.</summary>
-        public static List<string> DefaultGrassKeywords() => new() { "grass", "lawn", "turf" };
-
-        /// <summary>Grass round: grass blades on the grass materials in the Realistic mode (on by default).</summary>
-        public bool GrassBlades { get; set; } = true;
-
-        /// <summary>Grass round: blade density, 0 low, 1 medium (default), 2 high.</summary>
-        public int GrassDensity { get; set; } = 1;
-
-        /// <summary>Grass round: blade height (mm; blades vary ±40 % around it).</summary>
-        public int GrassHeightMm { get; set; } = 120;
-
-        /// <summary>Grass round: how far blades reach from the eye (m); the textured surface carries on beyond.</summary>
-        public int GrassDistance { get; set; } = 40;
-
-        /// <summary>Grass height range (mm) and distance range (m).</summary>
-        public const int MIN_GRASS_HEIGHT = 30, MAX_GRASS_HEIGHT = 400, MIN_GRASS_DISTANCE = 15, MAX_GRASS_DISTANCE = 80;
-
-        /// <summary>
-        /// Grass round: water's body colour (#RRGGBB), or empty for the material's own (Revit's) colour. Presets in
-        /// <see cref="MaterialOverrides.WATER_PRESETS"/>.
-        /// </summary>
-        public string WaterColour { get; set; } = string.Empty;
-
-        /// <summary>Grass round: how much water reflects the sky / room (0–1, 1 = as before).</summary>
-        public float WaterReflection { get; set; } = 1f;
-
-        /// <summary>Water round W: ripple strength (0–2, 1 = as before; 0 = still water, the waves are skipped).</summary>
-        public float WaterRipple { get; set; } = 1f;
-
-        /// <summary>Water round W: ripple speed (0–2, 1 = as before; 0 = the ripples stand still).</summary>
-        public float WaterRippleSpeed { get; set; } = 1f;
-
-        /// <summary>
-        /// Water round W: wave size (0.25–4, 1 = as before): scales the ripples' wavelengths (bigger = longer, broader
-        /// waves; smaller = fine chop). Ripple strength stays the same at any size.
-        /// </summary>
-        public float WaterWaveScale { get; set; } = 1f;
-
-        /// <summary>Water round W: the wave size range (25–400 %).</summary>
-        public const float MIN_WAVE_SCALE = 0.25f, MAX_WAVE_SCALE = 4f;
-
-        /// <summary>Water round W: how far grass blades sway (0–2, 1 = as before; 0 = still blades).</summary>
-        public float GrassSway { get; set; } = 1f;
-
-        /// <summary>Water round W: the top of the ripple strength / speed and grass sway ranges (200 %).</summary>
-        public const float MAX_LOOK_SCALE = 2f;
 
         /// <summary>Mouse sensitivity multiplier.</summary>
         public float MouseSensitivity { get; set; } = 1.0f;
@@ -375,17 +206,8 @@ namespace BimGo.Scene
         /// </summary>
         public int OcclusionMode { get; set; } = 1;
 
-        /// <summary>
-        /// Round Y-D2: artificial light quality in the live view: 0 low (8 shadowed lights, 1 shadow tap), 1 medium (16, the
-        /// strongest 8 soft; the default), 2 high (32, all soft: as before). Stills always use high.
-        /// </summary>
-        public int LightQuality { get; set; } = 1;
-
         /// <summary>Round Y-D2: draw the opaque scene's depth first so each pixel is lit once (on by default).</summary>
         public bool DepthPrepass { get; set; } = true;
-
-        /// <summary>Maximum riser the player steps up without jumping (mm).</summary>
-        public float MaxStepHeightMm { get; set; } = 200f;
 
         /// <summary>Units for lengths and areas on screen (review tools round): metric or imperial (per machine).</summary>
         public UnitSystem DisplayUnits { get; set; } = UnitSystem.Metric;
@@ -401,56 +223,6 @@ namespace BimGo.Scene
 
         /// <summary>The gun bar at the bottom of the screen (polish round: off by default; the gun wheel's bottom slot switches it).</summary>
         public bool ShowGunBar { get; set; }
-
-        /// <summary>The eye-height preset in use (tour round; the pause menu changes it).</summary>
-        public EyePreset EyePreset { get; set; } = EyePreset.Standing;
-
-        /// <summary>Standing eye height (m).</summary>
-        public float EyeHeightStanding { get; set; } = DEFAULT_EYE_STANDING;
-
-        /// <summary>Seated / wheelchair eye height (m).</summary>
-        public float EyeHeightSeated { get; set; } = DEFAULT_EYE_SEATED;
-
-        /// <summary>Child eye height (m).</summary>
-        public float EyeHeightChild { get; set; } = DEFAULT_EYE_CHILD;
-
-        /// <summary>Default standing eye height (m).</summary>
-        public const float DEFAULT_EYE_STANDING = 1.62f;
-
-        /// <summary>Default seated eye height (m).</summary>
-        public const float DEFAULT_EYE_SEATED = 1.20f;
-
-        /// <summary>Default child eye height (m).</summary>
-        public const float DEFAULT_EYE_CHILD = 1.10f;
-
-        /// <summary>Lowest eye height a preset accepts (m).</summary>
-        public const float MIN_EYE_HEIGHT = 0.9f;
-
-        /// <summary>Highest eye height a preset accepts (m).</summary>
-        public const float MAX_EYE_HEIGHT = 2.0f;
-
-        /// <summary>The eye height of a preset (m).</summary>
-        public float EyeHeightFor(EyePreset preset) => preset switch
-        {
-            EyePreset.Seated => EyeHeightSeated,
-            EyePreset.Child => EyeHeightChild,
-            _ => EyeHeightStanding
-        };
-
-        /// <summary>Sets a preset's eye height (clamped, rounded to the centimetre).</summary>
-        public void SetEyeHeight(EyePreset preset, float metres)
-        {
-            float value = CleanEye(metres, EyeHeightFor(preset));
-            switch (preset)
-            {
-                case EyePreset.Seated: EyeHeightSeated = value; break;
-                case EyePreset.Child: EyeHeightChild = value; break;
-                default: EyeHeightStanding = value; break;
-            }
-        }
-
-        private static float CleanEye(float metres, float fallback) =>
-            BimGo.NumericCompat.IsFinite(metres) ? MathF.Round(BimGo.NumericCompat.Clamp(metres, MIN_EYE_HEIGHT, MAX_EYE_HEIGHT) * 100f) / 100f : fallback;
 
         /// <summary>
         /// Key bindings changed from the defaults (input round B2): action id (<see cref="InputAction"/> name) → its
@@ -474,7 +246,8 @@ namespace BimGo.Scene
 
         /// <summary>
         /// Round Z-E, safe start (BimGo.exe started with Shift held): this process reads default settings with the
-        /// Basic quality profile and never saves them, so a bad settings file or a heavy profile can't stop it starting.
+        /// whitecard colours, 2x anti-aliasing and ambient occlusion, and never saves them, so a bad settings file or a heavy
+        /// setting can't stop it starting.
         /// Not stored. The add-in never sets it.
         /// </summary>
         [System.Text.Json.Serialization.JsonIgnore]
@@ -542,17 +315,8 @@ namespace BimGo.Scene
             LinkedModels = ordered.Skip(excess).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         }
 
-        /// <summary>Shadow-map quality on this machine (the sun panel and the Options dialog change it).</summary>
-        public ShadowQuality ShadowQuality { get; set; } = ShadowQuality.Medium;
-
         /// <summary>
-        /// The quality profile last chosen on this machine (pause menu or Options window), or Custom after a manual
-        /// change. Kept in step with the values it governs (<see cref="QualityProfiles.Detect"/> on load).
-        /// </summary>
-        public QualityProfile QualityProfile { get; set; } = QualityProfile.Custom;
-
-        /// <summary>
-        /// Also write a live session's comments, bookmarks, sun and visibility beside the Revit model when its folder is
+        /// Also write a live session's comments, bookmarks and visibility beside the Revit model when its folder is
         /// writable (and take newer copies from there at Go), so colleagues on a shared drive see them. Off: they live
         /// only in BimGo's per-model folder (<see cref="Format.ModelFolders"/>).
         /// </summary>
@@ -610,7 +374,9 @@ namespace BimGo.Scene
             if (SafeStart)
             {
                 var safe = new LaunchSettings();
-                QualityProfiles.Apply(safe, QualityProfile.Basic);
+                safe.Colour = ColourMode.Whitecard;
+                safe.Msaa = 2;
+                safe.AmbientOcclusion = true;
                 safe.Sanitise();
                 return safe;
             }
@@ -655,7 +421,6 @@ namespace BimGo.Scene
             }
             try
             {
-                QualityProfile = QualityProfiles.Detect(this); // whoever saved, the profile matches the values
                 Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
                 string temp = SettingsPath + ".tmp";
                 File.WriteAllText(temp, JsonSerializer.Serialize(this, JSON_OPTIONS));
@@ -696,8 +461,6 @@ namespace BimGo.Scene
             if (!Enum.IsDefined(CoordinateReadout.GetType(), CoordinateReadout)) { CoordinateReadout = CoordinateReadout.Off; }
             if (!Enum.IsDefined(BcfCoordinates.GetType(), BcfCoordinates)) { BcfCoordinates = Format.BcfCoordinates.Shared; }
             if (!TryParseColour(SectionCapColour, out _)) { SectionCapColour = DEFAULT_CAP_COLOUR; }
-            if (!Enum.IsDefined(ShadowQuality.GetType(), ShadowQuality)) { ShadowQuality = ShadowQuality.Medium; }
-            if (!Enum.IsDefined(ArtificialLights.GetType(), ArtificialLights)) { ArtificialLights = ArtificialLightMode.Lights; }
             if (!Enum.IsDefined(Colour.GetType(), Colour)) { Colour = ColourMode.Material; }
             TextureMaxSize = MaterialData.NearestTextureSize(TextureMaxSize);
             if (RevitTint != TintMode.Off) { RevitTint = TintMode.Multiply; } // unknown and retired values
@@ -710,49 +473,17 @@ namespace BimGo.Scene
                 .Take(MAX_TEXTURE_SEARCH_FOLDERS)
                 .Reverse()
                 .ToList();
-            ArtificialLightIntensity = BimGo.NumericCompat.IsFinite(ArtificialLightIntensity) ? BimGo.NumericCompat.Clamp(ArtificialLightIntensity, 0f, 2f) : 1f;
-            BloomIntensity = BimGo.NumericCompat.IsFinite(BloomIntensity) ? BimGo.NumericCompat.Clamp(BloomIntensity, 0f, 2f) : 1f;
-            ReflectionThreshold = ReflectionThreshold <= 37 ? 25 : 50;
-            ReflectionStrength = BimGo.NumericCompat.IsFinite(ReflectionStrength) ? BimGo.NumericCompat.Clamp(ReflectionStrength, 0.5f, 2f) : 1f;
-            ProbeResolution = ProbeResolution >= 192 ? 256 : 128;
-            ScreenReflections = BimGo.NumericCompat.Clamp(ScreenReflections, 0, 3); // X-C1
-            EmissiveKeywords = (EmissiveKeywords ?? DefaultEmissiveKeywords())
-                .Where(k => !string.IsNullOrWhiteSpace(k))
-                .Select(k => k.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Take(40)
-                .ToList();
-            WaterKeywords = MaterialOverrides.CleanKeywords(WaterKeywords ?? DefaultWaterKeywords());
             GlassKeywords = MaterialOverrides.CleanKeywords(GlassKeywords);
-            GrassKeywords = MaterialOverrides.CleanKeywords(GrassKeywords ?? DefaultGrassKeywords());
-            GrassDensity = BimGo.NumericCompat.Clamp(GrassDensity, 0, 2);
-            GrassHeightMm = BimGo.NumericCompat.Clamp(GrassHeightMm, MIN_GRASS_HEIGHT, MAX_GRASS_HEIGHT);
-            GrassDistance = BimGo.NumericCompat.Clamp(GrassDistance, MIN_GRASS_DISTANCE, MAX_GRASS_DISTANCE);
-            WaterColour = TryParseColour(WaterColour, out _) ? "#" + WaterColour.Trim().TrimStart('#').ToUpperInvariant() : string.Empty;
-            WaterReflection = BimGo.NumericCompat.IsFinite(WaterReflection) ? BimGo.NumericCompat.Clamp(WaterReflection, 0f, 1f) : 1f;
-            WaterRipple = CleanLookScale(WaterRipple);
-            WaterRippleSpeed = CleanLookScale(WaterRippleSpeed);
-            GrassSway = CleanLookScale(GrassSway);
-            WaterWaveScale = CleanWaveScale(WaterWaveScale);
             TriangleThreshold = BimGo.NumericCompat.Clamp(TriangleThreshold, 100, 5_000_000);
             Msaa = Msaa >= 4 ? 4 : Msaa >= 2 ? 2 : 0;
             MouseSensitivity = BimGo.NumericCompat.Clamp(MouseSensitivity, 0.1f, 3f);
             FieldOfView = BimGo.NumericCompat.Clamp(FieldOfView, 60f, 120f);
-            MaxStepHeightMm = BimGo.NumericCompat.Clamp(MaxStepHeightMm, 50f, 450f);
-            if (!Enum.IsDefined(EyePreset.GetType(), EyePreset)) { EyePreset = EyePreset.Standing; }
             if (!Enum.IsDefined(DisplayUnits.GetType(), DisplayUnits)) { DisplayUnits = UnitSystem.Metric; }
-            EyeHeightStanding = CleanEye(EyeHeightStanding, DEFAULT_EYE_STANDING);
-            EyeHeightSeated = CleanEye(EyeHeightSeated, DEFAULT_EYE_SEATED);
-            EyeHeightChild = CleanEye(EyeHeightChild, DEFAULT_EYE_CHILD);
 
             KeyBindings = CleanKeyBindings(KeyBindings);
             ControlsDefaultsVersion = Math.Max(0, ControlsDefaultsVersion);
             OcclusionMode = BimGo.NumericCompat.Clamp(OcclusionMode, 0, 2); // Y-D1 r2
-            LightQuality = BimGo.NumericCompat.Clamp(LightQuality, 0, 2); // Y-D2
             LastOptionsTab = BimGo.NumericCompat.Clamp(LastOptionsTab, 0, 6);
-
-            // Last: the profile is whatever the (clamped) values match, so a hand-edited or older file reads true
-            QualityProfile = QualityProfiles.Detect(this);
         }
 
         #endregion
@@ -775,23 +506,6 @@ namespace BimGo.Scene
                 clean[id] = pair.Value.Take(KeyMap.MAX_SLOTS).Select(k => k?.Trim() ?? string.Empty).ToList();
             }
             return clean;
-        }
-
-        /// <summary>
-        /// Water round W: a look scale (ripple strength / speed, grass sway) kept in 0–<see cref="MAX_LOOK_SCALE"/>,
-        /// on 5 % steps; anything unreadable is 1 (as before).
-        /// </summary>
-        public static float CleanLookScale(float value)
-        {
-            if (!BimGo.NumericCompat.IsFinite(value)) { return 1f; }
-            return MathF.Round(BimGo.NumericCompat.Clamp(value, 0f, MAX_LOOK_SCALE) * 20f) / 20f;
-        }
-
-        /// <summary>Water round W: a wave size kept in 0.25–4 on 5 % steps; anything unreadable is 1.</summary>
-        public static float CleanWaveScale(float value)
-        {
-            if (!BimGo.NumericCompat.IsFinite(value)) { return 1f; }
-            return MathF.Round(BimGo.NumericCompat.Clamp(value, MIN_WAVE_SCALE, MAX_WAVE_SCALE) * 20f) / 20f;
         }
 
         /// <summary>Reads "#RRGGBB" (the # optional) as 0xRRGGBB.</summary>

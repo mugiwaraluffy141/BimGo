@@ -16,7 +16,6 @@ namespace BimGo.Scene
         CommentGun,
         Markup,
         SectionEditor,
-        SunPanel,
 
         /// <summary>Clash mode (Round C-B): the docked clash list, free cursor, flying.</summary>
         Clashes,
@@ -65,7 +64,7 @@ namespace BimGo.Scene
         RevitViewNew, RevitViewUpdate, // Round X-E: a Revit view from here (live)
 
         // Movement
-        MoveForward, MoveBack, MoveLeft, MoveRight, Jump, Run, Crouch, Fly, LevelUp, LevelDown, GoHome, SetHome, FindRoom,
+        MoveForward, MoveBack, MoveLeft, MoveRight, Run, LevelUp, LevelDown, GoHome, SetHome, FindRoom,
         LookUp, LookDown, LookLeft, LookRight,
 
         // Guns
@@ -73,10 +72,8 @@ namespace BimGo.Scene
 
         // Views and tools
         AddBookmark, Bookmark1, Bookmark2, Bookmark3, Bookmark4, Bookmark5, Bookmark6, Bookmark7, Bookmark8, Bookmark9,
-        Coordinates, Lights, Shadows, SunPanel, SunEarlier, SunEarlierFine, SunLater, SunLaterFine,
+        Coordinates,
         SectionBox, SectionPlane, SectionClear, ClashMode, GridsPanel, GridsCycle, ColourProfile,
-        FixtureProfile, // Round Y-C2: the aimed fixture's own light profile
-        RoomTags, // Round Z-A: floating room tags on / off
 
         // Gun keys
         ScanSelectInRevit, ScanHide, ScanIsolate, MeasureNormal, CommentEdit,
@@ -86,8 +83,8 @@ namespace BimGo.Scene
         MarkupArrow, MarkupBox, MarkupEllipse, MarkupPen, MarkupText,
         MarkupColour1, MarkupColour2, MarkupColour3, MarkupColour4, MarkupColour5, MarkupUndo, MarkupRedo, MarkupSave,
 
-        // Section box editor and sun panel
-        SectionFreeDrag, SunPlay,
+        // Section box editor
+        SectionFreeDrag,
 
         // Clash mode (Round C-B)
         ClashNext, ClashPrevious, ClashFrame, ClashStatusNew, ClashStatusActive, ClashStatusReviewed, ClashStatusApproved,
@@ -334,9 +331,8 @@ namespace BimGo.Scene
             Add(InputAction.LookLeft, c, "Look left", H);
             Add(InputAction.LookRight, c, "Look right", H);
 
-            Add(InputAction.Jump, c, "Jump (flying: up)", H, "Space");
-            Add(InputAction.Crouch, c, "Crouch (flying: down)", H, "Ctrl");
-            Add(InputAction.Fly, c, "Fly / walk (no-clip)", P, "V");
+            Add(InputAction.ClashFlyUp, c, "Fly up (hold)", H, "Space");
+            Add(InputAction.ClashFlyDown, c, "Fly down (hold)", H, "Ctrl", "Q");
 
             // Review tools
             c = InputContext.Guns;
@@ -353,13 +349,6 @@ namespace BimGo.Scene
             Add(InputAction.AddBookmark, c, "Bookmark this view", P, "B");
             for (int i = 0; i < 9; i++) { Add(BookmarkAction(i), c, "Go to bookmark " + (i + 1), P, "Shift+" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)); }
             Add(InputAction.Coordinates, c, "Coordinate readout", P, "L");
-            Add(InputAction.Lights, c, "Artificial lights", P, "K");
-            Add(InputAction.Shadows, c, "Shadows on / off", P, "O");
-            Add(InputAction.SunPanel, c, "Sun panel", P, "Shift+O");
-            Add(InputAction.SunEarlier, c, "Sun time −5 min", R, "[");
-            Add(InputAction.SunEarlierFine, c, "Sun time −1 min", R, "Shift+[");
-            Add(InputAction.SunLater, c, "Sun time +5 min", R, "]");
-            Add(InputAction.SunLaterFine, c, "Sun time +1 min", R, "Shift+]");
             Add(InputAction.SectionBox, c, "Section box editor", P, "P");
             Add(InputAction.SectionPlane, c, "Cut at the aimed surface", P, "Shift+P");
             Add(InputAction.SectionClear, c, "Clear all cuts", P, "Ctrl+P");
@@ -367,8 +356,6 @@ namespace BimGo.Scene
             Add(InputAction.GridsPanel, c, "Grids panel (also in clash mode)", P, "Shift+G");
             Add(InputAction.GridsCycle, c, "Grids: off / level underfoot / all levels (also in clash mode)", P, "C");
             Add(InputAction.ColourProfile, c, "Colour profile on / off (also in clash mode)", P, "Shift+C");
-            Add(InputAction.FixtureProfile, c, "Light profile of the aimed fixture (dock)", P, "Ctrl+K"); // Round Y-C2
-            Add(InputAction.RoomTags, c, "Room tags on / off (options: Find room → ROOM DATA)", P, "Shift+N"); // Round Z-A (N is the Measure gun's normal)
 
             // Gun keys (while that gun is selected)
             Add(InputAction.ScanSelectInRevit, InputContext.ScanGun, "Select in Revit (live)", P, "R");
@@ -394,7 +381,6 @@ namespace BimGo.Scene
 
             // Editors
             Add(InputAction.SectionFreeDrag, InputContext.SectionEditor, "Drag a handle without snapping (hold)", H, "Shift");
-            Add(InputAction.SunPlay, InputContext.SunPanel, "Play / pause the day", P, "Space");
 
             // Clash mode (Round C-B: Y or MORE → CLASHES; the move keys fly, RMB-drag looks)
             c = InputContext.Clashes;
@@ -407,8 +393,6 @@ namespace BimGo.Scene
             Add(InputAction.ClashStatusApproved, c, "Status: approved", P, "4");
             Add(InputAction.ClashStatusResolved, c, "Status: resolved", P, "5");
             Add(InputAction.ClashSelectInRevit, c, "Show in Revit: the pair selected in a clash 3D view (live)", P, "R");
-            Add(InputAction.ClashFlyUp, c, "Fly up (hold)", H, "Space", "E");
-            Add(InputAction.ClashFlyDown, c, "Fly down (hold)", H, "Ctrl", "Q");
             Add(InputAction.ClashView, c, "Model view: ghost / wireframe / real / hidden", P, "G");
             Add(InputAction.ClashSectionToggle, c, "Section box on / off (on: around the current clash)", P, "B");
             Add(InputAction.ClashSelectAll, c, "Select all shown clashes (focus on them all) / clear", P, "Ctrl+A");
@@ -454,10 +438,7 @@ namespace BimGo.Scene
         /// <summary>Whether an action is available in the clash review controls.</summary>
         public static bool ReviewAction(InputAction action) => action switch
         {
-            InputAction.RevitViewNew or InputAction.RevitViewUpdate
-            or InputAction.Lights or InputAction.Shadows or InputAction.SunPanel or InputAction.SunEarlier or InputAction.SunEarlierFine
-            or InputAction.SunLater or InputAction.SunLaterFine or InputAction.FixtureProfile
-            or InputAction.SunPlay => false,
+            InputAction.RevitViewNew or InputAction.RevitViewUpdate => false,
             _ => true
         };
 
@@ -468,7 +449,7 @@ namespace BimGo.Scene
         {
             InputContext.General, InputContext.Movement, InputContext.Guns, InputContext.Tools,
             InputContext.ScanGun, InputContext.MeasureGun, InputContext.CommentGun,
-            InputContext.Markup, InputContext.SectionEditor, InputContext.SunPanel,
+            InputContext.Markup, InputContext.SectionEditor,
             InputContext.Clashes, InputContext.ClashSetup, InputContext.Issues, InputContext.PauseMenu, InputContext.Fixed
         };
 
@@ -484,7 +465,6 @@ namespace BimGo.Scene
             InputContext.CommentGun => "Comment tool",
             InputContext.Markup => "Markup editor",
             InputContext.SectionEditor => "Section box editor",
-            InputContext.SunPanel => "Sun panel",
             InputContext.Clashes => "Clash mode",
             InputContext.ClashSetup => "Clash Tests and Sets",
             InputContext.Issues => "Issues list and details",
@@ -499,7 +479,6 @@ namespace BimGo.Scene
                 => "While the tool is selected (movement keys remain active).",
             InputContext.Markup => "After a comment's picture is taken. Text typing keeps Enter / Backspace / Esc.",
             InputContext.SectionEditor => "The section box key or Esc closes it; clear all cuts still works.",
-            InputContext.SunPanel => "Shadows / sun panel or Esc closes it; the sun time keys work.",
             InputContext.Clashes => "Clash detection's docked list (the clash mode key or Esc leaves): RMB orbits, MMB pans, the wheel zooms off the dock and scrolls the list over it.",
             InputContext.ClashSetup => "Only while a Test / Set is selected in its setup panel, outside text editing, dialogs and menus. Conflicting setup shortcuts are suppressed; resolve red conflicts in CONTROLS. Paste accepts configurations copied in the same model/session only.",
             InputContext.Issues => "The paused Issues list/detail panel, outside editors, dialogs and menus. Commands target the detail record, a filtered list anchor or explicit selection; no hovered/implicit first-row target. Delete keeps its existing arming or selected-issues confirmation. Conflicts are suppressed; resolve red bindings in CONTROLS. These are not reply-edit or markup commands.",
@@ -520,7 +499,6 @@ namespace BimGo.Scene
         public const string SIT_COMMENT = "Walking with the Comment gun";
         public const string SIT_MARKUP = "Markup editor";
         public const string SIT_SECTION = "Section box editor";
-        public const string SIT_SUN_PANEL = "Sun panel";
         public const string SIT_CLASHES = "Clash mode";
         public const string SIT_GRIDS = "Grids panel";
         public const string SIT_START = "Start screen";
@@ -528,7 +506,6 @@ namespace BimGo.Scene
         public const string SIT_SETTINGS = "Settings panel";
         public const string SIT_CLASH_SETUP = "Selected clash Test / Set";
         public const string SIT_ISSUES = "Issues list / detail";
-        public const string SIT_FIXTURE = "Fixture light profile";
 
         /// <summary>
         /// Every state of the app and what can fire in it. Mirrors <c>GameSession.UpdateFrame</c>: change both together.
@@ -573,7 +550,6 @@ namespace BimGo.Scene
         {
             InputContext[] walking = { InputContext.General, InputContext.Movement, InputContext.Guns, InputContext.Tools };
             InputContext[] With(InputContext gun) => walking.Append(gun).ToArray();
-            InputAction[] sunTime = { InputAction.SunEarlier, InputAction.SunEarlierFine, InputAction.SunLater, InputAction.SunLaterFine };
             InputAction[] Join(InputAction[] a, params InputAction[] b) => a.Concat(b).ToArray();
 
             // F1 rows (polish round P-B): most used first
@@ -584,8 +560,6 @@ namespace BimGo.Scene
             HelpEntry dragLook = H("Look (drag)", InputAction.DragLook);
             HelpEntry reviewCamera = HK("Orbit · pan · zoom", "RMB · MMB · wheel");
             HelpEntry click = H("Click", InputAction.Click);
-            HelpEntry sunTimeRow = H("Sun time −/+ 5 min", InputAction.SunEarlier, InputAction.SunLater);
-            HelpEntry sunFineRow = H("Sun time −/+ 1 min", InputAction.SunEarlierFine, InputAction.SunLaterFine);
             HelpEntry fine = H("Finer slider steps (hold)", InputAction.FineAdjust);
 
             // Walking: the movement and gun rows, the gun's own rows, then views and tools (cut to 16)
@@ -594,6 +568,7 @@ namespace BimGo.Scene
                 var rows = new List<HelpEntry>
                 {
                     move,
+                    H("Fly up · down", InputAction.ClashFlyUp, InputAction.ClashFlyDown),
                     reviewCamera,
                     H("Run", InputAction.Run),
                     H("Level up · down", InputAction.LevelUp, InputAction.LevelDown),
@@ -605,11 +580,9 @@ namespace BimGo.Scene
                 rows.AddRange(new[]
                 {
                     H("Bookmark this view", InputAction.AddBookmark),
-                    H("Shadows · sun panel", InputAction.Shadows, InputAction.SunPanel),
-                    sunTimeRow,
                     H("Section box", InputAction.SectionBox),
                     H("Clash mode", InputAction.ClashMode),
-                    H("Grids · colour profile · room tags", InputAction.GridsCycle, InputAction.ColourProfile, InputAction.RoomTags),
+                    H("Grids · colour profile", InputAction.GridsCycle, InputAction.ColourProfile),
                     H("Minimap · hide the UI", InputAction.Minimap, InputAction.HideUi),
                     H("Go home · go to bookmark", InputAction.GoHome, InputAction.Bookmark1, InputAction.Bookmark2, InputAction.Bookmark3,
                         InputAction.Bookmark4, InputAction.Bookmark5, InputAction.Bookmark6, InputAction.Bookmark7, InputAction.Bookmark8, InputAction.Bookmark9)
@@ -672,20 +645,9 @@ namespace BimGo.Scene
                     H("Clear all cuts", InputAction.SectionClear),
                     H("Close the editor", InputAction.SectionBox)
                 }),
-                new InputSituation(SIT_SUN_PANEL, new[] { InputContext.SunPanel },
-                    Join(sunTime, InputAction.Shadows, InputAction.SunPanel, InputAction.Fullscreen, InputAction.Click, InputAction.FineAdjust), new[]
-                {
-                    H("Play / pause the day", InputAction.SunPlay),
-                    sunTimeRow,
-                    sunFineRow,
-                    H("Shadows on / off", InputAction.Shadows),
-                    fine,
-                    H("Close the sun panel", InputAction.SunPanel),
-                    click
-                }),
                 new InputSituation(SIT_CLASHES, new[] { InputContext.Clashes }, Join(Array.Empty<InputAction>(),
                     InputAction.MoveForward, InputAction.MoveBack, InputAction.MoveLeft, InputAction.MoveRight, InputAction.Run,
-                    InputAction.ClashMode, InputAction.Help, InputAction.HideUi, InputAction.Fullscreen, InputAction.Screenshot,
+                    InputAction.ClashFlyUp, InputAction.ClashFlyDown, InputAction.ClashMode, InputAction.Help, InputAction.HideUi, InputAction.Fullscreen, InputAction.Screenshot,
                     InputAction.Click, InputAction.DragLook, InputAction.GridsPanel, InputAction.GridsCycle, InputAction.ColourProfile), clashHelp),
                 new InputSituation(SIT_GRIDS, Array.Empty<InputContext>(), Join(Array.Empty<InputAction>(),
                     InputAction.GridsPanel, InputAction.GridsCycle, InputAction.Fullscreen, InputAction.Click, InputAction.FineAdjust), new[]
@@ -696,13 +658,6 @@ namespace BimGo.Scene
                     click
                 }),
 
-                // Round Y-C2: the aimed fixture's light profile dock (the player stands still, like the grids panel)
-                new InputSituation(SIT_FIXTURE, Array.Empty<InputContext>(), Join(Array.Empty<InputAction>(),
-                    InputAction.FixtureProfile, InputAction.Fullscreen, InputAction.Click), new[]
-                {
-                    H("Close the fixture dock", InputAction.FixtureProfile),
-                    click
-                }),
                 new InputSituation(SIT_START, Array.Empty<InputContext>(), Join(Array.Empty<InputAction>(), InputAction.OpenFile, InputAction.Click), new[]
                 {
                     H("Open a file", InputAction.OpenFile),
@@ -760,12 +715,13 @@ namespace BimGo.Scene
         /// The controls defaults version. 0: the defaults up to P-A2; 1: P-B's hotkey review; 2–4: retired feature
         /// controls; 5: Round X-E's
         /// Revit views from here (RevitViewNew, RevitViewUpdate); 6: Round Y-A's saved measurements (MeasureShowAll, MeasureExport); 7: Round Y-C2's
-        /// fixture light profile dock (FixtureProfile); 8: Round Z-A's room tags (RoomTags); 9: retired feature;
+        /// retired feature; 8: retired feature; 9: retired feature;
         /// 10: selected clash Test / Set commands; 11: group / result information, group rename and row menus;
-        /// 12: Issues copy, delete and context menu; 13: Scan and Measure panel copy. Raise it when a default changes and add the changes to
+        /// 12: Issues copy, delete and context menu; 13: Scan and Measure panel copy; 14: fly up is Space only (E clashed with the
+        /// Measure and Comment tools now that every mode flies). Raise it when a default changes and add the changes to
         /// <see cref="DefaultsChanges"/> (ControlsTests checks the table against the defaults).
         /// </summary>
-        public const int DEFAULTS_VERSION = 13;
+        public const int DEFAULTS_VERSION = 14;
 
         /// <summary>Every default that changed, by version (oldest first). <c>Was</c>: the old binding ("none" for none).</summary>
         public static readonly DefaultsChange[] DefaultsChanges =
@@ -779,12 +735,6 @@ namespace BimGo.Scene
             // Version 6 (Round Y-A): the Measure gun's saved measurements: show / hide, export CSV
             new(6, InputAction.MeasureShowAll, true, null),
             new(6, InputAction.MeasureExport, true, null),
-
-            // Version 7 (Round Y-C2): Ctrl+K opens the aimed fixture's light profile dock
-            new(7, InputAction.FixtureProfile, true, null),
-
-            // Version 8 (Round Z-A): Shift+N shows / hides the floating room tags
-            new(8, InputAction.RoomTags, true, null),
 
             // Version 10: contextual Test / Set commands (existing overrides remain untouched)
             new(10, InputAction.SetupRename, true, null),
@@ -805,7 +755,10 @@ namespace BimGo.Scene
 
             // Version 13: read-only Inspect / Measure panel copy
             new(13, InputAction.ScanCopyInfo, true, null),
-            new(13, InputAction.MeasureCopyInfo, true, null)
+            new(13, InputAction.MeasureCopyInfo, true, null),
+
+            // Version 14: fly up keeps Space only (E belongs to the Measure and Comment tools)
+            new(14, InputAction.ClashFlyUp, false, "Space, E")
         };
 
         /// <summary>The changes made after a version the user saw (empty when it is current or newer).</summary>

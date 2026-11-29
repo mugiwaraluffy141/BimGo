@@ -1053,7 +1053,7 @@ namespace BimGo.Game
                 if (record.Text != text) { Comments.Update(record, text); }
             }
 
-            Comments.SetView(record, frame.Eye - Vector3.UnitZ * _player.Controller.StandEye, frame.Yaw, frame.Pitch, flying: true, save: false, section: cut);
+            Comments.SetView(record, frame.Eye - Vector3.UnitZ * Player.EYE_HEIGHT, frame.Yaw, frame.Pitch, save: false, section: cut);
             if (!record.HasMarkup || replaceMarkup)
             {
                 string thumbnail = Convert.ToBase64String(EncodeJpeg(_clashShotPixels, CLASH_SHOT_W, CLASH_SHOT_H, THUMB_WIDTH, THUMB_HEIGHT, THUMB_JPEG_QUALITY));

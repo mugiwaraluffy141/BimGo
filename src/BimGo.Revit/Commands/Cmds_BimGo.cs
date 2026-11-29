@@ -502,10 +502,6 @@ namespace BimGo.Commands.Cmds_BimGo
                     ? null
                     : BookmarkFiles.Read(BookmarkFiles.SidecarFor(scene.CommentsPath), out _);
 
-                // Round X-D1: and the light profile choices with their imported .ies files (light-profiles.json)
-                string lightProfilesPath = LightProfileFiles.SidecarFor(scene.CommentsPath);
-                LightProfileDocument lightProfiles = lightProfilesPath == null ? null : LightProfileFiles.Read(lightProfilesPath, out _);
-
                 // Round Y-A: and the saved measurements (measurements.json)
                 string measurementsPath = MeasurementFiles.SidecarFor(scene.CommentsPath);
                 MeasurementDocument measurements = measurementsPath == null ? null : MeasurementFiles.Read(measurementsPath, out _);
@@ -515,7 +511,6 @@ namespace BimGo.Commands.Cmds_BimGo
                     Scene = scene,
                     Bookmarks = bookmarks ?? new BookmarkDocument { Model = scene.ModelTitle },
                     Comments = comments ?? new CommentDocument { Model = scene.ModelTitle },
-                    LightProfiles = lightProfiles,
                     Measurements = measurements,
                     CreatedUtc = scene.Provenance.ExtractedUtc,
                     Kind = FileKinds.EXPORT,

@@ -76,17 +76,9 @@ namespace BimGo.Format
                     {
                         WriteJson(zip, BimGoFormat.ENTRY_MEASUREMENTS, document.Measurements, BimGoFormat.JSON_INDENTED);
                     }
-                    if (document.LightProfiles != null && !document.LightProfiles.IsEmpty) // Round X-D1
-                    {
-                        WriteJson(zip, BimGoFormat.ENTRY_LIGHT_PROFILES, document.LightProfiles, BimGoFormat.JSON_INDENTED);
-                    }
                     if (document.Visibility != null && !document.Visibility.IsEmpty)
                     {
                         WriteJson(zip, BimGoFormat.ENTRY_VISIBILITY, document.Visibility, BimGoFormat.JSON_INDENTED);
-                    }
-                    if (document.Sun != null)
-                    {
-                        WriteJson(zip, BimGoFormat.ENTRY_SUN, document.Sun, BimGoFormat.JSON_INDENTED);
                     }
                     if (document.Clashes != null && document.Clashes.Length > 0)
                     {
@@ -95,19 +87,6 @@ namespace BimGo.Format
                         using Stream clashStream = clashes.Open();
                         clashStream.Write(document.Clashes);
                     }
-                    if (scene.Lighting != null && !scene.Lighting.IsEmpty)
-                    {
-                        WriteJson(zip, BimGoFormat.ENTRY_LIGHTING, BuildLighting(scene.Lighting), BimGoFormat.JSON_COMPACT);
-                        foreach (LightIesFile ies in scene.Lighting.IesFiles) // Round X-D1
-                        {
-                            if (!LightProfiles.IsSafeHash(ies.Hash) || string.IsNullOrEmpty(ies.Text)) { continue; }
-                            ZipArchiveEntry iesEntry = zip.CreateEntry(BimGoFormat.IES_FOLDER + ies.Hash + ".ies", CompressionLevel.Optimal);
-                            using Stream iesStream = iesEntry.Open();
-                            iesStream.Write(System.Text.Encoding.UTF8.GetBytes(ies.Text));
-                        }
-                    }
-                    RoomDataDto rooms = RoomDataFiles.ToDto(scene.Rooms); // Round Z-A (optional)
-                    if (rooms != null) { WriteJson(zip, BimGoFormat.ENTRY_ROOMS, rooms, BimGoFormat.JSON_COMPACT); }
                     GridsDto grids = GridFiles.ToDto(scene.Grids); // grids round A (optional)
                     if (grids != null) { WriteJson(zip, BimGoFormat.ENTRY_GRIDS, grids, BimGoFormat.JSON_COMPACT); }
                     MaterialData materials = document.Materials ?? scene.Materials;
@@ -238,37 +217,6 @@ namespace BimGo.Format
                 });
             }
             return model;
-        }
-
-        private static LightingDto BuildLighting(LightingData lighting)
-        {
-            var dto = new LightingDto();
-            foreach (EmissiveRun run in lighting.Emissive)
-            {
-                dto.Emissive.Add(new long[] { run.Start, run.Count, run.Emissive });
-            }
-            foreach (LightSource light in lighting.Lights)
-            {
-                dto.Lights.Add(new LightDto
-                {
-                    Element = light.Element,
-                    Position = light.Position,
-                    Lumens = light.Lumens,
-                    Kelvin = light.Kelvin,
-                    Downward = light.Downward,
-                    Estimated = light.Estimated,
-                    Ies = light.Ies, // Round X-D1
-                    Aim = light.Ies == null && light.Distribution == null && light.Aim == -Vector3.UnitZ ? null : light.Aim,
-                    Across = light.Ies == null && light.Distribution == null && light.Across == Vector3.UnitX ? null : light.Across,
-                    Distribution = light.Distribution // Round Y-C1
-                });
-            }
-            if (lighting.IesFiles.Length > 0)
-            {
-                dto.Ies = new List<LightIesDto>();
-                foreach (LightIesFile ies in lighting.IesFiles) { dto.Ies.Add(new LightIesDto { Hash = ies.Hash, Name = ies.Name }); }
-            }
-            return dto;
         }
 
         private static ElementsDto BuildElements(SceneData scene)

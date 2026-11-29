@@ -15,6 +15,8 @@ namespace BimGo.Game
     {
         #region Fields
 
+        private const float SIDECAR_DELAY = 1.5f; // seconds after the last change before the live sidecar is written
+
         private readonly bool[] _userHidden;
         private int _userHiddenCount;
 
@@ -72,7 +74,6 @@ namespace BimGo.Game
             }
             RestoreGrids(saved?.Grids); // grids round A (before the early return: grids alone make a saved state)
             RestoreAppearance(saved?.Appearance); // colour round A (likewise)
-            RestoreRoomOverlay(saved?.Rooms); // Round Z-A (likewise)
             if (saved == null || saved.IsEmpty) { return; }
 
             // The ground plane as it was left (relative to the default, so it survives a re-extraction)
@@ -160,7 +161,6 @@ namespace BimGo.Game
             settings.GroundOffset = null;
             settings.Section = null;
             settings.Appearance = null; // colour round A: profiles belong to the model, not to a bookmark
-            settings.Rooms = null; // Round Z-A: so does the room overlay
             return settings;
         }
 
@@ -189,8 +189,7 @@ namespace BimGo.Game
                 GroundOffset = MathF.Abs(groundOffset) > 0.001f ? MathF.Round(groundOffset * 1000f) / 1000f : null,
                 Section = _section.IsActive ? _section.Clone() : null,
                 Grids = GridsForSave(), // grids round A
-                Appearance = AppearanceForSave(), // colour round A
-                Rooms = RoomOverlayForSave() // Round Z-A
+                Appearance = AppearanceForSave() // colour round A
             };
             foreach (CategoryDef def in CategoryCatalog.All)
             {
@@ -252,19 +251,17 @@ namespace BimGo.Game
         #region Actions
 
         /// <summary>
-        /// Hides or shows one static element in the walkthrough only (drawing, picking, collision, shadows).
+        /// Hides or shows one static element in the walkthrough only (drawing and picking).
         /// </summary>
         private void SetUserHidden(int element, bool hidden)
         {
             if (element < 0 || _userHidden[element] == hidden) { return; }
             _userHidden[element] = hidden;
             _userHiddenCount += hidden ? 1 : -1;
-            _sceneRevision++;
             _renderer.SetElementHidden(element, hidden || ProfileHides(element));
 
             bool visible = !hidden && !ProfileHides(element) && _groupVisible[Rendering.SceneBatches.GroupOf(Scene.Elements[element])];
             _pickMask[element] = visible;
-            _collisionMask[element] = visible && Scene.Elements[element].CategoryIndex != _doorCategory;
         }
 
         /// <summary>

@@ -32,11 +32,9 @@ namespace BimGo.Game
         public Vector3 Feet { get; init; }
         public float Yaw { get; init; }
         public float Pitch { get; init; }
-        public bool Flying { get; init; }
         public Vector3 HomeFeet { get; init; }
         public float HomeYaw { get; init; }
         public float HomePitch { get; init; }
-        public bool HomeFlying { get; init; }
         public int ActiveGun { get; init; }
         public bool ShowMap { get; init; } = true;
     }

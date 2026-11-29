@@ -49,7 +49,7 @@ namespace BimGo.Game
         /// <summary>Most legend rows shown before "+ n more".</summary>
         private const int PROFILE_LEGEND_ROWS = 14;
 
-        // Colour round B: elements hidden by their row (drawing, picking, collision, shadows) and the result applied
+        // Colour round B: elements hidden by their row (drawing and picking) and the result applied
         private bool[] _profileHidden;
         private ProfileResult _profileHiddenFrom;
 
@@ -110,7 +110,7 @@ namespace BimGo.Game
 
         /// <summary>
         /// Once a frame before drawing: evaluates the active profile when something changed and hands the codes to the
-        /// renderer; tells the renderer whether to show it (not in reflection probes, see the renderer).
+        /// renderer; tells the renderer whether to show it.
         /// </summary>
         private void UpdateProfile()
         {
@@ -137,7 +137,7 @@ namespace BimGo.Game
 
         /// <summary>
         /// Colour round B: hides the elements of hidden rows while the profile shows (as the Scan gun's hiding: drawing,
-        /// shadows, picking and collision), and brings them back when it doesn't. Only elements that change are touched.
+        /// and picking), and brings them back when it doesn't. Only elements that change are touched.
         /// </summary>
         private void ApplyProfileHidden()
         {
@@ -147,19 +147,15 @@ namespace BimGo.Game
             if (want == null && _profileHidden == null) { return; }
             _profileHidden ??= new bool[Scene.Elements.Length];
 
-            bool changed = false;
             for (int e = 0; e < _profileHidden.Length; e++)
             {
                 bool hide = want != null && e < want.Codes.Length && (want.Codes[e] >> 24) == AppearanceProfiler.CODE_HIDDEN;
                 if (hide == _profileHidden[e]) { continue; }
                 _profileHidden[e] = hide;
-                changed = true;
                 _renderer.SetElementHidden(e, hide || _userHidden[e]);
                 bool visible = !hide && !_userHidden[e] && _groupVisible[Rendering.SceneBatches.GroupOf(Scene.Elements[e])];
                 _pickMask[e] = visible;
-                _collisionMask[e] = visible && Scene.Elements[e].CategoryIndex != _doorCategory;
             }
-            if (changed) { _sceneRevision++; }
         }
 
         /// <summary>
@@ -257,8 +253,8 @@ namespace BimGo.Game
             && (!_clashModeOn || _clashView == CLASH_VIEW_REAL);
 
         /// <summary>
-        /// The on-screen legend while a profile shows (the left-hand column, between the panels above and the sun legend
-        /// or F1 sheet below; P-A2): the profile's name, a swatch, label and count per row (the first
+        /// The on-screen legend while a profile shows (the left-hand column, between the panels above and the F1 sheet
+        /// below; P-A2): the profile's name, a swatch, label and count per row (the first
         /// <see cref="PROFILE_LEGEND_ROWS"/>), and the others' look. Collapsed (the F1 sheet is open, or not one row
         /// fits): the title row only.
         /// </summary>

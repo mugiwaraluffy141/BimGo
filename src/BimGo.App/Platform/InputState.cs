@@ -116,9 +116,6 @@ namespace BimGo.Platform
         /// <summary>Key pressed this frame, no auto-repeat (raw virtual-key code: text boxes and the key capture only).</summary>
         public bool IsPressed(int vk) => vk is >= 0 and < 256 && _pressed[vk];
 
-        /// <summary>Key pressed or auto-repeated this frame (raw virtual-key code: text editing).</summary>
-        public bool IsPressedOrRepeated(int vk) => vk is >= 0 and < 256 && (_pressed[vk] || _repeated[vk]);
-
         #region Actions (input round B2)
 
         /// <summary>The action fired this frame (one of its keys went down; see <see cref="KeyMap"/> for modifiers).</summary>

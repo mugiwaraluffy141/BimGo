@@ -54,6 +54,8 @@ These controls are implemented slices; Windows focus/IME/DPI and live Revit acce
 | Look down |  |
 | Look left |  |
 | Look right |  |
+| Fly up (hold) | `Space` |
+| Fly down (hold) | `Ctrl` · `Q` |
 
 **Review tools**
 
@@ -89,7 +91,6 @@ These controls are implemented slices; Windows focus/IME/DPI and live Revit acce
 | Grids panel (also in clash mode) | `Shift+G` |
 | Grids: off / level underfoot / all levels (also in clash mode) | `C` |
 | Colour profile on / off (also in clash mode) | `Shift+C` |
-| Room tags on / off (options: Find room → ROOM DATA) | `Shift+N` |
 
 **Scan tool** While the tool is selected (movement keys remain active).
 
@@ -152,8 +153,6 @@ These controls are implemented slices; Windows focus/IME/DPI and live Revit acce
 | Status: approved | `4` |
 | Status: resolved | `5` |
 | Show in Revit: the pair selected in a clash 3D view (live) | `R` |
-| Fly up (hold) | `Space` · `E` |
-| Fly down (hold) | `Ctrl` · `Q` |
 | Model view: ghost / wireframe / real / hidden | `G` |
 | Section box on / off (on: around the current clash) | `B` |
 | Select all shown clashes (focus on them all) / clear | `Ctrl+A` |

@@ -61,7 +61,7 @@ namespace BimGo.Scene
     }
 
     /// <summary>
-    /// Site orientation and reference points, captured for coordinate readouts and sun / shadow studies.
+    /// Site orientation and reference points, captured for coordinate readouts and shared-coordinate exports.
     /// </summary>
     public sealed class SiteInfo
     {
@@ -96,40 +96,6 @@ namespace BimGo.Scene
         /// shared = Rz(SharedAngle) · internal + (SharedEast, SharedNorth, SharedElevation).
         /// </summary>
         public double SharedAngle { get; set; }
-
-        /// <summary>True when the site location below was captured (files from v6 on).</summary>
-        public bool HasLocation { get; set; }
-
-        /// <summary>Latitude (degrees, north positive), from Revit's SiteLocation.</summary>
-        public double Latitude { get; set; }
-
-        /// <summary>Longitude (degrees, east positive), from Revit's SiteLocation.</summary>
-        public double Longitude { get; set; }
-
-        /// <summary>Standard time zone (hours from UTC), from Revit's SiteLocation.</summary>
-        public double TimeZone { get; set; }
-
-        /// <summary>The site's place name, or empty.</summary>
-        public string PlaceName { get; set; } = string.Empty;
-
-        /// <summary>
-        /// The launch view's sun-study start as local clock time ("yyyy-MM-ddTHH:mm"), or empty when the view had none.
-        /// The walkthrough's sun starts there (else today, 12:00).
-        /// </summary>
-        public string SunStart { get; set; } = string.Empty;
-
-        /// <summary>
-        /// The IANA time zone of a location chosen in BimGo (tour round, build A2: location override), else null.
-        /// Never saved in model.json: only on the session's effective copy (<see cref="SolarPosition.EffectiveSite"/>).
-        /// </summary>
-        [System.Text.Json.Serialization.JsonIgnore]
-        public string ZoneId { get; set; }
-
-        /// <summary>
-        /// With <see cref="ZoneId"/>: daylight saving follows the zone's rules for each date (not saved in model.json).
-        /// </summary>
-        [System.Text.Json.Serialization.JsonIgnore]
-        public bool AutoDaylightSaving { get; set; }
 
         /// <summary>A shallow copy (the reference points are shared, never changed after loading).</summary>
         public SiteInfo Copy() => (SiteInfo)MemberwiseClone();

@@ -49,17 +49,16 @@ namespace BimGo.Game
                 Bookmarks.Load();
             }
             Bookmarks.Changed += UpdateTitle;
-            Bookmarks.Stamp = StampBookmark; // P-C: crouching and the colour profile
+            Bookmarks.Stamp = StampBookmark; // P-C: the colour profile
             Bookmarks.ProfileName = id => _appearance.Find(id)?.Name;
         }
 
         /// <summary>
-        /// Polish round P-C: what a new or re-pointed bookmark keeps beyond the store's fields: crouching (walking) and the
+        /// Polish round P-C: what a new or re-pointed bookmark keeps beyond the store's fields: the
         /// colour profile showing (its id, or "" when none shows).
         /// </summary>
         private void StampBookmark(BookmarkRecord record)
         {
-            record.Crouched = _player != null && !_player.Flying && (_player.Controller.Crouching || _player.Controller.HoldCrouch);
             record.ColourProfile = ProfileShowing ? _appearance.Active : string.Empty;
         }
 
@@ -87,8 +86,8 @@ namespace BimGo.Game
         private void AddBookmarkHere()
         {
             if (_player == null) { return; }
-            BookmarkRecord record = Bookmarks.CreatePending(null, _player.Feet, _player.Yaw, _player.Pitch, _player.Flying, CurrentLevelName, BookmarkSunTime(), _section,
-                CurrentStandingEye, BookmarkVisibility());
+            BookmarkRecord record = Bookmarks.CreatePending(null, _player.Feet, _player.Yaw, _player.Pitch, CurrentLevelName, _section,
+                BookmarkVisibility());
             _thumbnailFor = record;
             Sound.Play(SoundId.CommentPlace);
             BeginBookmarkRename(record, isNew: true);
@@ -120,32 +119,16 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// The sun time a bookmark should keep: the current date / time when shadows are on, else null.
-        /// </summary>
-        private SunTime BookmarkSunTime()
-        {
-            if (!ShadowsOn) { return null; }
-            SunTime time = _sun.Time.Copy();
-            if (_sunPlaying) { time.Minutes = Math.Clamp((int)_playMinutes, 0, 1439); }
-            return time;
-        }
-
-        /// <summary>
-        /// Puts the player at a bookmark (walk / fly mode as saved) and restores what it kept: the sun time (shadows on),
-        /// the section cut, the hidden categories / links / elements and the eye height. Older bookmarks without a field
+        /// Puts the camera at a bookmark and restores what it kept: the section cut and the hidden categories / links / elements. Older bookmarks without a field
         /// leave that part as it is.
         /// </summary>
         private void GoToBookmark(BookmarkRecord record)
         {
             if (record == null || _player == null) { return; }
-            if (record.Sun != null) { ApplySunTime(record.Sun); }
             if (record.Section != null) { ApplySection(record.Section, announce: false); }
             if (record.Visibility != null) { ApplyVisibility(record.Visibility); }
-            if (record.EyeHeight is float eye) { ApplyEyeHeight(eye); }
-            if (record.Flying != _player.Flying) { _player.ToggleFly(); }
             ApplyBookmarkProfile(record.ColourProfile); // P-C
-            _player.TeleportTo(record.Local, record.Yaw, Math.Clamp(record.Pitch, -1.5f, 1.5f));
-            _player.Controller.HoldCrouch = record.Crouched && !record.Flying; // P-C: arrive crouched (crouch or jump stands)
+            _player.TeleportTo(Player.FeetFor(record.Local, record.EyeHeight), record.Yaw, Math.Clamp(record.Pitch, -1.5f, 1.5f));
             Sound.Play(SoundId.Teleport);
             Flash(UiTheme.BOOKMARK, 0.25f);
             Toast(record.Name);
@@ -212,8 +195,8 @@ namespace BimGo.Game
 
             if (HeaderButton(ref frame, ADD))
             {
-                BookmarkRecord added = Bookmarks.Add(null, _player.Feet, _player.Yaw, _player.Pitch, _player.Flying, CurrentLevelName, BookmarkSunTime(), _section,
-                    CurrentStandingEye, BookmarkVisibility());
+                BookmarkRecord added = Bookmarks.Add(null, _player.Feet, _player.Yaw, _player.Pitch, CurrentLevelName, _section,
+                    BookmarkVisibility());
                 _thumbnailFor = added;
                 _bookmarksNotice = Bookmarks.LastError ?? $"Added “{added.Name}” (RENAME to change it)";
                 _bookmarkScroll.ScrollToEnd();
@@ -308,8 +291,8 @@ namespace BimGo.Game
             }
             else if (here != null)
             {
-                Bookmarks.Update(here, _player.Feet, _player.Yaw, _player.Pitch, _player.Flying, CurrentLevelName, BookmarkSunTime(), _section,
-                    CurrentStandingEye, BookmarkVisibility());
+                Bookmarks.Update(here, _player.Feet, _player.Yaw, _player.Pitch, CurrentLevelName, _section,
+                    BookmarkVisibility());
                 _thumbnailFor = here;
                 _bookmarksNotice = Bookmarks.LastError ?? $"“{here.Name}” now points at where you are";
                 Sound.Play(SoundId.Commit);

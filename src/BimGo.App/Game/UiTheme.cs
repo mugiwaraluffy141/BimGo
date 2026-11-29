@@ -46,9 +46,6 @@ namespace BimGo.Game
             _ => STATUS_OPEN
         };
 
-        public static readonly uint SUN = Rgba.Hex(0xFBBF24);
-        public static readonly uint SUN_LABEL = Rgba.Hex(0xFDE68A);
-
         public static readonly uint BOOKMARK = Rgba.Hex(0x38BDF8);
         public static readonly uint BOOKMARK_LABEL = Rgba.Hex(0x7DD3FC);
 
@@ -117,11 +114,8 @@ namespace BimGo.Game
         /// <summary>A scroll region's bar, the gutter kept for it, and one wheel notch.</summary>
         public const float SCROLLBAR_WIDTH = 6f, SCROLL_GUTTER = 14f, WHEEL_STEP = 72f;
 
-        /// <summary>The cursor-mode docks (sun, study, section, grids, clash dock): width and header height (P-A2).</summary>
+        /// <summary>The cursor-mode docks (section, grids, clash dock): width and header height (P-A2).</summary>
         public const float DOCK_WIDTH = 340f, DOCK_HEADER_HEIGHT = 34f;
-
-        /// <summary>The wider dock (the sun and daylight study).</summary>
-        public const float DOCK_WIDTH_WIDE = 380f;
 
         /// <summary>A dock's inner padding: left / right, and top / bottom.</summary>
         public const float DOCK_PAD = 16f, DOCK_PAD_Y = 10f;
@@ -135,8 +129,8 @@ namespace BimGo.Game
         /// </summary>
         public const float COLUMN_MARGIN = 20f, COLUMN_GAP = 12f, DOCK_MIN_HEIGHT = 320f;
 
-        /// <summary>The minimap's size (the right column's top), and the sun icon's (the column's foot).</summary>
-        public const float MINIMAP_WIDTH = 220f, MINIMAP_HEIGHT = 208f, SUN_ICON_SIZE = 52f;
+        /// <summary>The minimap's size (the right column's top).</summary>
+        public const float MINIMAP_WIDTH = 220f, MINIMAP_HEIGHT = 208f;
 
         /// <summary>The left column's panels: status and coordinates (their heights), and its width.</summary>
         public const float STATUS_HEIGHT = 146f, COORDS_HEIGHT = 100f, INFO_WIDTH = 250f;

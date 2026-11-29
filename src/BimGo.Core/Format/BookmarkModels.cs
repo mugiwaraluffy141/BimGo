@@ -38,17 +38,11 @@ namespace BimGo.Format
         /// <summary>Look pitch (radians, positive = up).</summary>
         public float Pitch { get; set; }
 
-        /// <summary>True if the player was flying (no-clip) when it was saved.</summary>
+        /// <summary>Read from older files only: the camera always flies, so nothing acts on it.</summary>
         public bool Flying { get; set; }
 
         /// <summary>The level name at the time (for the list; informational).</summary>
         public string Level { get; set; } = string.Empty;
-
-        /// <summary>
-        /// The sun's date and time when the bookmark was saved with shadows on (GO restores it and turns shadows on),
-        /// else null.
-        /// </summary>
-        public SunTime Sun { get; set; }
 
         /// <summary>
         /// The section cut when the bookmark was set (section box round): GO restores it; a cut with nothing on
@@ -64,17 +58,13 @@ namespace BimGo.Format
         public VisibilitySettings Visibility { get; set; }
 
         /// <summary>
-        /// The standing eye height when the bookmark was set (metres): GO uses it, so a view saved seated replays seated.
-        /// Null (older bookmarks) keeps the current eye height.
+        /// The eye height the bookmark was saved with (metres): the camera sits this far above the stored position.
+        /// Null (bookmarks saved since the fixed eye) uses <see cref="EYE_HEIGHT"/>.
         /// </summary>
         public float? EyeHeight { get; set; }
 
-        /// <summary>
-        /// Polish round P-C: true when the player was crouching (walking, not flying) when it was saved: GO arrives
-        /// crouched (crouch or jump stands up). Not written when false.
-        /// </summary>
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-        public bool Crouched { get; set; }
+        /// <summary>The fixed camera height above a stored position (m), for a record saved without an eye height.</summary>
+        public const float EYE_HEIGHT = 1.62f;
 
         /// <summary>
         /// Polish round P-C: the colour profile showing when it was saved (the profile's id; "" = none showing). GO and the
@@ -146,7 +136,7 @@ namespace BimGo.Format
                 if (bookmark.EyeHeight is float eye)
                 {
                     bookmark.EyeHeight = BimGo.NumericCompat.IsFinite(eye)
-                        ? BimGo.NumericCompat.Clamp(eye, Scene.LaunchSettings.MIN_EYE_HEIGHT, Scene.LaunchSettings.MAX_EYE_HEIGHT) : null;
+                        ? BimGo.NumericCompat.Clamp(eye, 0.9f, 2.0f) : null;
                 }
             }
             return this;

@@ -97,7 +97,7 @@ namespace BimGo.Game
                 {
                     BcfTopic topic = BcfMapping.ToTopic(record);
                     CommentView bcfView = ViewForBcf(record);
-                    topic.Viewpoint = BcfMapping.ToViewpoint(bcfView, bcfView.EyeHeight ?? CurrentStandingEye, frame, _fov); // P-C: the view's eye height
+                    topic.Viewpoint = BcfMapping.ToViewpoint(bcfView, bcfView.EyeHeight ?? Player.EYE_HEIGHT, frame, _fov);
                     if (record.View?.Section != null) { topic.Viewpoint.ClippingPlanes.AddRange(BcfMapping.ToClippingPlanes(record.View.Section, frame)); }
                     if (record.ClashId != null && clashes != null && clashes.TryGetValue(record.ClashId, out BimGo.Clashes.ClashRecord clash))
                     {
@@ -159,7 +159,7 @@ namespace BimGo.Game
             if (record.View != null) { return record.View; }
             ApproachMarker(record.Local, out Vector3 feet, out float yaw, out float pitch);
             Vector3 world = ToRevit(feet);
-            return new CommentView { X = world.X, Y = world.Y, Z = world.Z, Yaw = yaw, Pitch = pitch, EyeHeight = CurrentStandingEye };
+            return new CommentView { X = world.X, Y = world.Y, Z = world.Z, Yaw = yaw, Pitch = pitch };
         }
 
         /// <summary>
@@ -312,8 +312,7 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Gives an imported comment its view, marker, element and level: the view from the viewpoint (walking when
-        /// there is a floor just under the feet, else flying); the marker where the view's centre ray first meets the
+        /// Gives an imported comment its view, marker, element and level: the view from the viewpoint; the marker where the view's centre ray first meets the
         /// model, else at the named element's centre, else 2 m ahead of the camera.
         /// </summary>
         private void PlaceImported(CommentRecord record, BcfTopic topic, BcfFrame frame, ref Dictionary<string, int> byIfcGuid)
@@ -322,12 +321,10 @@ namespace BimGo.Game
             int element = FindBcfElement(topic.Viewpoint, ref byIfcGuid);
 
             Vector3 marker;
-            float importEye = CurrentStandingEye; // P-C: the eye-height preset (was a fixed 1.62 m)
+            const float importEye = Player.EYE_HEIGHT;
             if (BcfMapping.TryToView(topic.Viewpoint, importEye, frame, out CommentView view))
             {
-                view.EyeHeight = importEye;
                 var feet = new Vector3((float)(view.X - origin.X), (float)(view.Y - origin.Y), (float)(view.Z - origin.Z));
-                view.Flying = !(Pick(feet + new Vector3(0f, 0f, 0.5f), -Vector3.UnitZ, 0.9f, out RayHit floor) && floor.Normal.Z > 0.7f);
                 view.Section = BcfMapping.ToSection(topic.Viewpoint.ClippingPlanes, frame, out _) ?? new SectionCut();
                 record.View = view;
 

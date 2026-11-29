@@ -28,7 +28,7 @@ class Program
                 Indices = new uint[] { 0, 1, 2 },
                 Elements = new[] { new ElementRecord { ElementId = 4294967297L, UniqueId = "element-uid", Name = "Door", CategoryName = "Doors", FamilyType = "Door", LevelName = "L1", Link = 1, OpaqueCount = 3, Bounds = new Aabb(Vector3.Zero, Vector3.One) } },
                 Levels = new[] { new LevelInfo("L1", 0) },
-                Rooms = new[] { new RoomInfo { Number = "101", Name = "Office", UniqueId = "room-uid", ElementId = 9001, LevelName = "L1", BottomZ = 0, TopZ = 3, Min = Vector2.Zero, Max = Vector2.One, Loops = new[] { new[] { Vector2.Zero, Vector2.UnitX, Vector2.One, Vector2.UnitY } }, Parameters = new[] { new RoomParameter("Department", "Engineering", double.NaN) } } },
+                Rooms = new[] { new RoomInfo { Number = "101", Name = "Office", UniqueId = "room-uid", ElementId = 9001, LevelName = "L1", BottomZ = 0, TopZ = 3, Min = Vector2.Zero, Max = Vector2.One, Loops = new[] { new[] { Vector2.Zero, Vector2.UnitX, Vector2.One, Vector2.UnitY } } } },
                 Links = new[] { new LinkInfo { Index = 1, Name = "Link", Title = "Structure", ModelKey = "source-model", InstanceUniqueId = "link-instance", InstanceId = 555, OriginX = 123.25 } },
                 CategoryLoaded = new bool[count], CategoryElementCounts = new int[count], Bounds = new Aabb(Vector3.Zero, Vector3.One), ModelTitle = "Smoke", Settings = new LaunchSettings(),
                 Provenance = new ModelProvenance { ModelTitle = "Smoke", ModelKey = "host-model", RevitVersion = "2023" }
@@ -41,7 +41,7 @@ class Program
         {
             var doc = BimGoReader.Read(args[1], new LaunchSettings(), out var error);
             Check(doc != null, error);
-            Check(doc.Scene.Rooms.Length == 1 && doc.Scene.Rooms[0].UniqueId == "room-uid" && doc.Scene.Rooms[0].Parameters[0].Value == "Engineering", "room");
+            Check(doc.Scene.Rooms.Length == 1 && doc.Scene.Rooms[0].UniqueId == "room-uid", "room");
             Check(doc.Scene.Elements[0].UniqueId == "element-uid" && doc.Scene.Elements[0].ElementId == 4294967297L && doc.Scene.LinkOf(doc.Scene.Elements[0]).InstanceUniqueId == "link-instance" && doc.Scene.Links[0].ModelKey == "source-model" && doc.Scene.Links[0].OriginX == 123.25, "link identity");
             Check(doc.Comments.Comments.Count == 1 && doc.Comments.Comments[0].Id == "comment-1" && doc.Comments.Comments[0].ElementUniqueId == "element-uid" && doc.Comments.Comments[0].Z == 3.75, "comment");
             var clashes = ClashFiles.Parse(doc.Clashes, out error);

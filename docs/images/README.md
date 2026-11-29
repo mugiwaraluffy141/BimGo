@@ -14,7 +14,7 @@ Adding a new picture: put it here, link it from the page as `![What it shows](im
 
 | File | Page | What to capture |
 |---|---|---|
-| `home-hero.gif` | [README](../README.md) | 10-15 s of walking through a nice model: stairs, a room, a view out |
+| `home-hero.gif` | [README](../README.md) | 10-15 s of flying through a nice model: stairs, a room, a view out |
 | `clash-mode.png` | [clash-detection](../clash-detection.md) | Clash mode: docked list and a clash framed in its section box |
 | `clash-panel.png` | [clash-detection](../clash-detection.md) | The CLASHES panel, TESTS tab |
 | `clash-report.png` | [clash-detection](../clash-detection.md) | The HTML clash report in a browser |
@@ -31,9 +31,7 @@ Adding a new picture: put it here, link it from the page as `![What it shows](im
 | `guns-scan.gif` | [guns](../guns.md) | Scan gun locking on to an element, info panel showing |
 | `live-go.gif` | [live-sessions](../live-sessions.md) | Revit: Go, the Options window, BimGo opening on the model |
 | `live-revit-view.png` | [live-sessions](../live-sessions.md) | A Revit perspective view made with NEW REVIT VIEW HERE |
-| `move-walk.gif` | [moving-around](../moving-around.md) | Walking up a stair and through a door |
 | `review-colour-profile.png` | [review-tools](../review-tools.md) | A colour profile (e.g. fire rating) with its legend |
 | `review-grids.png` | [review-tools](../review-tools.md) | Grids and intersections on a level |
-| `review-room-tags.png` | [review-tools](../review-tools.md) | Room tags with an area check (green / amber / red) |
 | `review-section-box.gif` | [review-tools](../review-tools.md) | P: dragging a section box face |
 | `settings-controls-panel.png` | [settings-and-files](../settings-and-files.md) | The CONTROLS panel |

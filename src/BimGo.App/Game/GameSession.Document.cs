@@ -12,7 +12,6 @@ namespace BimGo.Game
     {
         private int _savedCommentRevision;
         private int _savedBookmarkRevision;
-        private int _savedLightProfileRevision;
         private float _noticeTimer;
         private string _lastTitle;
 
@@ -24,8 +23,8 @@ namespace BimGo.Game
 
         /// <summary>True if a standalone file has unsaved review data.</summary>
         public bool IsDirty => IsFileMode && Comments != null && Bookmarks != null &&
-            (Comments.Revision != _savedCommentRevision || Bookmarks.Revision != _savedBookmarkRevision || SunDirty || VisibilityDirty
-             || _materialsRevision != _savedMaterialsRevision || ClashesDirty || _lightProfileRevision != _savedLightProfileRevision
+            (Comments.Revision != _savedCommentRevision || Bookmarks.Revision != _savedBookmarkRevision || VisibilityDirty
+             || _materialsRevision != _savedMaterialsRevision || ClashesDirty
              || MeasurementsDirty);
 
         /// <summary>The document's display name (file name, or the Revit model title).</summary>
@@ -36,9 +35,7 @@ namespace BimGo.Game
             _savedMaterialsRevision = _materialsRevision;
             _savedCommentRevision = Comments?.Revision ?? 0;
             _savedBookmarkRevision = Bookmarks?.Revision ?? 0;
-            _savedLightProfileRevision = _lightProfileRevision;
             _savedMeasurementRevision = _measurementRevision;
-            _savedSunRevision = _sunRevision;
             _savedVisibilityRevision = _visibilityRevision;
             _savedClashRevision = _clashRevision;
             UpdateTitle();
@@ -77,9 +74,7 @@ namespace BimGo.Game
                 Scene = Scene,
                 Comments = Comments.ToDocument(),
                 Bookmarks = Bookmarks.ToDocument(),
-                LightProfiles = LightProfilesForSave(),
                 Measurements = MeasurementsForSave(),
-                Sun = _sun?.Copy(),
                 Visibility = ToVisibilitySettings(),
                 Materials = MaterialsChanged ? CurrentMaterials : null,
                 Clashes = ClashBytesForSave(),
@@ -152,7 +147,6 @@ namespace BimGo.Game
             UpdateLive();
             UpdateRevitViews();
             UpdateCommentMarkers();
-            UpdateSun(dt);
             UpdateScreenshot();
             UpdateVisibilitySidecar(dt);
 

@@ -16,7 +16,7 @@ namespace BimGo.Rendering
     {
         #region Fields
 
-        /// <summary>Texture unit of the profile texture (free: shadows 1–2, AO / glow 3–4, light shadows 5, materials 6–10, probes 11–13, grass 14).</summary>
+        /// <summary>Texture unit of the profile texture (free: AO 3, materials 6–10).</summary>
         public const int PROFILE_UNIT = 15;
 
         /// <summary>Opacity of ghosted elements (as the clash view's ghost).</summary>
@@ -29,7 +29,7 @@ namespace BimGo.Rendering
 
         /// <summary>
         /// Shows the uploaded profile in the scene passes (the session sets it each frame: the profile is on, and the
-        /// view is one that shows it). Reflection probe captures always draw without it.
+        /// view is one that shows it).
         /// </summary>
         public bool ProfileOn { get; set; }
 
@@ -195,7 +195,7 @@ namespace BimGo.Rendering
             try
             {
                 _sceneProgram.Use();
-                ApplyUniforms(_sceneUniforms, p, System.Numerics.Vector4.Zero, transmit: false);
+                ApplyUniforms(_sceneUniforms, p, System.Numerics.Vector4.Zero, ao: false);
                 DrawBatches(p.Planes, groupVisible, transparent: false, countStats: false);
                 DrawBatches(p.Planes, groupVisible, transparent: true, countStats: false);
             }

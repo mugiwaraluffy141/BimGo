@@ -120,28 +120,14 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Round X-C1: the sharp reflections' quality this frame (0 = off): stills only (thumbnails and clash pictures;
-        /// Gavin, after testing them live: panes popped between views), Realistic mode with reflections
-        /// on, not in the clash view; colour by SSR turns them on live too (medium at least). Off frees the history.
-        /// </summary>
-        private int ScreenReflectionQuality(bool clashView, bool photo)
-        {
-            bool realistic = _realistic && !_whitecard && _renderer.HasMaterials;
-            bool still = photo && !_sharpOff;
-            int quality = !realistic || clashView ? 0 : _reflectDebug == 3 ? Math.Max(_ssrQuality, 2) : _reflections && _reflectDebug == 0 && still ? _ssrQuality : 0;
-            if (quality == 0 && !clashView && !_clashShot) { _renderer.ReleaseReflectionHistory(); }
-            return quality;
-        }
-
-        /// <summary>
-        /// The 3D passes into a target: shadows, lights, AO and glow, the scene, caps, ground, highlights, glass, bloom,
-        /// photo exposure, then (not for photos) markers and the section gizmo. Uses <see cref="Camera"/> as it stands.
+        /// The 3D passes into a target: AO, the scene, caps, ground, highlights, glass,
+        /// then (not for photos) markers and the section gizmo. Uses <see cref="Camera"/> as it stands.
         /// </summary>
         /// <param name="width">Target width (pixels).</param>
         /// <param name="height">Target height.</param>
         /// <param name="target">The target (sized here).</param>
         /// <param name="samples">MSAA samples.</param>
-        /// <param name="photo">A photo: no probe baking, no highlights, markers or gizmos.</param>
+        /// <param name="photo">A photo: no highlights, markers or gizmos.</param>
         private void RenderScene(int width, int height, RenderTarget target, int samples, bool photo)
         {
             // ---- Round Y-D1: GPU time per stage (Performance details; the main view only)
@@ -155,35 +141,11 @@ namespace BimGo.Game
             // ---- Colour round A: the active colour profile (evaluated again only when something changed)
             UpdateProfile();
 
-            // ---- Sun lighting and shadow maps (only changed cascades re-render). Clash pictures (C-B2) other than the real
-            // model view draw without the sun, so they leave the cascades as the main view needs them
-            _renderer.Lighting = CurrentLighting();
-            if (!photo) { timers.Stage(GpuTimers.SHADOWS); }
-            bool clashShotUnlit = _clashShot && _clashView != CLASH_VIEW_REAL;
-            string shadowError = clashShotUnlit ? null : _renderer.UpdateShadows(Camera, Scene.Bounds, ShadowSceneKey(), _groupVisible, _whitecard,
-                ShadowMaps.PresetFor(_shadowQuality));
-            if (shadowError != null)
-            {
-                OnShadowFailure(shadowError);
-                _renderer.Lighting = CurrentLighting();
-            }
-
-            // ---- Artificial lights for this frame (after the sun: daylight dims them), and their cached shadow maps
-            // (unlit clash pictures keep the main view's picks, so no light shadow is re-rendered for them)
-            if (!clashShotUnlit)
-            {
-                UpdateArtificialLights(photo || _allLightsLive); // X-C1: off-screen views light every fixture
-                string lightShadowError = _renderer.UpdateLightShadows(_groupVisible, ShadowSceneKey());
-                if (lightShadowError != null) { Toast(lightShadowError, 6f, important: true); }
-            }
-
-            // ---- Ambient occlusion and glow: half-resolution geometry pre-pass, AO + blur, bloom source + blur
-            bool glow = _renderer.Artificial.Bloom > 0f;
-            // Clash pictures (C-B2) draw the clash view in the photo pass, without AO or glow (their half-resolution
+            // ---- Ambient occlusion: half-resolution geometry pre-pass, AO + blur
+            // Clash pictures (C-B2) draw the clash view in the photo pass, without AO (their half-resolution
             // targets stay sized for the window instead of being remade for every picture)
             bool clashView = ClashViewActive && (!photo || _clashShot);
             bool clashNoAo = clashView && _clashView != CLASH_VIEW_REAL; // the real model view keeps AO
-            int ssr = ScreenReflectionQuality(clashView, photo); // Round X-C1
 
             // ---- Round Y-D1: occlusion culling (the main view only: last frame's answers decide what the passes skip)
             bool cull = !photo && !clashView && !_clashShot;
@@ -196,13 +158,9 @@ namespace BimGo.Game
             }
             else
             {
-                string effectsError = _renderer.UpdateScreenEffects(Camera, width, height, _groupVisible, _groundZ, _ambientOcclusion && !clashNoAo, glow, ssr > 0);
+                string effectsError = _renderer.UpdateScreenEffects(Camera, width, height, _groupVisible, _groundZ, _ambientOcclusion && !clashNoAo);
                 if (effectsError != null) { OnScreenEffectsFailure(effectsError); }
             }
-
-            // ---- Reflection probes: a couple of faces per frame until baked, re-baked a moment after things change
-            if (!photo) { timers.Stage(GpuTimers.REFLECTIONS); }
-            if (!photo) { UpdateReflectionProbes(); }
 
             var p = new SceneDrawParams
             {
@@ -211,53 +169,26 @@ namespace BimGo.Game
                 Eye = Camera.Position,
                 Whitecard = _whitecard,
                 Realistic = _realistic,
-                Reflections = _reflections,
-                ReflectThreshold = _reflectThreshold / 100f,
-                ReflectGain = _reflectStrength,
-                ReflectDebug = _reflectDebug,
-                Probes = _reflectProbes,
-                Time = _clock,
                 Tint = _tintMode,
                 Plan = false,
                 ClipZ = new Vector2(-1e7f, 1e7f),
                 FogDensity = 0.0022f,
-                Sun = true,
-                Section = true,
-                ScreenReflections = ssr // Round X-C1
+                Section = true
             };
 
-            // ---- Round X-C1: mirrored views of the biggest glass / mirror planes in view (stills; not in the clash view or
-            // its pictures)
-            if (!_clashShot)
-            {
-                // Stills: Low 2 planes at half resolution, Medium 4 at full, High 8 at full (none in a warm-up pass)
-                int planarPlanes = clashView || ssr == 0 ? 0 : ssr == 1 ? 2 : ssr == 2 ? 4 : 8;
-                float planarScale = ssr >= 2 ? 1f : 0.5f;
-                if (!photo && planarPlanes > 0)
-                {
-                    // Live view: cap reflective planes to keep interactive rendering responsive
-                    planarPlanes = Math.Min(planarPlanes, 2);
-                    planarScale = 0.5f;
-                }
-                _renderer.UpdatePlanarReflections(p, width, height, planarPlanes, planarScale, _groupVisible, _groundZ);
-            }
-            p.Planar = !clashView && !_clashShot && _renderer.PlanarCount > 0;
-            p.Occlusion = cull; // Y-D1: after the planar views (they draw everything)
+            p.Occlusion = cull; // Y-D1
             if (!photo) { timers.Stage(GpuTimers.OPAQUE); }
 
             // ---- 3D scene into the (optionally multisampled) target
             target.Ensure(width, height, samples);
             target.Bind();
-            Vector3 fog = _renderer.FogColour;
-            Gl.ClearColor(fog.X, fog.Y, fog.Z, 1f);
+            Vector3 background = SceneRenderer.FOG_COLOUR;
+            Gl.ClearColor(background.X, background.Y, background.Z, 1f);
             Gl.Clear(Gl.COLOR_BUFFER_BIT | Gl.DEPTH_BUFFER_BIT);
             Gl.Enable(Gl.DEPTH_TEST);
             Gl.DepthFunc(Gl.LEQUAL);
             Gl.Disable(Gl.CULL_FACE);
             Gl.Disable(Gl.BLEND);
-
-            _renderer.DrawSky(Camera);
-            UpdateGrass(); // grass round: builds / uploads the grass field when needed
 
             if (clashView)
             {
@@ -285,13 +216,11 @@ namespace BimGo.Game
                     _renderer.QueryOcclusion(Camera.ViewProjection, Camera.Planes, Camera.Position, _groupVisible);
                 }
                 if (!photo) { timers.Stage(GpuTimers.REST); }
-                DrawGrass(p); // grass round: blades over the grass materials (Realistic)
 
-                // Scan and lighting-fixture highlights
+                // Scan highlights
                 Gun active = _guns[_activeGun];
                 _highlights.Clear();
                 if (!_unarmed && !photo && !_paused && !_uiHidden) { active.CollectHighlights(_highlights); }
-                if (!photo) { AddFixtureHighlight(_highlights); } // Round Y-C2: the fixture dock's fixture
                 if (_highlights.Count > 0)
                 {
                     Gl.Enable(Gl.BLEND);
@@ -311,23 +240,12 @@ namespace BimGo.Game
                 _renderer.DrawStatic(p, _groupVisible, transparent: true);
                 Gl.DepthMask(true);
                 Gl.Disable(Gl.BLEND);
-
-
-                // Round X-C1: this frame's colour (before bloom, markers and UI) for next frame's screen-space reflections
-                if (ssr > 0 && !_clashShot) { _renderer.CaptureReflectionHistory(target, Camera.ViewProjection, Camera.Position); }
             }
-
-            // Bloom from glowing surfaces over everything (glass included)
-            _renderer.CompositeGlow();
-
-            // Round W-C: a lightning flash in the classic light (with sun lighting it lifted the sky light instead); drops on
-            // the lens (the main view only: never thumbnails, clash pictures or screenshots)
 
             // Markers: depth-tested, then a faint x-ray copy so markers behind walls stay discoverable (none while the
             // UI is hidden: clean views)
             if (!_uiHidden && !photo)
             {
-                DrawRoomTint(); // Round Z-A: the check's floor tint (depth-tested only), under the markers
                 _overlay.Begin(Camera);
                 for (int i = 0; i < _guns.Length; i++) { _guns[i].DrawWorld(_overlay, i == _activeGun && !_unarmed); }
                 DrawClashMarkers(_overlay);
@@ -343,14 +261,11 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// AO and glow could not be set up on this GPU: switch AO off (the setting is saved off too) and the bloom off
-        /// for this session (surfaces still glow, lights still light), and say why.
+        /// AO could not be set up on this GPU: switch AO off (the setting is saved off too) and say why.
         /// </summary>
         private void OnScreenEffectsFailure(string reason)
         {
             _ambientOcclusion = false;
-            _bloomFailed = true;
-            _renderer.Artificial.Bloom = 0f;
             _renderer.DisableScreenEffects();
             Sound.Play(SoundId.Error);
             Toast(reason, 6f, important: true);
@@ -512,7 +427,6 @@ namespace BimGo.Game
 
             // World-anchored labels (grids round A: grid bubbles and level tags first, under the rest)
             DrawGridLabels(f);
-            DrawRoomTags(f); // Round Z-A: floating room tags, under the guns' labels
             for (int i = 0; i < _guns.Length; i++) { _guns[i].DrawLabels(_ui, i == _activeGun && !_unarmed); }
             DrawGridHoverLabel(f); // grids round B: the hovered node, over the other labels
 
@@ -528,9 +442,7 @@ namespace BimGo.Game
                 active.DrawPanel(_ui, panelX + S(14), panelTop + S(12), panelWidth - S(28));
             }
 
-            if (_sunPanelOpen) { BuildSunPanel(f, _window.Input); }
             BuildGridsPanel(f, _window.Input); // grids round A
-            BuildFixtureDock(f, _window.Input); // Round Y-C2
             BuildSectionPanel(f, _window.Input);
 
             // P-A2: the left-hand column (information): status, coordinates, the legends and the F1 sheet
@@ -715,11 +627,11 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Top-left status: title, FPS, mode, level, ground, view.
+        /// Top-left status: title, FPS, level, ground, view.
         /// </summary>
         private void BuildStatusPanel(FontAtlas f)
         {
-            float x = S(20), y = S(20), w = S(250), h = S(146);
+            float x = S(20), y = S(20), w = S(250), h = S(126);
             _ui.Panel(x, y, w, h, UiTheme.PANEL, UiTheme.PANEL_BORDER);
             float titleWidth = _ui.Text(f.Bold, x + S(14), y + S(11), "BIMGO", UiTheme.TEXT, S(2f));
 
@@ -748,10 +660,6 @@ namespace BimGo.Game
             float labelX = x + S(14), valueX = x + S(14) + S(70);
             float rowY = y + S(40);
             float row = S(20);
-
-            _ui.Text(f.Body, labelX, rowY, "MODE", UiTheme.TEXT_MUTED);
-            _ui.Text(f.Body, valueX, rowY, ModeLabel(), UiTheme.TEXT);
-            rowY += row;
 
             _ui.Text(f.Body, labelX, rowY, "LEVEL", UiTheme.TEXT_MUTED);
             if (Scene.Levels.Length > 0)
@@ -788,8 +696,8 @@ namespace BimGo.Game
             _ui.Text(f.Body, valueX, rowY, ColourModeLabel(), UiTheme.TEXT);
         }
 
-        /// <summary>True while one of the docks (sun, section box, grids) is open.</summary>
-        private bool AnyDockOpen => _sunPanelOpen || _sectionOpen || _gridsPanelOpen || _fixtureDockOpen;
+        /// <summary>True while one of the docks (section box, grids) is open.</summary>
+        private bool AnyDockOpen => _sectionOpen || _gridsPanelOpen;
 
         /// <summary>
         /// Polish round P-A2: the left-hand column (information), stacked from the top: the status panel and the

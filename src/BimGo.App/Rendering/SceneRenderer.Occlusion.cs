@@ -8,7 +8,7 @@ namespace BimGo.Rendering
     /// <summary>
     /// Round Y-D1: occlusion culling of the main view, with GL occlusion queries.
     /// <list type="bullet">
-    /// <item>Each frame (main view only: never thumbnails, clash pictures, probes, reflections or shadows), after
+    /// <item>Each frame (main view only: never thumbnails or clash pictures), after
     /// the opaque scene, the dynamic elements, the section caps and the ground are drawn, every chunk in view that is due
     /// (<see cref="OcclusionState"/>) gets an <c>ANY_SAMPLES_PASSED</c> query of its box (grown by
     /// <see cref="OcclusionState.MARGIN"/>), with colour and depth writes off.</item>
@@ -185,9 +185,9 @@ namespace BimGo.Rendering
             Gl.CullFace(Gl.BACK);
             Gl.FrontFace(Gl.CCW);
             Gl.Disable(Gl.BLEND);
-            _shadowDepthProgram.Use();
-            Gl.UniformMatrix4(_depthViewProj, viewProjection);
-            Gl.UniformMatrix4(_depthModel, Matrix4x4.Identity);
+            _occlusionProgram.Use();
+            Gl.UniformMatrix4(_occlusionViewProj, viewProjection);
+            Gl.UniformMatrix4(_occlusionModel, Matrix4x4.Identity);
             Gl.BindVertexArray(_occlusionVao);
 
             RenderBatch[] batches = _batches.Batches;

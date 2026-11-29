@@ -15,12 +15,12 @@ namespace BimGo.Game
     /// Clash mode (Round C, build C-B1): Y (or REVIEW in the CLASHES panel) docks the clash list on the right while
     /// you fly: free cursor, the move keys fly, RMB-drag looks. GO (a row, `,` / `.`, Enter) flies to a clash in about
     /// a second (or jumps, with INSTANT on), puts the section box around it (the clash region + 1 m), draws the pair in
-    /// red (A) and green (B) and the rest as faint grey glass without shadows (C-C3: a click on a dot goes there too, with a
+    /// red (A) and green (B) and the rest as faint grey glass (C-C3: a click on a dot goes there too, with a
     /// label on hover). 1–5 set the status; R selects the pair in
     /// Revit (live). The test's clashes show as dots in the model while the mode is on (overlay only: never saved).
     /// C-B1 fixes: G cycles the rest of the model through ghost / wireframe / real / hidden; B switches the section box
-    /// off and back on (on again = round the current clash). Leaving keeps the section box (Ctrl+P clears it) and flying
-    /// (V walks). C-B2: the box choice sticks: off stays off from clash to clash, on follows each clash GO goes to; R
+    /// off and back on (on again = round the current clash). Leaving keeps the section box (Ctrl+P clears it).
+    /// C-B2: the box choice sticks: off stays off from clash to clash, on follows each clash GO goes to; R
     /// shows the clash in Revit (the pair selected in a "BimGo clash" 3D view with the same section box).
     /// </summary>
     internal sealed partial class GameSession
@@ -99,7 +99,6 @@ namespace BimGo.Game
             CloseOverlay();
             CloseClashes();
             CloseSectionEditor();
-            CloseSunPanel();
             if (_paused) { SetPaused(false); }
             ShowUi();
 
@@ -112,7 +111,6 @@ namespace BimGo.Game
             RefreshClashViewLabels();
 
             _clashModeOn = true;
-            if (!_player.Flying) { _player.ToggleFly(); }
             _window.SetCaptured(false);
             _window.Input.ReleaseAll();
             RefreshClashList();
@@ -126,7 +124,7 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Leaves clash mode: the clash view goes, flying stays. QOL round: the clash section box goes too (BOX stays on,
+        /// Leaves clash mode: the clash view goes. QOL round: the clash section box goes too (BOX stays on,
         /// so coming back puts it round the clash again).
         /// </summary>
         private void ExitClashMode()
@@ -134,7 +132,6 @@ namespace BimGo.Game
             _clashRowDoubleClick.Reset();
             if (!_clashModeOn) { return; }
             CloseGridsPanel(); // grids round A (clash mode's cursor handling follows)
-            CloseFixtureDock(); // Round Y-C2
             if (_clashBatch != null) { FinishClashBatch(cancelled: true); }
             CancelClashReport(); // C-C3
             _clashReportCardOpen = false;
@@ -156,9 +153,7 @@ namespace BimGo.Game
                 SectionChanged();
                 boxCleared = true;
             }
-            Toast(boxCleared
-                ? $"Clash mode off · still flying ({Key(InputAction.Fly)} walks) · section box off"
-                : $"Clash mode off · still flying ({Key(InputAction.Fly)} walks)", 3f);
+            Toast(boxCleared ? "Clash mode off · section box off" : "Clash mode off", 3f);
         }
 
         #endregion
@@ -608,9 +603,9 @@ namespace BimGo.Game
 
         /// <summary>
         /// The clash view in place of the scene passes, by view (G): <b>ghost</b> (the pair opaque in red / green, the
-        /// ground, then everything as faint grey glass behind the pair by polygon offset, no sun shadows); <b>wireframe</b>
+        /// ground, then everything as faint grey glass behind the pair by polygon offset); <b>wireframe</b>
         /// (the pair, then everything as grey lines, its own lines pushed behind its surfaces); <b>real model</b> (the
-        /// normal scene with shadows, caps and glass, the pair tinted over it like a gun highlight); <b>hidden</b> (only
+        /// normal scene with caps and glass, the pair tinted over it like a gun highlight); <b>hidden</b> (only
         /// the pair and the ground).
         /// </summary>
         private void DrawClashView(in SceneDrawParams p)
@@ -621,8 +616,7 @@ namespace BimGo.Game
                 return;
             }
 
-            SceneDrawParams q = p with { Sun = false };
-            DrawClashPair(q);
+            DrawClashPair(p);
             _renderer.DrawGround(Camera, _groundZ);
             if (_clashView == CLASH_VIEW_HIDDEN) { return; }
 
@@ -645,8 +639,8 @@ namespace BimGo.Game
                 Gl.PolygonOffset(1f, 2f);
                 _renderer.GhostAlpha = CLASH_GHOST;
             }
-            _renderer.DrawStatic(q, _groupVisible, transparent: false);
-            _renderer.DrawStatic(q, _groupVisible, transparent: true);
+            _renderer.DrawStatic(p, _groupVisible, transparent: false);
+            _renderer.DrawStatic(p, _groupVisible, transparent: true);
             _renderer.GhostAlpha = 0f;
             if (wire)
             {
@@ -671,7 +665,7 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// The real model view: the normal scene passes (shadows, section caps, ground, glass), the pair tinted on top.
+        /// The real model view: the normal scene passes (section caps, ground, glass), the pair tinted on top.
         /// </summary>
         private void DrawClashRealView(in SceneDrawParams p)
         {

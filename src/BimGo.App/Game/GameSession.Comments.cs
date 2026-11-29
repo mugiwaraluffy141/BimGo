@@ -108,19 +108,16 @@ namespace BimGo.Game
             if (Comments.TryGetView(record, out Vector3 viewFeet))
             {
                 if (record.View.Section != null) { ApplySection(record.View.Section, announce: false); }
-                if (record.View.EyeHeight is float eye) { ApplyEyeHeight(eye); } // P-C: seen as it was made (seated, child…)
-                if (record.View.Flying != _player.Flying) { _player.ToggleFly(); }
-                _player.TeleportTo(viewFeet, record.View.Yaw, Math.Clamp(record.View.Pitch, -1.5f, 1.5f));
+                _player.TeleportTo(Player.FeetFor(viewFeet, record.View.EyeHeight), record.View.Yaw, Math.Clamp(record.View.Pitch, -1.5f, 1.5f));
                 return;
             }
 
             ApproachMarker(record.Local, out Vector3 feet, out float yaw, out float pitch);
-            if (_player.Flying) { _player.ToggleFly(); }
             _player.TeleportTo(feet, yaw, pitch);
         }
 
         /// <summary>
-        /// A standing spot 1.6 m from a marker on the player's side (or under it when that spot is blocked), on the
+        /// A spot 1.6 m from a marker on the player's side, on the
         /// marker's level, looking at it: GO for comments without a saved view, and their BCF viewpoint.
         /// </summary>
         private void ApproachMarker(Vector3 marker, out Vector3 feet, out float yaw, out float pitch)
@@ -133,13 +130,7 @@ namespace BimGo.Game
             float floorZ = Scene.Levels.Length > 0 ? Scene.Levels[LevelIndexAt(marker.Z)].Elevation : marker.Z - 1.2f;
             feet = FloorAt(standXY, floorZ);
 
-            // Blocked (inside a wall or furniture)? Stand under the marker instead
-            if (_player.Controller.Overlaps(feet + new Vector3(0f, 0f, 0.01f), CharacterController.STAND_HEIGHT))
-            {
-                feet = FloorAt(new Vector2(marker.X, marker.Y), floorZ);
-            }
-
-            Vector3 eye = feet + new Vector3(0f, 0f, CurrentStandingEye); // P-C: the eye-height preset
+            Vector3 eye = feet + new Vector3(0f, 0f, Player.EYE_HEIGHT);
             Vector3 look = marker - eye;
             yaw = MathF.Atan2(look.Y, look.X);
             pitch = Math.Clamp(MathF.Atan2(look.Z, MathF.Max(0.01f, new Vector2(look.X, look.Y).Length())), -1.2f, 1.2f);
@@ -590,7 +581,7 @@ namespace BimGo.Game
             else if (pressed == setView)
             {
                 // Where the player stands now (the picture is taken from the 3D view behind the menu, next frame)
-                Comments.SetView(record, _player.Feet, _player.Yaw, _player.Pitch, _player.Flying, section: _section);
+                Comments.SetView(record, _player.Feet, _player.Yaw, _player.Pitch, section: _section);
                 _commentThumbnailFor = record;
                 _markupAfterCapture = record; // then the markup editor (SKIP keeps the clean picture)
                 _commentsNotice = Comments.LastError ?? "View and picture set to where you stand";

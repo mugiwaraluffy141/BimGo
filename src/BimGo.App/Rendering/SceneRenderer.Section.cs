@@ -8,8 +8,7 @@ namespace BimGo.Rendering
     /// <summary>
     /// The section cut (section box round): the scene and geometry pre-pass shaders discard what the cut's planes
     /// remove (<see cref="SetSection"/>, passes with <see cref="SceneDrawParams.Section"/>), and <see cref="DrawSectionCaps"/>
-    /// fills the cut solids. Shadows, light shadows and reflection probes ignore the cut (the whole building still
-    /// casts and reflects).
+    /// fills the cut solids.
     /// <para>Caps, per plane whose cut-away side holds the eye (the only planes whose caps can face it): (1) the opaque
     /// scene cut by that plane alone is drawn into the stencil with INVERT, no colour, no depth test, so a pixel
     /// stays odd when its ray, from the plane on, ends inside a solid; (2) the cap polygon (the box face, or a large
@@ -105,23 +104,9 @@ namespace BimGo.Rendering
         private void ApplyClip(int countLocation, int planesLocation, bool on)
         {
             int count = on ? _clipCount : 0;
-            if (_mirrorClipOn)
-            {
-                // Round X-C1: a mirrored pass also cuts away everything behind the mirror (CLIP_GLSL holds 8 planes)
-                Array.Copy(_clipPlanes, _clipScratch, count);
-                _clipScratch[count++] = _mirrorClip;
-                Gl.Uniform1(countLocation, count);
-                Gl.Uniform4(planesLocation, count, _clipScratch);
-                return;
-            }
             Gl.Uniform1(countLocation, count);
             if (count > 0) { Gl.Uniform4(planesLocation, count, _clipPlanes); }
         }
-
-        // Round X-C1: the mirror plane added to the cut while a planar reflection renders
-        private readonly Vector4[] _clipScratch = new Vector4[BimGo.Scene.SectionCut.MAX_PLANES + 1];
-        private bool _mirrorClipOn;
-        private Vector4 _mirrorClip;
 
         #endregion
 

@@ -20,7 +20,7 @@ namespace BimGo.Game
     /// <item><b>Ctrl+P</b> clears every cut.</item>
     /// </list>
     /// The cut is drawn by the scene shaders (and capped, <see cref="SceneRenderer.DrawSectionCaps"/>); picking and the
-    /// guns skip what it removes, collision and shadows don't. Saved with the model (visibility), in bookmarks and
+    /// guns skip what it removes. Saved with the model (visibility), in bookmarks and
     /// comment views, and exchanged as BCF clipping planes.
     /// </summary>
     internal sealed partial class GameSession
@@ -204,26 +204,6 @@ namespace BimGo.Game
             SectionChanged();
         }
 
-        /// <summary>
-        /// Like <see cref="Pick"/> against the static scene only, skipping cut geometry (the sun study's surface clicks).
-        /// </summary>
-        private bool PickStaticVisible(Vector3 origin, Vector3 direction, float maxDistance, out RayHit hit)
-        {
-            float travelled = 0f;
-            for (int attempt = 0; attempt < 16 && travelled < maxDistance; attempt++)
-            {
-                if (!_bvh.Raycast(origin + direction * travelled, direction, maxDistance - travelled, _pickMask, out hit)) { return false; }
-                if (_sectionCount == 0 || !SectionCut.IsCut(_sectionPlanes, _sectionCount, hit.Point))
-                {
-                    hit.Distance += travelled;
-                    return true;
-                }
-                travelled += hit.Distance + 0.002f;
-            }
-            hit = default;
-            return false;
-        }
-
         #endregion
 
         #region Editor
@@ -233,9 +213,7 @@ namespace BimGo.Game
         {
             if (_sectionOpen) { return; }
             if (_paused) { SetPaused(false); }
-            CloseSunPanel();
             CloseGridsPanel(); // grids round A: one panel at a time
-            CloseFixtureDock(); // Round Y-C2
             ShowUi();
             if (!_section.BoxOn && !_section.PlaneOn) { FitSectionToLevel(); }
             _sectionOpen = true;

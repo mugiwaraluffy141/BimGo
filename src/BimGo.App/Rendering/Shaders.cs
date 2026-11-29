@@ -12,7 +12,7 @@ namespace BimGo.Rendering
         /// <summary>
         /// The section cut, shared by the scene and geometry pre-pass fragment shaders (after their #version line):
         /// up to 7 planes (n, d) in scene-local coordinates; a point with n·p > d is cut away. uClipCount 0 = no cut
-        /// (the default for passes that ignore it: shadows, probes, the minimap).
+        /// (the default for passes that ignore it: the minimap).
         /// </summary>
         public const string CLIP_GLSL = @"
 uniform int uClipCount;
@@ -93,9 +93,7 @@ void main()
         #region Scene (static batches; uModel is identity)
 
         /// <summary>
-        /// Scene vertex shader. aEmissive (location 3) is the per-vertex glow (RGB colour, A = strength / 4); models
-        /// without glowing surfaces leave the attribute disabled, so it reads (0, 0, 0, 1) = no glow.
-        /// aMaterial (4, the Realistic-mode material index; 65535 = none) and aUv (5, surface coordinates in metres)
+        /// Scene vertex shader. aMaterial (4, the Realistic-mode material index; 65535 = none) and aUv (5, surface coordinates in metres)
         /// are only enabled for snapshots with materials; the fragment shader only reads them when uRealistic = 1.
         /// Colour round A: aElement (6, the element's index as a float: exact up to 16.7 million) is only enabled once a
         /// colour profile was shown; with uProfilePass above 0 the element's profile code is fetched here, once per
@@ -106,7 +104,6 @@ void main()
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec4 aColor;
-layout(location = 3) in vec4 aEmissive;
 layout(location = 4) in float aMaterial;
 layout(location = 5) in vec2 aUv;
 layout(location = 6) in float aElement;
@@ -118,7 +115,6 @@ out vec3 vWorld;
 invariant gl_Position; // Round Y-D2: the depth pre-pass and the scene pass must land on the same depths (EQUAL test)
 out vec3 vNormal;
 out vec4 vColor;
-out vec3 vEmissive;
 flat out int vMaterial;
 out vec2 vUv;
 flat out vec4 vProfile;
@@ -128,7 +124,6 @@ void main()
     vWorld = world.xyz;
     vNormal = mat3(uModel) * aNormal;
     vColor = aColor;
-    vEmissive = aEmissive.rgb * (aEmissive.a * 4.0);
     vMaterial = int(aMaterial + 0.5);
     vUv = aUv;
     vProfile = vec4(0.0);
@@ -146,22 +141,11 @@ void main()
         private const string PROFILE_WIDTH_TEXT = "1024";
 
         /// <summary>
-        /// Realistic colour mode (inserted after LIGHTS_GLSL in the scene fragment shader). The material table holds
-        /// six texels per material (MaterialTextures): t0 (colour, fade) t1 (image tint, glass reflectivity) t2 (scale U,
+        /// Realistic colour mode (inserted after AO_GLSL in the scene fragment shader). The material table holds
+        /// five texels per material (MaterialTextures): t0 (colour, fade) t1 (image tint) t2 (scale U,
         /// scale V, offset U, offset V) t3 (cos angle, sin angle, bucket or -1, layer) t4 (appearance tint, flags;
-        /// 1 = invert the image, 2 = a proxy whose image tint always multiplies) t5 (shine, roughness, flags: 1 = metal,
-        /// 2 = water; ripple strength).
-        /// <para>Reflections (reflection probes round, build A, sky only): shine is rounded to the nearest 25 % tier and
-        /// reflects when the tier reaches uReflectThreshold (water always). Each tier is drawn at a fixed head-on
-        /// strength (metals 0.30 / 0.55 / 0.90, other surfaces half that, Fresnel adds the rest at grazing angles);
-        /// roughness blurs the sky towards its average and takes away most of the grazing boost. Glass: Revit's
-        /// value × 2.5, kept within 10–50 %. uReflectGain is the user's strength slider. Water tilts the normal with six
-        /// travelling waves (uTime: the water clock, which runs at the ripple speed), scaled by uWaterWaves (ripple strength; 0
-        /// skips the waves) and stretched by uWaveScale (wave size: the wavelengths × it, the slope unchanged) and faded with distance, and adds a sun glint (no shadow test).</para>
-        /// <para>Probes (build B): where the plan grid (uProbeGrid) names a baked probe, the reflection reads it instead
-        /// of the sky: box-projected against the probe's room box, the mip level from roughness, two probes blended near
-        /// room boundaries. Faces use the light-shadow face table (FACE_F / FACE_U / LIGHT_PAD from LIGHTS_GLSL, which
-        /// comes first). uReflectDebug 2 colours each probe's cells.</para> Images live in one array per size bucket; the gradients are taken from the
+        /// 1 = invert the image, 2 = a proxy whose image tint always multiplies).
+        /// Images live in one array per size bucket; the gradients are taken from the
         /// metric coordinates before any branching (textureGrad), so mip selection stays correct inside the
         /// per-material branches. Keep the four buckets in step with MaterialTextures.BUCKETS.
         /// <para>Order per fragment: image → invert → image tint → fade over the colour → appearance tint over the
@@ -171,56 +155,6 @@ void main()
         /// tint is worked out in display values). uTintMode: 0 = Revit tint off, otherwise multiply (Revit's blend,
         /// confirmed on the same model).</para>
         /// </summary>
-        /// <summary>
-        /// Sky round: a procedural cloud layer (value-noise fbm on a plane above the eye, drifting by uCloudOffset;
-        /// uCloudCover 0 = clear, 1 = overcast). Shared by the sky and the scene's sky reflections. Costs nothing at
-        /// 0 % cover (one uniform branch).
-        /// </summary>
-        public const string CLOUD_GLSL = @"
-uniform float uCloudCover;
-uniform vec2 uCloudOffset;
-float cloudHash(vec2 p)
-{
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
-}
-float cloudNoise(vec2 p)
-{
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(cloudHash(i), cloudHash(i + vec2(1.0, 0.0)), u.x),
-               mix(cloudHash(i + vec2(0.0, 1.0)), cloudHash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-float cloudFbm(vec2 p)
-{
-    float a = 0.5;
-    float s = 0.0;
-    for (int i = 0; i < 5; i++)
-    {
-        s += a * cloudNoise(p);
-        p = p * 2.03 + vec2(17.1, 9.2);
-        a *= 0.5;
-    }
-    return s / 0.96875;
-}
-// Clouds in a direction: rgb = colour, a = cover. light = the sun's colour (dims at night), sky = the horizon colour.
-vec4 cloudLayer(vec3 dir, vec3 sunDir, vec3 light, vec3 sky)
-{
-    if (uCloudCover <= 0.001 || dir.z <= 0.0) return vec4(0.0);
-    vec2 p = dir.xy / (dir.z + 0.06) * 1.6 + uCloudOffset;
-    float n = cloudFbm(p);
-    float t = mix(0.72, -0.25, uCloudCover);
-    float a = smoothstep(t, t + 0.35, n) * smoothstep(0.0, 0.12, dir.z);
-    float thick = clamp((n - t) * 1.5, 0.0, 1.0);
-    vec3 lit = sky * 0.75 + light * 0.3;
-    vec3 col = mix(lit, lit * 0.68, thick * (0.4 + 0.6 * uCloudCover));
-    col += light * 0.35 * pow(max(dot(dir, sunDir), 0.0), 12.0) * (1.0 - thick);
-    return vec4(col, a);
-}
-";
-
         public const string MATERIALS_GLSL = @"
 uniform int uRealistic;
 uniform sampler2D uMaterialTable;
@@ -228,26 +162,7 @@ uniform sampler2DArray uTex0;
 uniform sampler2DArray uTex1;
 uniform sampler2DArray uTex2;
 uniform sampler2DArray uTex3;
-uniform int uReflections;
-uniform vec4 uWaterTint;
-uniform float uWaterReflect;
-uniform float uWaterWaves;
-uniform float uWaveScale;
-uniform vec3 uSkyZenith;
-uniform vec3 uSkyHorizon;
 uniform int uTintMode;
-uniform float uReflectThreshold;
-uniform float uReflectGain;
-uniform int uReflectDebug;
-uniform float uTime;
-uniform int uProbesOn;
-uniform sampler2DArray uProbeArray;
-uniform sampler2DArray uProbeGrid;
-uniform sampler2D uProbeData;
-uniform vec3 uProbeGridOrigin;
-uniform vec3 uProbeGridCell;
-uniform vec3 uProbeGridSize;
-uniform float uProbeMaxLod;
 
 // Revit works in linear light: display values (sRGB, approximated by gamma 2.2) in, linear blending, display out
 vec3 toLinear(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
@@ -267,8 +182,8 @@ vec3 materialTexture(int bucket, vec3 uvl, vec2 gx, vec2 gy)
     return textureGrad(uTex3, uvl, gx, gy).rgb;
 }
 
-// Realistic base colour (rgb) and head-on reflectivity (a) of a material at a metric surface coordinate
-vec4 realisticColour(int id, vec2 uv, vec2 dx, vec2 dy)
+// Realistic base colour of a material at a metric surface coordinate
+vec3 realisticColour(int id, vec2 uv, vec2 dx, vec2 dy)
 {
     vec4 t0 = texelFetch(uMaterialTable, ivec2(0, id), 0);
     vec4 t1 = texelFetch(uMaterialTable, ivec2(1, id), 0);
@@ -297,371 +212,12 @@ vec4 realisticColour(int id, vec2 uv, vec2 dx, vec2 dy)
         colour = mix(colour, clamp(image, 0.0, 1.0), t0.a);
     }
     colour = applyTint(colour, t4.rgb);
-    return vec4(toDisplay(colour), t1.a);
-}
-
-vec3 skyColour(vec3 dir)
-{
-    float h = dir.z;
-    if (h < 0.0) return uSkyHorizon * 0.55;
-    vec3 c = mix(uSkyHorizon, uSkyZenith, pow(clamp(h, 0.0, 1.0), 0.55));
-    // Sky round: the clouds in reflections (the sun's colour lights them; uSunDir / uSunColor from SUN_GLSL)
-    vec4 cloud = cloudLayer(dir, uSunDir, uSun == 1 ? uSunColor * 2.6 : vec3(0.6), uSkyHorizon);
-    return mix(c, cloud.rgb, cloud.a);
-}
-
-// t5: shine (0-1), roughness (0-1), flags (1 = metal, 2 = water), ripple strength
-vec4 reflectionInfo(int id)
-{
-    return texelFetch(uMaterialTable, ivec2(5, id), 0);
-}
-
-// Shine rounded to the nearest quarter: 0, 1 (25 %), 2 (50 %), 3 (75 % +)
-int reflectionTier(float shine)
-{
-    return int(clamp(floor(shine * 4.0 + 0.5), 0.0, 3.0));
-}
-
-// Head-on strength drawn per tier (metals; other surfaces get half, Fresnel adds the rest at grazing angles)
-float tierStrength(int tier)
-{
-    return tier == 3 ? 0.90 : tier == 2 ? 0.55 : tier == 1 ? 0.30 : 0.0;
-}
-
-// The sky in a direction, blurred towards its average by roughness (stands in for a blurred probe until build B)
-vec3 blurredSky(vec3 dir, float rough)
-{
-    vec3 average = mix(uSkyHorizon, uSkyZenith, 0.35);
-    return mix(skyColour(dir), average, clamp(rough * 1.25, 0.0, 1.0));
-}
-
-// Water ripples: the slope of six travelling waves over the plan (metres, seconds), faded with distance so far
-// water doesn't shimmer; tilts an up-facing normal
-const vec2 WAVE_DIR[6] = vec2[6](vec2(0.951, 0.309), vec2(-0.588, 0.809), vec2(0.208, -0.978), vec2(-0.866, -0.500), vec2(0.743, 0.669), vec2(-0.105, 0.995));
-const float WAVE_K[6] = float[6](1.05, 1.65, 2.6, 3.95, 5.85, 8.65);
-const float WAVE_SPEED[6] = float[6](0.9, 1.3, 1.7, 2.2, 2.9, 3.6);
-const float WAVE_AMP[6] = float[6](1.0, 0.7, 0.5, 0.35, 0.25, 0.18);
-vec3 waterNormal(vec3 world, vec3 n, float amount, float dist)
-{
-    vec2 slope = vec2(0.0);
-    for (int i = 0; i < 6; i++)
-    {
-        float phase = dot(WAVE_DIR[i], world.xy) * (WAVE_K[i] / uWaveScale) + uTime * WAVE_SPEED[i];
-        slope += WAVE_DIR[i] * (WAVE_AMP[i] * WAVE_K[i] * cos(phase));
-    }
-    slope *= amount * uWaterWaves * 0.2 / (1.0 + dist * 0.06);
-    return normalize(n + vec3(-slope, 0.0));
-}
-
-// The probes at a surface point: x = first probe (-1 = none: the sky), y = second (-1 none), z = the second's weight.
-// The cell is looked up a little off the surface along its (viewer-facing) normal, so walls, glass, floors and
-// ceilings, which lie on a room boundary, read the room they face rather than whichever room their cell straddles
-// (3/4 of a plan cell, at least 0.3 m: the pushed point's cell centre then stays on the same side).
-vec3 probeCell(vec3 world, vec3 n)
-{
-    if (uProbesOn == 0) return vec3(-1.0, -1.0, 0.0);
-    vec3 c = floor((world + n * max(0.3, 0.75 * uProbeGridCell.x) - uProbeGridOrigin) / uProbeGridCell);
-    if (any(lessThan(c, vec3(0.0))) || any(greaterThanEqual(c, uProbeGridSize))) return vec3(-1.0, -1.0, 0.0);
-    vec4 t = texelFetch(uProbeGrid, ivec3(c), 0);
-    return vec3(floor(t.r * 255.0 + 0.5) - 1.0, floor(t.g * 255.0 + 0.5) - 1.0, t.b);
-}
-
-// One probe's view along a reflection, box-projected against its room box when the point is inside it (so a
-// floor reflects the walls where they are, not as if infinitely far); ok = false while the probe isn't baked.
-// near (0-1): how far the box-projected hit is from the point; close hits (the floor at the foot of glass) stretch a
-// tiny patch of the capture and smear whatever stood between the probe and that floor, so they're kept at least
-// PROBE_MIN_HIT away and the caller fades them.
-const float PROBE_MIN_HIT = 0.75;
-vec3 probeSample(int i, vec3 world, vec3 dir, float lod, out bool ok, out float near)
-{
-    near = 1.0;
-    vec4 a = texelFetch(uProbeData, ivec2(0, i), 0);
-    vec4 lo = texelFetch(uProbeData, ivec2(1, i), 0);
-    vec4 hi = texelFetch(uProbeData, ivec2(2, i), 0);
-    ok = lo.w > 0.5;
-    if (!ok) return vec3(0.0);
-    vec3 v = dir;
-    if (all(greaterThanEqual(world, lo.xyz - 0.05)) && all(lessThanEqual(world, hi.xyz + 0.05)))
-    {
-        vec3 safe = vec3(abs(dir.x) < 1e-5 ? 1e-5 : dir.x, abs(dir.y) < 1e-5 ? 1e-5 : dir.y, abs(dir.z) < 1e-5 ? 1e-5 : dir.z);
-        vec3 tFar = max((hi.xyz - world) / safe, (lo.xyz - world) / safe);
-        float t = max(min(min(tFar.x, tFar.y), tFar.z), 0.0);
-        near = smoothstep(0.15, 1.5, t);
-        t = max(t, PROBE_MIN_HIT);
-        v = world + dir * t - a.xyz;
-        if (dot(v, v) < 1e-6) v = dir;
-    }
-    vec3 m = abs(v);
-    int face = (m.x >= m.y && m.x >= m.z) ? (v.x > 0.0 ? 0 : 1) : (m.y >= m.z ? (v.y > 0.0 ? 2 : 3) : (v.z > 0.0 ? 4 : 5));
-    vec3 F = FACE_F[face];
-    vec3 U = FACE_U[face];
-    vec3 R = cross(F, U);
-    float zf = max(dot(v, F), 1e-4);
-    vec2 uv = vec2(dot(v, R), dot(v, U)) / (zf * LIGHT_PAD) * 0.5 + 0.5;
-    return textureLod(uProbeArray, vec3(uv, a.w + float(face)), lod).rgb;
-}
-
-// The reflected environment from the probes (blended near room boundaries); have = false where there is none yet;
-// weight (0.4-1) fades reflections of very close hits (see probeSample). Smooth surfaces read at least half a mip
-// level down: a capture is magnified on big glass and mirrors, and the slight softening hides its texels.
-vec3 probeEnvironment(vec3 world, vec3 n, vec3 dir, float rough, out bool have, out float weight)
-{
-    have = false;
-    weight = 1.0;
-    vec3 cell = probeCell(world, n);
-    if (cell.x < 0.0) return vec3(0.0);
-    // Round X-C1: roofs, decks and other up-facing surfaces outside rooms reflect the sky: their fallback probes sit on
-    // an 8 m grid, each box-projected differently, which drew a patchwork of blocks (plainest at night)
-    if (n.z > 0.3 && texelFetch(uProbeData, ivec2(2, int(cell.x)), 0).w > 0.5) return vec3(0.0);
-    float lod = max(clamp(rough, 0.0, 1.0) * uProbeMaxLod, 0.5);
-    bool okA, okB;
-    float nearA, nearB;
-    vec3 env = probeSample(int(cell.x), world, dir, lod, okA, nearA);
-    float near = nearA;
-    if (cell.y >= 0.0 && cell.z > 0.0)
-    {
-        vec3 other = probeSample(int(cell.y), world, dir, lod, okB, nearB);
-        if (okA && okB) { env = mix(env, other, cell.z); near = mix(nearA, nearB, cell.z); }
-        else if (okB) { env = other; okA = true; near = nearB; }
-    }
-    have = okA;
-    weight = mix(0.4, 1.0, near);
-    return env;
-}
-
-// Debug colours (probe cells): one hue per probe, blended like the reflections; grey where there is none
-vec3 probeDebugColour(vec3 world, vec3 n)
-{
-    vec3 cell = probeCell(world, n);
-    if (cell.x < 0.0) return vec3(0.45);
-    vec3 a = 0.5 + 0.45 * cos(6.2832 * (cell.x * 0.618 + vec3(0.0, 0.33, 0.67)));
-    if (cell.y < 0.0) return a;
-    vec3 b = 0.5 + 0.45 * cos(6.2832 * (cell.y * 0.618 + vec3(0.0, 0.33, 0.67)));
-    return mix(a, b, cell.z);
-}
-
-// Debug colours: glass cyan, water blue, 75 % + red, 50 % orange, 25 % yellow, none grey
-vec3 reflectionDebugColour(vec4 info, float glass)
-{
-    if (glass > 0.0) return vec3(0.35, 0.85, 1.0);
-    int flags = int(info.z + 0.5);
-    if ((flags & 2) != 0) return vec3(0.10, 0.35, 1.0);
-    int tier = reflectionTier(info.x);
-    if (tier == 3) return vec3(0.95, 0.15, 0.15);
-    if (tier == 2) return vec3(1.0, 0.55, 0.10);
-    if (tier == 1) return vec3(0.95, 0.90, 0.25);
-    return vec3(0.55);
+    return toDisplay(colour);
 }
 ";
 
         /// <summary>
-        /// Round X-C1: screen-space reflections for the scene shader (after MATERIALS_GLSL; see
-        /// SceneRenderer.ScreenReflections). The reflected ray is marched through this frame's half-resolution pre-pass
-        /// (camera-basis normal, view depth; 0 = sky) in steps that grow from 6 cm to 60 m; a step that passes behind a
-        /// surface (within a thickness that grows with the step) is refined by halving, and the hit is looked up in the
-        /// previous frame's colour through the previous camera. The alpha is how far to trust it: faded at the screen
-        /// edges, far along the ray, on surfaces facing away from the ray and on rough surfaces (whose blur reads a lower
-        /// mip). 0 = keep the probe or sky reflection.
-        /// </summary>
-        public const string SSR_GLSL = @"
-uniform int uSsrQuality;
-uniform sampler2D uSsrGeometry;
-uniform sampler2D uSsrColour;
-uniform mat4 uSsrViewProj;
-uniform mat4 uSsrPrevViewProj;
-uniform vec3 uSsrRight;
-uniform vec3 uSsrUp;
-uniform vec3 uSsrForward;
-uniform float uSsrMaxLod;
-
-const float SSR_T0 = 0.06;
-const float SSR_TMAX = 60.0;
-
-vec2 ssrProject(mat4 m, vec3 p, out bool front)
-{
-    vec4 c = m * vec4(p, 1.0);
-    front = c.w > 1e-3;
-    return (c.xy / max(c.w, 1e-3)) * 0.5 + 0.5;
-}
-
-bool ssrOnScreen(vec2 uv)
-{
-    return uv.x >= 0.0 && uv.y >= 0.0 && uv.x <= 1.0 && uv.y <= 1.0;
-}
-
-// The pre-pass at a screen position: xyz the normal (camera basis, facing the camera), w the view depth (0 = sky)
-vec4 ssrGeometry(vec2 uv)
-{
-    ivec2 size = textureSize(uSsrGeometry, 0);
-    return texelFetch(uSsrGeometry, clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1), 0);
-}
-
-vec4 screenReflection(vec3 world, vec3 n, vec3 dir, float rough, vec3 eye)
-{
-    if (uSsrQuality <= 0 || rough > 0.6) return vec4(0.0);
-    int steps = uSsrQuality == 1 ? 12 : uSsrQuality == 2 ? 24 : 48;
-    int halvings = uSsrQuality == 1 ? 3 : uSsrQuality == 2 ? 4 : 6;
-    float grow = pow(SSR_TMAX / SSR_T0, 1.0 / float(steps - 1));
-    vec3 origin = world + n * 0.03;
-    float t = SSR_T0, before = 0.0;
-    bool hit = false;
-    for (int i = 0; i < 48; i++)
-    {
-        if (i >= steps) break;
-        vec3 q = origin + dir * t;
-        bool front;
-        vec2 uv = ssrProject(uSsrViewProj, q, front);
-        if (!front || !ssrOnScreen(uv)) return vec4(0.0);
-        float scene = ssrGeometry(uv).w;
-        float depth = dot(q - eye, uSsrForward);
-        float behind = depth - scene;
-        if (scene > 0.0 && behind > 0.02 + 0.002 * depth && behind < max(0.3, (t - before) * 1.5))
-        {
-            hit = true;
-            break;
-        }
-        before = t;
-        t *= grow;
-    }
-    if (!hit) return vec4(0.0);
-
-    // Halve the last step to land on the surface
-    float a = before, b = t;
-    for (int i = 0; i < 6; i++)
-    {
-        if (i >= halvings) break;
-        float m = 0.5 * (a + b);
-        vec3 q = origin + dir * m;
-        bool front;
-        vec2 uv = ssrProject(uSsrViewProj, q, front);
-        float scene = ssrGeometry(uv).w;
-        if (scene > 0.0 && dot(q - eye, uSsrForward) > scene) b = m; else a = m;
-    }
-    vec3 q = origin + dir * b;
-    bool frontNow, frontThen;
-    vec2 now = ssrProject(uSsrViewProj, q, frontNow);
-    vec2 then = ssrProject(uSsrPrevViewProj, q, frontThen);
-    if (!frontThen || !ssrOnScreen(then)) return vec4(0.0);
-
-    // The surface met must face the ray (the pre-pass normal faces the camera)
-    vec4 g = ssrGeometry(now);
-    vec3 hn = g.x * uSsrRight + g.y * uSsrUp + g.z * uSsrForward;
-    float facing = smoothstep(0.0, 0.25, -dot(hn, dir));
-    vec2 edgeNow = min(now, 1.0 - now), edgeThen = min(then, 1.0 - then);
-    float edge = smoothstep(0.0, 0.06, min(edgeNow.x, edgeNow.y)) * smoothstep(0.0, 0.06, min(edgeThen.x, edgeThen.y));
-    float trust = facing * edge * (1.0 - smoothstep(SSR_TMAX * 0.4, SSR_TMAX, b)) * (1.0 - smoothstep(0.3, 0.6, rough));
-    vec3 colour = textureLod(uSsrColour, then, rough * uSsrMaxLod).rgb;
-    return vec4(colour, trust);
-}
-";
-
-        /// <summary>
-        /// Round X-C1: planar reflections for the scene shader (after SSR_GLSL; see SceneRenderer.PlanarReflections): up to
-        /// eight glass / mirror planes drawn for a still from the mirrored camera into the layers of uPlanarTex. A fragment
-        /// lying on one of them (within its slack: the pane's thickness, a second door track, + 3 cm; facing along it) reads
-        /// the layer at its own screen position.
-        /// </summary>
-        public const string PLANAR_GLSL = @"
-uniform int uPlanarCount;
-uniform vec4 uPlanarPlane[8];
-uniform vec4 uPlanarSlack[2];
-uniform vec2 uPlanarInvScreen;
-uniform sampler2DArray uPlanarTex;
-
-bool planarReflection(vec3 world, vec3 n, out vec3 colour)
-{
-    colour = vec3(0.0);
-    for (int i = 0; i < 8; i++)
-    {
-        if (i >= uPlanarCount) break;
-        vec4 P = uPlanarPlane[i];
-        vec4 slack4 = uPlanarSlack[i / 4];
-        int j = i - (i / 4) * 4;
-        float slack = j == 0 ? slack4.x : j == 1 ? slack4.y : j == 2 ? slack4.z : slack4.w;
-        if (abs(dot(P.xyz, world) - P.w) < slack && abs(dot(P.xyz, n)) > 0.97)
-        {
-            colour = texture(uPlanarTex, vec3(gl_FragCoord.xy * uPlanarInvScreen, float(i))).rgb;
-            return true;
-        }
-    }
-    return false;
-}
-";
-
-        /// <summary>
-        /// Sun lighting and cascaded shadow lookup, shared by the scene and ground fragment shaders (inserted after
-        /// the #version line). With uSun = 0 nothing here is evaluated and the classic fixed light is used.
-        /// Shadow maps: a depth array (hardware comparison, PCF) and a transmittance array (light through glass,
-        /// already limited to glass in front of the first opaque surface, so it applies to lit receivers only).
-        /// </summary>
-        public const string SUN_GLSL = @"
-uniform int uSun;
-uniform vec3 uSunDir;
-uniform vec3 uSunColor;
-uniform vec3 uSkyColor;
-uniform float uShadowStrength;
-uniform int uShadowsOn;
-uniform int uTransmitOn;
-uniform vec3 uCamForward;
-uniform int uCascadeCount;
-uniform vec4 uCascadeFar;
-uniform vec4 uNormalOffset;
-uniform mat4 uShadowMat[4];
-uniform float uShadowTexel;
-uniform int uPcf;
-uniform float uShadowFar;
-uniform sampler2DArrayShadow uShadowMap;
-uniform sampler2DArray uTransmit;
-
-vec3 sunVisibility(vec3 world, vec3 n, vec3 eye)
-{
-    if (uShadowsOn == 0) return vec3(1.0);
-    float viewDepth = dot(world - eye, uCamForward);
-    if (viewDepth > uShadowFar) return vec3(1.0);
-
-    int c = uCascadeCount;
-    for (int i = 0; i < 4; i++)
-    {
-        if (i < uCascadeCount && viewDepth <= uCascadeFar[i]) { c = i; break; }
-    }
-    if (c >= uCascadeCount) return vec3(1.0);
-
-    vec4 s = uShadowMat[c] * vec4(world + n * uNormalOffset[c], 1.0);
-    vec3 q = s.xyz / s.w * 0.5 + 0.5;
-    if (q.x <= 0.0 || q.x >= 1.0 || q.y <= 0.0 || q.y >= 1.0 || q.z >= 1.0) return vec3(1.0);
-
-    float layer = float(c);
-    float lit = 0.0;
-    float taps = 0.0;
-    for (int y = -2; y <= 2; y++)
-    {
-        for (int x = -2; x <= 2; x++)
-        {
-            if (abs(x) > uPcf || abs(y) > uPcf) continue;
-            lit += texture(uShadowMap, vec4(q.xy + vec2(float(x), float(y)) * uShadowTexel, layer, q.z - 0.0002));
-            taps += 1.0;
-        }
-    }
-    lit /= max(taps, 1.0);
-
-    vec3 t = uTransmitOn == 1 ? texture(uTransmit, vec3(q.xy, layer)).rgb : vec3(1.0);
-    float fade = smoothstep(uShadowFar * 0.85, uShadowFar, viewDepth);
-    return mix(lit * t, vec3(1.0), fade);
-}
-
-// ao: ambient occlusion (1 = open); it darkens the sky (ambient) term only, never direct sun
-vec3 sunLight(vec3 n, vec3 world, vec3 eye, float ao)
-{
-    float ndl = max(dot(n, uSunDir), 0.0);
-    vec3 vis = ndl > 0.0 ? sunVisibility(world, n, eye) : vec3(1.0);
-    vis = mix(vec3(1.0), vis, uShadowStrength);
-    float hemi = 0.5 + 0.5 * n.z;
-    return uSkyColor * (0.75 + 0.5 * hemi) * ao + uSunColor * ndl * vis;
-}
-";
-
-        /// <summary>
-        /// Ambient occlusion lookup, shared by the scene and ground fragment shaders (inserted after SUN_GLSL).
+        /// Ambient occlusion lookup, shared by the scene and ground fragment shaders (inserted after CLIP_GLSL).
         /// uAoMap holds (blurred AO, view depth) at half resolution; the 2×2 half-res texels around the pixel are
         /// weighted by bilinear position and by how close their depth is to this fragment's (a joint bilateral
         /// upsample), so AO never bleeds across silhouettes. uAoOn = 0 (off, plan view, glass) returns 1.
@@ -699,184 +255,10 @@ float ambientOcclusion(vec3 world, vec3 eye)
 }
 ";
 
-        /// <summary>
-        /// Artificial lights, shared by the scene and ground fragment shaders (inserted after AO_GLSL). Up to 32 point
-        /// lights picked on the CPU each frame (nearest to the player, in view), each with a cached omnidirectional
-        /// shadow map (LightShadows: 6 layers per light in one depth array; the face is picked here from the major
-        /// axis, with the same face table as LightShadows.FaceForward / FaceUp). Light fades to zero at its radius
-        /// (windowed inverse square); its lobe mixes omnidirectional light with a downward cosine (downlights, panels).
-        /// A small share of each light also fills what it can see evenly (a stand-in for light bouncing off the floor
-        /// and walls), darkened by AO, so ceilings and faces turned away aren't black; a third of that fill reaches
-        /// shadowed spots (under tables), about 2 % of the light through a wall.
-        /// uLightPos: xyz position, w radius. uLightColor: rgb colour × intensity, w downward share (0–1), or (Round X-D1)
-        /// below 0 a light profile: -(code + 1), code = slot (5 bits) · aim octahedral u, v (6 bits each) · turn (7 bits),
-        /// as LightProfiles.Encode packs it; the profile tables are the LightProfiles block (binding 2).
-        /// uLightShadow: x first layer (-1 = no shadow map), y fade.
-        /// Keep the 32 in step with ArtificialLighting.MAX_LIGHTS and the constants with LightShadows.
-        /// </summary>
-        public const string LIGHTS_GLSL = @"
-uniform int uLightCount;
-uniform vec4 uLightPos[32];
-uniform vec4 uLightColor[32];
-uniform vec4 uLightShadow[32];
-uniform sampler2DArrayShadow uLightShadowMap;
-uniform float uLightShadowTexel;
-uniform float uEmissive;
-uniform int uShoulder;
-// Round X-C1: all fixtures (stills; live when asked): the lights beyond the shadowed ones, unshadowed
-uniform int uFarCount;
-layout(std140) uniform FarLights
-{
-    vec4 uFarPos[480];
-    vec4 uFarColor[480];
-};
-
-// Round X-D1: light profiles (IES files and built-ins): 24 tables of 32 gamma × 16 C bytes (4 to a uint, 16 to a
-// uvec4: 32 uvec4 per table), and per table x = the scale to an even light of the same output
-layout(std140) uniform LightProfiles
-{
-    uvec4 uProfileData[768];
-    vec4 uProfileInfo[24];
-};
-
-float profileByte(int base, int index)
-{
-    uvec4 q = uProfileData[base + (index >> 4)];
-    int w = (index >> 2) & 3;
-    uint word = w == 0 ? q.x : (w == 1 ? q.y : (w == 2 ? q.z : q.w));
-    return float((word >> uint((index & 3) * 8)) & 255u);
-}
-
-vec3 profileOctDecode(vec2 o)
-{
-    vec3 n = vec3(o, 1.0 - abs(o.x) - abs(o.y));
-    if (n.z < 0.0) n.xy = (1.0 - abs(o.yx)) * vec2(o.x >= 0.0 ? 1.0 : -1.0, o.y >= 0.0 ? 1.0 : -1.0);
-    return normalize(n);
-}
-
-// How strongly a profiled light shines towards v (unit, leaving the light), relative to an even light of the same output
-float profileLobe(float encoded, vec3 v)
-{
-    int code = int(-encoded - 0.5);
-    int slot = code >> 19;
-    vec3 n = profileOctDecode(vec2(float((code >> 13) & 63), float((code >> 7) & 63)) / 63.0 * 2.0 - 1.0);
-    vec3 h = abs(n.z) < 0.99 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
-    vec3 x0 = normalize(h - n * dot(h, n));
-    vec3 y0 = cross(x0, n);
-    float turn = float(code & 127) * (6.2831853 / 128.0);
-    vec3 c0 = cos(turn) * x0 + sin(turn) * y0;
-    vec3 c90 = cross(c0, n);
-    float gv = acos(clamp(dot(v, n), -1.0, 1.0)) * (31.0 / 3.14159265);
-    float ch = atan(dot(v, c90), dot(v, c0)) * (16.0 / 6.2831853);
-    if (ch < 0.0) ch += 16.0;
-    int v0 = min(int(gv), 30);
-    float fv = clamp(gv - float(v0), 0.0, 1.0);
-    int h0 = int(floor(ch)) & 15;
-    int h1 = (h0 + 1) & 15;
-    float fh = fract(ch);
-    int base = slot * 32;
-    int r0 = v0 * 16, r1 = r0 + 16;
-    float top = mix(profileByte(base, r0 + h0), profileByte(base, r0 + h1), fh);
-    float bottom = mix(profileByte(base, r1 + h0), profileByte(base, r1 + h1), fh);
-    return mix(top, bottom, fv) * (1.0 / 255.0) * uProfileInfo[slot].x;
-}
-
-const float LIGHT_BOUNCE = 0.06;
-const float LIGHT_NEAR = 0.08;
-const float LIGHT_PAD = 1.03;
-const vec3 FACE_F[6] = vec3[6](vec3(1.0, 0.0, 0.0), vec3(-1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, -1.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, -1.0));
-const vec3 FACE_U[6] = vec3[6](vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0));
-
-// 1 = the light reaches this point, 0 = something is in the way (4-tap PCF on the face the point falls in; Round Y-D2:
-// oneTap > 0.5 → one tap, the hardware's 2 × 2 comparison only)
-float lightVisibility(vec3 world, vec3 n, vec3 lp, float far, float layerBase, float oneTap)
-{
-    if (layerBase < 0.0) return 1.0;
-    vec3 d = world - lp;
-    d += n * (0.015 + 0.012 * length(d));
-    vec3 a = abs(d);
-    int face = (a.x >= a.y && a.x >= a.z) ? (d.x > 0.0 ? 0 : 1) : (a.y >= a.z ? (d.y > 0.0 ? 2 : 3) : (d.z > 0.0 ? 4 : 5));
-    vec3 F = FACE_F[face];
-    vec3 U = FACE_U[face];
-    vec3 R = cross(F, U);
-    float zf = max(dot(d, F), LIGHT_NEAR);
-    vec2 uv = vec2(dot(d, R), dot(d, U)) / (zf * LIGHT_PAD) * 0.5 + 0.5;
-    float ndc = (far + LIGHT_NEAR) / (far - LIGHT_NEAR) - 2.0 * far * LIGHT_NEAR / ((far - LIGHT_NEAR) * zf);
-    float ref = ndc * 0.5 + 0.5 - 0.0004;
-    float layer = layerBase + float(face);
-    if (oneTap > 0.5) return texture(uLightShadowMap, vec4(uv, layer, ref));
-    float t = uLightShadowTexel * 0.75;
-    float lit = texture(uLightShadowMap, vec4(uv + vec2(-t, -t), layer, ref))
-              + texture(uLightShadowMap, vec4(uv + vec2( t, -t), layer, ref))
-              + texture(uLightShadowMap, vec4(uv + vec2(-t,  t), layer, ref))
-              + texture(uLightShadowMap, vec4(uv + vec2( t,  t), layer, ref));
-    return lit * 0.25;
-}
-
-vec3 artificialLight(vec3 world, vec3 n, float ao)
-{
-    vec3 sum = vec3(0.0);
-    for (int i = 0; i < 32; i++)
-    {
-        if (i >= uLightCount) break;
-        vec4 lp = uLightPos[i];
-        vec3 d = lp.xyz - world;
-        float dist2 = dot(d, d);
-        float r2 = lp.w * lp.w;
-        if (dist2 >= r2) continue;
-        vec4 sh = uLightShadow[i];
-        float visible = lightVisibility(world, n, lp.xyz, lp.w, sh.x, sh.z);
-        float window = 1.0 - (dist2 * dist2) / (r2 * r2);
-        window *= window * sh.y;
-        vec4 lc = uLightColor[i];
-        // Fill reaches shadowed spots a little (under tables), so they aren't black
-        sum += lc.rgb * (LIGHT_BOUNCE * window * ao * mix(0.35, 1.0, visible));
-        if (visible <= 0.0) continue;
-        window *= visible;
-
-        vec3 l = d * inversesqrt(max(dist2, 1e-8));
-        float ndl = dot(n, l);
-        if (ndl <= 0.0) continue;
-        // l points from the surface to the light: l.z > 0 when the surface is below it (X-D1: or the light's profile)
-        float lobe = lc.w >= 0.0 ? mix(1.0, 4.0 * max(l.z, 0.0), lc.w) : profileLobe(lc.w, -l);
-        sum += lc.rgb * (lobe * window * ndl / (dist2 + 0.25));
-    }
-    // Round X-C1: the unshadowed far lights (same falloff and lobe; their fill counts as seen)
-    for (int i = 0; i < 480; i++)
-    {
-        if (i >= uFarCount) break;
-        vec4 lp = uFarPos[i];
-        vec3 d = lp.xyz - world;
-        float dist2 = dot(d, d);
-        float r2 = lp.w * lp.w;
-        if (dist2 >= r2) continue;
-        float window = 1.0 - (dist2 * dist2) / (r2 * r2);
-        window *= window;
-        vec4 lc = uFarColor[i];
-        sum += lc.rgb * (LIGHT_BOUNCE * window * ao);
-        vec3 l = d * inversesqrt(max(dist2, 1e-8));
-        float ndl = dot(n, l);
-        if (ndl <= 0.0) continue;
-        float lobe = lc.w >= 0.0 ? mix(1.0, 4.0 * max(l.z, 0.0), lc.w) : profileLobe(lc.w, -l);
-        sum += lc.rgb * (lobe * window * ndl / (dist2 + 0.25));
-    }
-    return sum;
-}
-
-// Rolls values above 0.8 off smoothly towards 1 (pools of light and glows don't clip flat); below 0.8 unchanged
-vec3 shoulder(vec3 c)
-{
-    if (uShoulder == 0) return c;
-    vec3 over = max(c - 0.8, 0.0);
-    return min(c, 0.8) + 0.2 * (1.0 - exp(-over / 0.2));
-}
-";
-
-        public const string SCENE_FS = "#version 330 core\n" + CLIP_GLSL + SUN_GLSL + AO_GLSL + LIGHTS_GLSL + CLOUD_GLSL + MATERIALS_GLSL + SSR_GLSL + PLANAR_GLSL + @"
+        public const string SCENE_FS = "#version 330 core\n" + CLIP_GLSL + AO_GLSL + MATERIALS_GLSL + @"
 in vec3 vWorld;
 in vec3 vNormal;
 in vec4 vColor;
-in vec3 vEmissive;
 flat in int vMaterial;
 in vec2 vUv;
 uniform vec3 uEye;
@@ -911,18 +293,9 @@ void main()
     if (uProfilePass == 1 && profileBlend && uPlan == 0) discard;
 
     vec4 base = vColor;
-    float reflectivity = 0.0;
-    vec4 shine = vec4(0.0, 1.0, 0.0, 0.0);
     if (uRealistic == 1 && uWhitecard == 0 && vMaterial >= 0 && vMaterial < 65535)
     {
-        vec4 r = realisticColour(vMaterial, vUv, uvDx, uvDy);
-        base.rgb = r.rgb;
-        reflectivity = r.a;
-        shine = reflectionInfo(vMaterial);
-        // Grass round: water's body colour (rgb, a = how much) when one is picked
-        if ((int(shine.z + 0.5) & 2) != 0 && uWaterTint.a > 0.0) base.rgb = mix(base.rgb, uWaterTint.rgb, uWaterTint.a);
-        if (uReflectDebug == 1) base.rgb = reflectionDebugColour(shine, reflectivity);
-        else if (uReflectDebug == 2) base.rgb = probeDebugColour(vWorld, gl_FrontFacing ? normalize(vNormal) : -normalize(vNormal));
+        base.rgb = realisticColour(vMaterial, vUv, uvDx, uvDy);
     }
     if (uWhitecard == 1)
     {
@@ -952,127 +325,16 @@ void main()
     }
 
     if (!gl_FrontFacing) n = -n;
-    int shineFlags = int(shine.z + 0.5);
     float dist = length(vWorld - uEye);
-    bool reflecting = uRealistic == 1 && uReflections == 1 && uReflectDebug == 0;
-    if (reflecting && (shineFlags & 2) != 0 && n.z > 0.3 && uWaterWaves > 0.001) n = waterNormal(vWorld, n, shine.w, dist);
-
-    // Round X-C1: colour by SSR: blue where a mirrored (planar) view is drawn, green where the screen-space reflection
-    // finds a surface (brighter = trusted more), magenta where it falls back to the probes or sky, grey where nothing
-    // reflects
-    if (uReflectDebug == 3 && uRealistic == 1 && uWhitecard == 0 && vMaterial >= 0 && vMaterial < 65535)
-    {
-        bool reflective = reflectivity > 0.0 || ((shineFlags & 2) != 0) || (reflectionTier(shine.x) > 0 && float(reflectionTier(shine.x)) * 0.25 >= uReflectThreshold - 0.01);
-        if (!reflective) base.rgb = vec3(0.55);
-        else
-        {
-            vec3 view = normalize(vWorld - uEye);
-            vec3 planar;
-            if (planarReflection(vWorld, n, planar)) base.rgb = vec3(0.2, 0.55, 1.0);
-            else if (n.z <= 0.9) base.rgb = vec3(0.85, 0.2, 0.75);
-            else
-            {
-                vec4 ssr = screenReflection(vWorld, n, reflect(view, n), reflectivity > 0.0 ? 0.0 : clamp(shine.y, 0.0, 1.0), uEye);
-                base.rgb = mix(vec3(0.85, 0.2, 0.75), vec3(0.2, 0.95, 0.3), ssr.a);
-            }
-        }
-    }
 
     float ao = ambientOcclusion(vWorld, uEye);
-    vec3 lit;
-    if (uSun == 1)
-    {
-        lit = base.rgb * sunLight(n, vWorld, uEye, ao);
-    }
-    else
-    {
-        float diffuse = max(dot(n, uLightDir), 0.0);
-        float hemi = 0.5 + 0.5 * n.z;
-        lit = base.rgb * ((0.40 + 0.20 * hemi) * ao + 0.45 * diffuse);
-    }
-    if (uLightCount + uFarCount > 0) { lit += base.rgb * artificialLight(vWorld, n, ao); }
-    lit += vEmissive * uEmissive;
+    float diffuse = max(dot(n, uLightDir), 0.0);
+    float hemi = 0.5 + 0.5 * n.z;
+    vec3 lit = base.rgb * ((0.40 + 0.20 * hemi) * ao + 0.45 * diffuse);
 
-    // Reflections (Realistic mode, sky only until probes): Schlick's Fresnel, stronger at grazing angles
     float alpha = base.a;
-    if (reflecting && (reflectivity > 0.0 || shine.x > 0.0))
-    {
-        vec3 view = normalize(vWorld - uEye);
-        float cosine = clamp(dot(-view, n), 0.0, 1.0);
-        float grazing = pow(1.0 - cosine, 5.0);
-        vec3 dir = reflect(view, n);
-        float fresnel = 0.0;
-        if (reflectivity > 0.0)
-        {
-            // Glass: Revit's head-on value lifted so the sheen reads (2.5x, 10-50 %); the room's probe inside
-            float r0 = clamp(reflectivity * 2.5, 0.10, 0.5) * uReflectGain;
-            fresnel = min((r0 + (1.0 - r0) * grazing) * 0.85, 0.95);
-            // Round X-C1: the mirrored view where this pane's plane was drawn this frame, else the room's probe or the sky
-            vec3 env;
-            if (!planarReflection(vWorld, n, env))
-            {
-                bool have;
-                float weight;
-                env = probeEnvironment(vWorld, n, dir, 0.0, have, weight);
-                if (have) fresnel *= weight;
-                else env = skyColour(dir);
-            }
-            lit = mix(lit, env, fresnel);
-        }
-        else
-        {
-            int tier = reflectionTier(shine.x);
-            bool water = (shineFlags & 2) != 0;
-            if (tier > 0 && (water || float(tier) * 0.25 >= uReflectThreshold - 0.01))
-            {
-                bool metal = (shineFlags & 1) != 0;
-                float rough = clamp(shine.y, 0.0, 1.0);
-                float r0 = tierStrength(tier) * (metal ? 1.0 : 0.5) * uReflectGain;
-                // Rough surfaces lose most of the grazing-angle boost
-                fresnel = min(r0 + (1.0 - r0) * grazing * (1.0 - rough) * 0.8, 0.95);
-                // The probes where baked; else the sky, toned down where AO says the surface is enclosed
-                // Round X-C1: a mirror's plane drawn this frame shows the mirrored view; else the probes where baked (or
-                // the sky, toned down where AO says the surface is enclosed), sharpened on floors and water (surfaces
-                // facing up) by what is on screen
-                vec3 env;
-                bool mirrored = !water && planarReflection(vWorld, n, env);
-                if (mirrored)
-                {
-                    // A mirror reads as a mirror (silvered glass): strong head-on, untinted
-                    fresnel = max(fresnel, min(0.85 * uReflectGain, 0.95));
-                }
-                else
-                {
-                    bool have;
-                    float weight;
-                    env = probeEnvironment(vWorld, n, dir, rough, have, weight);
-                    if (!have) env = blurredSky(dir, rough) * mix(0.55, 1.0, ao);
-                    else fresnel *= weight;
-                    if (n.z > 0.9) // flat floors, tops and water only (sloped roofs stay with the probes)
-                    {
-                        vec4 ssr = screenReflection(vWorld, n, dir, rough, uEye);
-                        env = mix(env, ssr.rgb, ssr.a);
-                        if (have) fresnel = mix(fresnel, fresnel / max(weight, 0.4), ssr.a); // a real hit needn't fade like a close probe hit
-                    }
-                }
-                // Metals: the reflection takes the metal's colour (kept fairly bright: chrome is near white)
-                if (metal && !mirrored) env *= mix(base.rgb, vec3(1.0), 0.5);
-                if (water) fresnel *= uWaterReflect; // grass round: water's reflection strength
-                lit = mix(lit, env, fresnel);
-                // Water: the sun glints on the ripples (water is usually outdoors, so no shadow lookup)
-                if (water)
-                {
-                    vec3 sunDir = uSun == 1 ? uSunDir : normalize(uLightDir);
-                    vec3 sunCol = uSun == 1 ? uSunColor : vec3(0.8);
-                    lit += sunCol * (pow(max(dot(dir, sunDir), 0.0), 180.0) * 1.5);
-                }
-            }
-        }
-        alpha = alpha + (1.0 - alpha) * fresnel;
-    }
-
     float fog = clamp(1.0 - exp(-dist * uFogDensity), 0.0, 0.65);
-    lit = shoulder(mix(lit, uFogColor, fog));
+    lit = mix(lit, uFogColor, fog);
 
     vec4 result = vec4(lit, alpha);
     if (uOverride.a > 0.0)
@@ -1091,48 +353,31 @@ void main()
     oColor = result;
 }";
 
-        /// <summary>Shadow passes: positions through the light matrix (and the instance model), colour for glass.</summary>
-        public const string SHADOW_VS = @"#version 330 core
+        #endregion
+
+        #region Occlusion boxes
+
+        /// <summary>Occlusion queries: a chunk's box through the view-projection (positions only).</summary>
+        public const string OCCLUSION_VS = @"#version 330 core
 layout(location = 0) in vec3 aPos;
-layout(location = 2) in vec4 aColor;
 uniform mat4 uViewProj;
 uniform mat4 uModel;
-out vec4 vColor;
 void main()
 {
-    vColor = aColor;
     gl_Position = uViewProj * (uModel * vec4(aPos, 1.0));
 }";
 
-        /// <summary>Opaque casters: depth only (colour writes are masked off).</summary>
-        public const string SHADOW_DEPTH_FS = @"#version 330 core
+        /// <summary>Occlusion queries: depth test only (colour writes are masked off).</summary>
+        public const string OCCLUSION_FS = @"#version 330 core
 out vec4 oColor;
 void main()
 {
     oColor = vec4(1.0);
 }";
 
-        /// <summary>
-        /// Glass: multiplies the light that gets through into the transmittance layer (blend ZERO, SRC_COLOR).
-        /// Transmission = (1 - opacity) x a normalised tint of the material colour, scaled by the Glass slider.
-        /// </summary>
-        public const string SHADOW_TRANSMIT_FS = @"#version 330 core
-in vec4 vColor;
-uniform float uGlass;
-uniform int uWhitecard;
-out vec4 oColor;
-void main()
-{
-    float a = clamp(vColor.a, 0.0, 1.0);
-    float peak = max(vColor.r, max(vColor.g, vColor.b));
-    vec3 tint = vColor.rgb / max(peak, 0.05);
-    tint = uWhitecard == 1 ? vec3(1.0) : mix(vec3(1.0), tint, 0.65);
-    oColor = vec4(clamp(tint * (1.0 - a) * uGlass, 0.0, 1.0), 1.0);
-}";
-
         #endregion
 
-        #region Sky and ground
+        #region Ground
 
         public const string FULLSCREEN_VS = @"#version 330 core
 out vec2 vNdc;
@@ -1141,147 +386,6 @@ void main()
     vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0;
     vNdc = p;
     gl_Position = vec4(p, 0.0, 1.0);
-}";
-
-        public const string SKY_FS = "#version 330 core\n" + CLOUD_GLSL + @"
-in vec2 vNdc;
-uniform mat4 uInvViewProj;
-uniform vec3 uEye;
-uniform int uSun;
-uniform vec3 uSunDir;
-uniform vec3 uZenith;
-uniform vec3 uHorizon;
-uniform vec3 uSunDisc;
-uniform vec3 uSunShape;
-// Round W-A: the night sky. uStars = (density, brightness, twinkle, Milky Way; density 0 = no stars); the celestial
-// rows turn a sky direction into equatorial axes (the stars turn with the sidereal time); uNight 0 day – 1 night.
-uniform vec3 uMoonDir;
-uniform vec3 uMoonSun;  // towards the light on the moon: the sun, or a chosen phase's
-uniform vec3 uMoonDisc;
-uniform vec3 uMoonGlow;
-uniform float uNight;
-uniform vec4 uStars;
-uniform float uTime;
-uniform vec3 uCelestialX;
-uniform vec3 uCelestialY;
-uniform vec3 uCelestialZ;
-out vec4 oColor;
-const float MOON_RADIUS = 0.0085;
-const vec3 GALACTIC_POLE = vec3(-0.86766, -0.19807, 0.45599);
-const vec3 GALACTIC_CENTRE = vec3(-0.05488, -0.87341, -0.48386);
-
-float hash13(vec3 p)
-{
-    p = fract(p * 0.1031);
-    p += dot(p, p.zyx + 31.32);
-    return fract((p.x + p.y) * p.z);
-}
-vec3 hash33(vec3 p)
-{
-    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
-    p += dot(p, p.yxz + 33.33);
-    return fract((p.xxy + p.yxx) * p.zyx);
-}
-float noise3(vec3 p)
-{
-    vec3 i = floor(p), f = fract(p);
-    vec3 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(hash13(i), hash13(i + vec3(1, 0, 0)), u.x), mix(hash13(i + vec3(0, 1, 0)), hash13(i + vec3(1, 1, 0)), u.x), u.y),
-               mix(mix(hash13(i + vec3(0, 0, 1)), hash13(i + vec3(1, 0, 1)), u.x), mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), u.x), u.y), u.z);
-}
-
-// One layer of stars on the celestial sphere: cells of 1 / scale, at most one star in each (the 27 cells round the
-// direction, so none is cut off); px = the angle a pixel covers (keeps them a pixel or two wide at any zoom)
-vec3 starLayer(vec3 c, float scale, float chance, float bright, float px)
-{
-    vec3 p = c * scale;
-    vec3 home = floor(p);
-    vec3 sum = vec3(0.0);
-    float radius = max(px * 0.75, 1e-5);
-    for (int z = -1; z <= 1; z++)
-    for (int y = -1; y <= 1; y++)
-    for (int x = -1; x <= 1; x++)
-    {
-        vec3 cell = home + vec3(x, y, z);
-        float h = hash13(cell + 11.7);
-        if (h > chance) continue;
-        vec3 r = hash33(cell);
-        vec3 star = normalize(cell + 0.15 + 0.7 * r);
-        float d = length(c - star);
-        if (d > radius * 3.0) continue;
-        float magnitude = bright * (0.08 + 0.92 * pow(r.x, 7.0));
-        float twinkle = 1.0 - uStars.z * 0.45 * (0.5 + 0.5 * sin(uTime * (2.0 + 6.0 * r.y) + h * 61.0));
-        vec3 tint = mix(vec3(0.72, 0.80, 1.00), vec3(1.00, 0.86, 0.68), r.z);
-        sum += tint * magnitude * twinkle * exp(-d * d / (radius * radius));
-    }
-    return sum;
-}
-
-// The stars and the Milky Way in a direction (above the horizon, by night)
-vec3 nightSky(vec3 dir, float px)
-{
-    vec3 c = vec3(dot(dir, uCelestialX), dot(dir, uCelestialY), dot(dir, uCelestialZ));
-    float extinction = smoothstep(0.0, 0.18, dir.z);
-    float wash = clamp(length(uMoonGlow) * 2.5, 0.0, 1.0); // a bright moon hides the faint stars
-    float density = uStars.x;
-    vec3 stars = starLayer(c, 40.0, 0.16 * density, 2.2, px) + starLayer(c, 95.0, 0.10 * density, 0.35 * (1.0 - 0.6 * wash), px);
-    float g = dot(c, GALACTIC_POLE);
-    float band = exp(-g * g / 0.014);
-    float core = 0.55 + 0.9 * pow(max(dot(c, GALACTIC_CENTRE), 0.0), 3.0);
-    float lane = 1.0 - 0.55 * smoothstep(0.45, 0.7, noise3(c * 18.0)) * exp(-g * g / 0.0025);
-    float milky = band * core * lane * (0.5 + 0.5 * noise3(c * 7.0)) * uStars.w * (1.0 - 0.8 * wash);
-    return (stars * uStars.y * (1.0 - 0.5 * wash) + vec3(0.50, 0.56, 0.72) * 0.11 * milky) * extinction * uNight;
-}
-
-void main()
-{
-    vec4 far = uInvViewProj * vec4(vNdc, 1.0, 1.0);
-    vec3 dir = normalize(far.xyz / far.w - uEye);
-    float h = dir.z;
-    vec3 zenith = uSun == 1 ? uZenith : vec3(0.34, 0.50, 0.70);
-    vec3 horizon = uSun == 1 ? uHorizon : vec3(0.80, 0.85, 0.89);
-    vec3 ground = uSun == 1 ? horizon * 0.55 : vec3(0.46, 0.48, 0.50);
-    vec3 c = h >= 0.0
-        ? mix(horizon, zenith, pow(clamp(h, 0.0, 1.0), 0.55))
-        : mix(horizon * 0.88, ground, clamp(-h * 5.0, 0.0, 1.0));
-    float line = 1.0 - smoothstep(0.0, 0.0035, abs(h));
-    c = mix(c, horizon * 0.72, line * 0.7);
-    // Sky round: uSunShape = (cos of the disc's outer edge, cos of its inner edge, glare multiplier)
-    if (uSun == 1)
-    {
-        float d = max(dot(dir, uSunDir), 0.0);
-        float glare = uSunShape.z * (1.0 - 0.75 * uCloudCover);
-        c += uSunDisc * (smoothstep(uSunShape.x, uSunShape.y, d) + glare * (0.35 * pow(d, 64.0) + 0.15 * pow(d, 8.0)));
-
-        // W-A: stars, the Milky Way, then the moon (its lit side faces the sun: the phase draws itself)
-        if (h > 0.0)
-        {
-            float px = max(length(fwidth(dir)), 1e-5);
-            if (uNight > 0.01 && uStars.x > 0.0) { c += nightSky(dir, px); }
-            float m = dot(dir, uMoonDir);
-            if (uMoonDisc.x > 0.0 && m > 0.99)
-            {
-                vec3 q = (dir - uMoonDir * m) / MOON_RADIUS;
-                float q2 = dot(q, q);
-                float edge = px / MOON_RADIUS;
-                float inside = (1.0 - smoothstep(1.0 - edge, 1.0 + edge, sqrt(q2))) * step(0.0, m);
-                vec3 n = q - uMoonDir * sqrt(max(1.0 - q2, 0.0));
-                float lit = smoothstep(-0.06, 0.10, dot(n, uMoonSun));
-                float maria = 0.86 + 0.14 * noise3(n * 5.0 + 3.0) - 0.16 * smoothstep(0.5, 0.75, noise3(n * 2.2 + 9.0));
-                vec3 moon = uMoonDisc * (lit * maria + 0.03);
-                c = c * (1.0 - inside * uNight * 0.75) + moon * inside;
-            }
-            // The moon's glow: fades smoothly to nothing (no edge), tight round the disc, a faint wider haze
-            if (uMoonDisc.x > 0.0 && m > 0.0)
-            {
-                float angle = sqrt(max(2.0 * (1.0 - m), 0.0));
-                c += uMoonGlow * (0.45 * exp(-angle / 0.012) + 0.05 * exp(-angle / 0.05));
-            }
-        }
-    }
-    vec4 cloud = cloudLayer(dir, uSunDir, uSun == 1 ? uSunDisc * 0.9 + uMoonGlow * 1.6 : vec3(0.6), horizon);
-    c = mix(c, cloud.rgb, cloud.a);
-    oColor = vec4(c, 1.0);
 }";
 
         public const string GROUND_VS = @"#version 330 core
@@ -1297,7 +401,7 @@ void main()
     gl_Position = uViewProj * vec4(w, 1.0);
 }";
 
-        public const string GROUND_FS = "#version 330 core\n" + SUN_GLSL + AO_GLSL + LIGHTS_GLSL + @"
+        public const string GROUND_FS = "#version 330 core\n" + AO_GLSL + @"
 in vec3 vWorld;
 uniform vec3 uEye;
 uniform vec3 uFogColor;
@@ -1315,182 +419,32 @@ void main()
     float major = gridLine(vWorld.xy, 10.0) * (1.0 - smoothstep(150.0, 600.0, d));
     vec3 albedo = vec3(0.57, 0.59, 0.61) * (1.0 - 0.10 * minor - 0.20 * major);
 
-    vec3 up = vec3(0.0, 0.0, 1.0);
-    vec3 c = albedo;
     float ao = ambientOcclusion(vWorld, uEye);
-    if (uSun == 1) { c *= sunLight(up, vWorld, uEye, ao); }
-    else { c *= mix(1.0, ao, 0.6); }
-    if (uLightCount + uFarCount > 0) { c += albedo * artificialLight(vWorld, up, ao); }
+    vec3 c = albedo * mix(1.0, ao, 0.6);
     c = mix(c, uFogColor, clamp(d / 1200.0, 0.0, 1.0));
-    oColor = vec4(shoulder(c), 1.0);
+    oColor = vec4(c, 1.0);
 }";
 
         #endregion
-
-        #region Grass (grass round, build B)
-
-        /// <summary>
-        /// Grass blades: one instance per blade on a world-anchored grid around the eye (so blades stay put as you
-        /// walk), placed from the grass map (RG32F: height, palette index + 1; 0 = no grass). Seven vertices per blade
-        /// (a three-segment tapering strip, bent by its lean and the wind). Blades with no grass under them, behind the
-        /// eye or past the distance collapse to nothing. A second, sparser grid with wider blades covers the far ring.
-        /// </summary>
-        public const string GRASS_VS = @"#version 330 core
-uniform mat4 uViewProj;
-uniform vec3 uEye;
-uniform sampler2D uGrassMap;
-uniform vec3 uGrassArea;
-uniform vec2 uGrassSize;
-uniform vec3 uGrassPalette[16];
-uniform float uSpacing;
-uniform int uSide;
-uniform float uInner;
-uniform float uFadeIn;
-uniform float uFadeOut;
-uniform float uRadius;
-uniform float uBladeHeight;
-uniform float uBladeWidth;
-uniform float uSway;
-uniform float uTime;
-out vec3 vWorld;
-out vec3 vNormal;
-out vec3 vColour;
-out float vT;
-float bladeHash(vec2 p, float k)
-{
-    p = fract(p * vec2(0.1031, 0.1030) + k * 0.0973);
-    p += dot(p, p.yx + 33.33);
-    return fract((p.x + p.y) * p.x);
-}
-void collapse()
-{
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vWorld = vec3(0.0);
-    vNormal = vec3(0.0, 0.0, 1.0);
-    vColour = vec3(0.0);
-    vT = 0.0;
-}
-void main()
-{
-    // Nine vertices per blade (the first and last repeated: degenerate joins in one strip), a clump per instance
-    int blade = gl_VertexID / 9;
-    int v = clamp(gl_VertexID - blade * 9 - 1, 0, 6);
-    float k = float(blade) * 7.13;
-
-    // The clump's grid cell (world-anchored), each blade jittered inside it
-    int ix = gl_InstanceID % uSide;
-    int iy = gl_InstanceID / uSide;
-    vec2 cell = floor(uEye.xy / uSpacing) + vec2(float(ix - uSide / 2), float(iy - uSide / 2));
-    float h0 = bladeHash(cell, 1.0 + k), h1 = bladeHash(cell, 2.0 + k), h2 = bladeHash(cell, 3.0 + k), h3 = bladeHash(cell, 4.0 + k);
-    vec2 root = (cell + vec2(h0, h1)) * uSpacing;
-    float d = length(root - uEye.xy);
-    if (d < uInner || d > uRadius) { collapse(); return; }
-
-    // The grass map: nothing here, or the height and colour
-    vec2 g = (root - uGrassArea.xy) / uGrassArea.z;
-    ivec2 t = ivec2(floor(g));
-    if (t.x < 0 || t.y < 0 || t.x >= int(uGrassSize.x) || t.y >= int(uGrassSize.y)) { collapse(); return; }
-    vec2 texel = texelFetch(uGrassMap, t, 0).rg;
-    if (texel.g < 0.5) { collapse(); return; }
-
-    // Behind the eye or well off screen (a margin for tall blades): skip
-    vec4 clipRoot = uViewProj * vec4(root, texel.r, 1.0);
-    if (clipRoot.w < -0.5 || abs(clipRoot.x) > clipRoot.w * 1.3 + 1.0 || abs(clipRoot.y) > clipRoot.w * 1.3 + 1.0) { collapse(); return; }
-
-    // Shape: grows in over the inner band and shrinks over the outer one (the two grids cross-fade; the far edge
-    // blends into the textured ground), varied per blade
-    float fade = smoothstep(uInner, uFadeIn, d) * (1.0 - smoothstep(uFadeOut, uRadius, d));
-    if (uFadeIn <= uInner) fade = 1.0 - smoothstep(uFadeOut, uRadius, d);
-    float height = uBladeHeight * (0.55 + 0.9 * h2 * h2) * fade;
-    if (height < 0.004) { collapse(); return; }
-    float width = uBladeWidth * (0.7 + 0.6 * h3);
-    float yaw = h0 * 6.2831853;
-    vec3 right = vec3(cos(yaw), sin(yaw), 0.0);
-    vec3 facing = vec3(-right.y, right.x, 0.0);
-    float lean = (h1 - 0.5) * 0.9;
-    float sway = (sin(uTime * 1.7 + root.x * 0.35 + root.y * 0.22) * 0.16 + sin(uTime * 3.1 + h2 * 6.28) * 0.05) * uSway;
-    vec3 bend = facing * lean + vec3(0.71, 0.71, 0.0) * sway;
-
-    // Vertex: two per level (0, 0.35, 0.7), then the tip; a curved taper
-    float level = v >= 6 ? 1.0 : float(v / 2) * 0.35;
-    float side = v >= 6 ? 0.0 : (v % 2 == 0 ? -0.5 : 0.5);
-    vec3 world = vec3(root, texel.r)
-        + right * (side * width * (1.0 - level * level * 0.8))
-        + vec3(0.0, 0.0, height * level)
-        + bend * (height * level * level);
-    vWorld = world;
-    vec3 along = normalize(vec3(0.0, 0.0, 1.0) + bend * (2.0 * level));
-    vNormal = normalize(mix(normalize(cross(right, along)), vec3(0.0, 0.0, 1.0), 0.55));
-    int palette = clamp(int(texel.g + 0.5) - 1, 0, 15);
-    vec3 base = uGrassPalette[palette] * (0.8 + 0.4 * h3);
-    vColour = base * vec3(1.0 + 0.16 * (h1 - 0.5), 1.0 + 0.06 * (h0 - 0.5), 1.0 - 0.15 * h0);
-    vT = level;
-    gl_Position = uViewProj * vec4(world, 1.0);
-}";
-
-        /// <summary>
-        /// Grass blades' colours: darker at the root, the sun (with shadows), a little light through the blade when
-        /// looking towards the sun, the artificial lights, fog; both sides lit alike.
-        /// </summary>
-        public const string GRASS_FS = "#version 330 core\n" + CLIP_GLSL + SUN_GLSL + AO_GLSL + LIGHTS_GLSL + @"
-in vec3 vWorld;
-in vec3 vNormal;
-in vec3 vColour;
-in float vT;
-uniform vec3 uEye;
-uniform vec3 uFogColor;
-uniform float uFogDensity;
-out vec4 oColor;
-void main()
-{
-    if (sectionCut(vWorld)) discard;
-    vec3 n = normalize(vNormal);
-    float ao = mix(0.35, 1.0, vT);
-    // Darker at the root, lighter and a little yellower at the tip
-    vec3 albedo = mix(vColour * 0.55, vColour * 1.15 + vec3(0.05, 0.05, -0.01), vT);
-    vec3 c;
-    if (uSun == 1)
-    {
-        c = albedo * sunLight(n, vWorld, uEye, ao);
-        vec3 view = normalize(vWorld - uEye);
-        c += albedo * uSunColor * (0.35 * pow(max(dot(view, uSunDir), 0.0), 3.0) * vT);
-    }
-    else
-    {
-        c = albedo * (0.45 * ao + 0.45 * max(n.z, 0.0));
-    }
-    if (uLightCount + uFarCount > 0) c += albedo * artificialLight(vWorld, n, ao);
-    float dist = length(vWorld - uEye);
-    float fog = clamp(1.0 - exp(-dist * uFogDensity), 0.0, 0.65);
-    oColor = vec4(shoulder(mix(c, uFogColor, fog)), 1.0);
-}";
-
-        #endregion
-
-
 
         #region Ambient occlusion
 
         /// <summary>
         /// Geometry pre-pass outputs. 0: the view-space normal (right, up, forward), turned to face the eye, and the
-        /// view depth (metres along the camera's forward axis); cleared to 0 = nothing there (sky). 1: glow (emissive
-        /// colour × uGlow, already hidden behind whatever is in front), the bloom's source; only bound when glow is on.
+        /// view depth (metres along the camera's forward axis); cleared to 0 = nothing there (sky).
         /// </summary>
         private const string GEOMETRY_GLSL = "#version 330 core\n" + CLIP_GLSL + @"
 uniform vec3 uEye;
 uniform vec3 uRight;
 uniform vec3 uUp;
 uniform vec3 uForward;
-uniform float uGlow;
 layout(location = 0) out vec4 oGeometry;
-layout(location = 1) out vec4 oGlow;
 void writeGeometry(vec3 world, vec3 n)
 {
     vec3 d = world - uEye;
     n = normalize(n);
     if (dot(n, d) > 0.0) n = -n;
     oGeometry = vec4(dot(n, uRight), dot(n, uUp), dot(n, uForward), dot(d, uForward));
-    oGlow = vec4(0.0);
 }
 ";
 
@@ -1501,7 +455,6 @@ void writeGeometry(vec3 world, vec3 n)
         public const string GEOMETRY_FS = GEOMETRY_GLSL + @"
 in vec3 vWorld;
 in vec3 vNormal;
-in vec3 vEmissive;
 flat in vec4 vProfile;
 uniform int uProfilePass;
 void main()
@@ -1513,7 +466,6 @@ void main()
         if (code == 1 || code == 2 || (code >= 128 && code < 255)) discard;
     }
     writeGeometry(vWorld, vNormal);
-    oGlow = vec4(vEmissive * uGlow, 1.0);
 }";
 
         /// <summary>
@@ -1640,60 +592,6 @@ void main()
         weights += w;
     }
     oAo = vec2(sum / weights, z);
-}";
-
-        /// <summary>
-        /// Bloom: half-resolution glow → quarter resolution, a 4-tap box (bilinear taps cover 4×4 source texels).
-        /// </summary>
-        public const string GLOW_DOWN_FS = @"#version 330 core
-in vec2 vNdc;
-uniform sampler2D uGlowInput;
-uniform vec2 uTexel;
-out vec4 oColor;
-void main()
-{
-    vec2 uv = vNdc * 0.5 + 0.5;
-    vec3 c = texture(uGlowInput, uv + vec2(-uTexel.x, -uTexel.y)).rgb
-           + texture(uGlowInput, uv + vec2( uTexel.x, -uTexel.y)).rgb
-           + texture(uGlowInput, uv + vec2(-uTexel.x,  uTexel.y)).rgb
-           + texture(uGlowInput, uv + vec2( uTexel.x,  uTexel.y)).rgb;
-    oColor = vec4(c * 0.25, 1.0);
-}";
-
-        /// <summary>
-        /// Bloom: separable Gaussian at quarter resolution (13 taps along uStep, sigma 4 texels: about 64 screen px wide).
-        /// </summary>
-        public const string GLOW_BLUR_FS = @"#version 330 core
-in vec2 vNdc;
-uniform sampler2D uGlowInput;
-uniform vec2 uStep;
-out vec4 oColor;
-void main()
-{
-    vec2 uv = vNdc * 0.5 + 0.5;
-    vec3 sum = vec3(0.0);
-    float weights = 0.0;
-    for (int i = -6; i <= 6; i++)
-    {
-        float w = exp(-float(i * i) / 32.0);
-        sum += texture(uGlowInput, uv + uStep * float(i)).rgb * w;
-        weights += w;
-    }
-    oColor = vec4(sum / weights, 1.0);
-}";
-
-        /// <summary>
-        /// Bloom: added over the finished scene (blend ONE, ONE), bilinear upsampled from quarter resolution.
-        /// </summary>
-        public const string GLOW_COMPOSITE_FS = @"#version 330 core
-in vec2 vNdc;
-uniform sampler2D uGlowInput;
-uniform float uStrength;
-out vec4 oColor;
-void main()
-{
-    vec3 glow = texture(uGlowInput, vNdc * 0.5 + 0.5).rgb * uStrength;
-    oColor = vec4(glow / (1.0 + glow), 0.0);
 }";
 
         #endregion

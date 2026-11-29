@@ -7,17 +7,9 @@ namespace BimGo.Game
         private const long PHOTO_SAMPLE_BUDGET = 40_000_000;
 
         private RenderTarget _photoTarget, _photoResolve;
-        private bool _sharpOff;
 
         /// <summary>Renders the current view into an off-screen target and reads it back as bottom-up BGRA.</summary>
-        private byte[] RenderPhotoView(int width, int height, bool sharp = true)
-        {
-            _sharpOff = !sharp;
-            try { return RenderPhotoViewSharp(width, height); }
-            finally { _sharpOff = false; }
-        }
-
-        private byte[] RenderPhotoViewSharp(int width, int height)
+        private byte[] RenderPhotoView(int width, int height)
         {
             long pixels = (long)width * height;
             int samples = pixels * 4 <= PHOTO_SAMPLE_BUDGET ? 4 : pixels * 2 <= PHOTO_SAMPLE_BUDGET ? 2 : 0;

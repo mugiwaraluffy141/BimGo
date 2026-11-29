@@ -11,10 +11,10 @@ namespace BimGo.Rendering
     internal sealed class GpuTimers : IDisposable
     {
         /// <summary>The stages, in frame order.</summary>
-        public const int SHADOWS = 0, EFFECTS = 1, REFLECTIONS = 2, OPAQUE = 3, OCCLUSION = 4, REST = 5, COUNT = 6;
+        public const int EFFECTS = 0, OPAQUE = 1, OCCLUSION = 2, REST = 3, COUNT = 4;
 
         /// <summary>Short stage names for the readout.</summary>
-        public static readonly string[] NAMES = { "shadows", "AO / glow", "reflections", "opaque", "occlusion", "glass / rest" };
+        public static readonly string[] NAMES = { "AO", "opaque", "occlusion", "glass / rest" };
 
         private const int RING = 3;
         private const float SMOOTH = 0.15f;

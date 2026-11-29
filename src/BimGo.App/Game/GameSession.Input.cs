@@ -20,9 +20,7 @@ namespace BimGo.Game
             if (ClashSetupSelectionHasFocus) { return InputCatalog.SIT_CLASH_SETUP; }
             if (_paused) { return InputCatalog.SIT_PAUSE; }
             if (_sectionOpen) { return InputCatalog.SIT_SECTION; }
-            if (_sunPanelOpen) { return InputCatalog.SIT_SUN_PANEL; }
             if (GridsPanelHasKeys) { return InputCatalog.SIT_GRIDS; }
-            if (FixtureDockHasKeys) { return InputCatalog.SIT_FIXTURE; } // Round Y-C2
             if (_clashModeOn) { return InputCatalog.SIT_CLASHES; }
             Guns.Gun gun = _guns[_activeGun];
             if (_unarmed) { return InputCatalog.SIT_WALKING; }

@@ -26,13 +26,15 @@ namespace BimGo.Tests
         }
 
         [TestMethod]
-        public void SafeStart_GivesBasicDefaults_AndSavesNothing()
+        public void SafeStart_GivesLightDefaults_AndSavesNothing()
         {
             try
             {
                 LaunchSettings.SafeStart = true;
                 LaunchSettings settings = LaunchSettings.LoadOrDefault();
-                Assert.AreEqual(QualityProfile.Basic, QualityProfiles.Detect(settings));
+                Assert.AreEqual(ColourMode.Whitecard, settings.Colour);
+                Assert.AreEqual(2, settings.Msaa);
+                Assert.IsTrue(settings.AmbientOcclusion);
                 Assert.IsFalse(settings.WelcomeShown);
                 settings.Save(); // a no-op: nothing is written (logged only)
             }

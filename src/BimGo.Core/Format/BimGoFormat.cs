@@ -19,15 +19,10 @@ namespace BimGo.Format
     /// comments.json     comment markers
     /// comments/…        comment pictures for BCF snapshots (JPEG), referenced from comments.json (optional)
     /// bookmarks.json    saved viewpoints and the home viewpoint (optional; only written when there are some)
-    /// sun.json          sun / shadow state: on/off, date, time, intensities (optional)
     /// visibility.json   hidden categories, links and elements (optional; only written when something is hidden)
-    /// lighting.json     glowing vertex ranges and lighting-fixture lights (optional; only written when there are some)
-    /// ies/…             the fixtures' photometric files (.ies text), referenced from lighting.json (optional, Round X-D1)
-    /// light-profiles.json  per fixture type profile choices and imported .ies files (optional, Round X-D1)
     /// materials.json    material table for Realistic mode (optional; only when textures were extracted)
     /// material.bin      header + ushort material index per vertex + float2 surface coordinate (m) per vertex (optional)
     /// textures/…        embedded texture images (JPEG / PNG), referenced from materials.json (optional)
-    /// rooms.json        every room's parameters, pooled, aligned with model.json's rooms (optional, Round Z-A)
     /// </code>
     /// </summary>
     public static class BimGoFormat
@@ -50,9 +45,6 @@ namespace BimGo.Format
         /// <summary>The bookmark sidecar suffix used beside a Revit model (next to the comments sidecar).</summary>
         public const string BOOKMARK_SIDECAR_SUFFIX = ".bimgo-bookmarks.json";
 
-        /// <summary>The sun-state sidecar suffix used beside a Revit model (next to the comments sidecar).</summary>
-        public const string SUN_SIDECAR_SUFFIX = ".bimgo-sun.json";
-
         /// <summary>The visibility sidecar suffix used beside a Revit model (next to the comments sidecar).</summary>
         public const string VISIBILITY_SIDECAR_SUFFIX = ".bimgo-visibility.json";
 
@@ -71,32 +63,18 @@ namespace BimGo.Format
         internal const string ENTRY_GEOMETRY = "geometry.bin";
         internal const string ENTRY_COMMENTS = "comments.json";
         internal const string ENTRY_BOOKMARKS = "bookmarks.json";
-        internal const string ENTRY_SUN = "sun.json";
         internal const string ENTRY_VISIBILITY = "visibility.json";
-        internal const string ENTRY_LIGHTING = "lighting.json";
         internal const string ENTRY_MATERIALS = "materials.json";
         internal const string ENTRY_MATERIAL_STREAMS = "material.bin";
 
         /// <summary>Optional (grids round A): the host's and extracted links' grids (<see cref="GridsDto"/>).</summary>
         internal const string ENTRY_GRIDS = "grids.json";
 
-        /// <summary>Optional (Round Z-A): every room's parameters (<see cref="RoomDataDto"/>), aligned with model.json's rooms.</summary>
-        internal const string ENTRY_ROOMS = "rooms.json";
-
         /// <summary>Optional picture of the view at the last save (review tools round: the start screen's card).</summary>
         internal const string ENTRY_THUMBNAIL = "thumbnail.jpg";
 
         /// <summary>Optional (Round C): clash sets, tests, results and history (<c>Clashes.ClashDocument</c>).</summary>
         internal const string ENTRY_CLASHES = "clashes.json";
-
-        /// <summary>Optional (Round X-D1): per fixture type light profile choices and imported .ies files (<see cref="LightProfileDocument"/>).</summary>
-        internal const string ENTRY_LIGHT_PROFILES = "light-profiles.json";
-
-        /// <summary>The folder (entry name prefix) the fixtures' photometric files live under (Round X-D1).</summary>
-        public const string IES_FOLDER = "ies/";
-
-        /// <summary>Round X-D1: the light profiles sidecar suffix beside an older snapshot (<c>light-profiles.json</c> in the model folder).</summary>
-        public const string LIGHT_PROFILES_SIDECAR_SUFFIX = ".bimgo-light-profiles.json";
 
         /// <summary>Optional (Round Y-A): the Measure gun's saved measurements (<see cref="MeasurementDocument"/>).</summary>
         internal const string ENTRY_MEASUREMENTS = "measurements.json";

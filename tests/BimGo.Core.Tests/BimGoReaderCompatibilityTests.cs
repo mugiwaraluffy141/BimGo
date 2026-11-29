@@ -12,7 +12,7 @@ namespace BimGo.Tests
     /// <summary>
     /// Older files keep reading, newer ones are refused politely, damaged ones fail without throwing.
     /// The "older" files are hand-made with only the entries and fields the early (v3-era) writer produced:
-    /// no links, phases, bookmarks, sun, visibility, site location or active view.
+    /// no links, phases, bookmarks, visibility, site coordinates or active view.
     /// </summary>
     [TestClass]
     public sealed class BimGoReaderCompatibilityTests
@@ -68,9 +68,8 @@ namespace BimGo.Tests
             Assert.IsNull(document.Scene.SourceView);
             Assert.AreEqual(0, document.Comments.Comments.Count);
             Assert.IsTrue(document.Bookmarks.IsEmpty);
-            Assert.IsNull(document.Sun);
             Assert.IsNull(document.Visibility);
-            Assert.IsFalse(document.Scene.Site.HasLocation);
+            Assert.IsFalse(document.Scene.Site.HasSharedTransform);
             Assert.AreEqual(1, document.ReadFormatVersion);
         }
 
@@ -89,6 +88,9 @@ namespace BimGo.Tests
             entries["comments.json"] = "{\"comments\":[{\"id\":\"c1\",\"text\":\"Review note\",\"x\":1,\"y\":2,\"z\":3}]}";
             const string clashesJson = "{\"version\":1,\"tests\":[],\"clashes\":[]}";
             entries["clashes.json"] = clashesJson;
+            entries["sun.json"] = "{\"enabled\":true,\"time\":{\"month\":2,\"day\":28,\"minutes\":900},\"sunIntensity\":1.5}";
+            entries["rooms.json"] = "{\"names\":[\"Area\"],\"values\":[\"12 m2\"],\"numbers\":[12],\"rows\":[[0,0]]}";
+            entries["visibility.json"] = "{\"rooms\":{\"tags\":true,\"checks\":true,\"target\":\"Required area\"}}";
             TestData.WriteRawFile(source, entries, TestData.Triangle(), new uint[] { 0, 1, 2 });
 
             BimGoDocument document = BimGoReader.Read(source, null, out string error);
@@ -107,6 +109,9 @@ namespace BimGo.Tests
             Assert.IsNull(zip.GetEntry("entourage.json"));
             Assert.IsNull(zip.GetEntry("entourage-slots.json"));
             Assert.IsNull(zip.GetEntry("library.json"));
+            Assert.IsNull(zip.GetEntry("sun.json"));
+            Assert.IsNull(zip.GetEntry("rooms.json"), "room parameters are ignored on read and not written");
+            Assert.IsNull(zip.GetEntry("visibility.json"), "the room overlay settings were its only content and are not written");
             Assert.IsNotNull(zip.GetEntry("comments.json"));
             Assert.IsNotNull(zip.GetEntry("clashes.json"));
             Assert.IsNotNull(zip.GetEntry("geometry.bin"));
@@ -178,10 +183,6 @@ namespace BimGo.Tests
                 BimGo.Clashes.SearchSets.SetOfCatalog("Entourage", new[] { "entourage" }), document.Scene));
             Assert.AreEqual("wall", document.Scene.Parameters.ValueOf(0, document.Scene.Parameters.IndexOfName("Mark")));
             Assert.AreEqual("plant", document.Scene.Parameters.ValueOf(1, document.Scene.Parameters.IndexOfName("Mark")));
-            Assert.AreEqual(2, document.Scene.Lighting.Lights.Length);
-            Assert.AreEqual(0, document.Scene.Lighting.Lights[0].Element);
-            Assert.AreEqual(1, document.Scene.Lighting.Lights[1].Element);
-            Assert.AreEqual(1, document.Scene.Lighting.Emissive.Length);
             Assert.IsTrue(document.Scene.Bounds.Min.X >= 0f);
             CollectionAssert.AreEqual(new ushort[] { 0, 0, 0, 1, 1, 1 }, document.Scene.Materials.VertexMaterial);
             CollectionAssert.AreEqual(Enumerable.Range(3, 6).Select(i => new System.Numerics.Vector2(i, -i)).ToArray(), document.Scene.Materials.VertexUv);
@@ -191,6 +192,10 @@ namespace BimGo.Tests
 
             string saved = folder.File("template-resaved.bimgo");
             Assert.IsTrue(BimGoWriter.Write(saved, document, TestData.Writer, FileKinds.SAVE, out error), error);
+            using (ZipArchive resavedZip = ZipFile.OpenRead(saved))
+            {
+                Assert.IsNull(resavedZip.GetEntry("lighting.json"), "the retired lighting entry is ignored on read and not written");
+            }
             BimGoDocument resaved = BimGoReader.Read(saved, null, out error);
             Assert.IsNotNull(resaved, error);
             Assert.AreEqual(2, resaved.Scene.Elements.Length);
@@ -246,20 +251,6 @@ namespace BimGo.Tests
             Assert.IsNotNull(document, error);
             Assert.AreEqual(CategoryCatalog.Find("walls").Index, document.Scene.Elements[0].CategoryIndex);
             Assert.AreEqual(CategoryCatalog.Find(CategoryCatalog.KEY_GENERIC).Index, document.Scene.Elements[1].CategoryIndex);
-        }
-
-        [TestMethod]
-        public void EarlyFile_SunFallsBackToAssumedSydney()
-        {
-            using var folder = new TempFolder();
-            string path = folder.File("old.bimgo");
-            TestData.WriteRawFile(path, OldEntries(), TestData.Triangle(), new uint[] { 0, 1, 2 });
-
-            BimGoDocument document = BimGoReader.Read(path, null, out string error);
-            Assert.IsNotNull(document, error);
-            GeoLocation location = SolarPosition.LocationOf(document.Scene.Site, out bool known);
-            Assert.IsFalse(known);
-            Assert.AreEqual(GeoLocation.Fallback, location);
         }
 
         [TestMethod]

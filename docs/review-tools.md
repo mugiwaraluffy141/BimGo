@@ -18,13 +18,6 @@ set; make the rest ghosted, normal or one colour; rows can be see-through or hid
 
 ![A colour profile by fire rating](images/review-colour-profile.png)
 
-## Room data
-
-**Shift+N** shows floating room tags with the parameters you pick (FIND ROOM → ROOM DATA), and can check a value
-against a target (for example area against required area) in green, amber and red, with a floor tint.
-
-![Room tags with an area check](images/review-room-tags.png)
-
 ## Grids and levels
 
 **C** cycles grids off / on the level underfoot / all levels; **Shift+G** opens the grids panel (intersections,

@@ -721,20 +721,6 @@ namespace BimGo.Scene
         }
 
         /// <summary>
-        /// When <paramref name="fine"/> is <paramref name="coarse"/> plus modifiers, those modifiers ("Shift"); else the
-        /// fine action's key. For hints like "[ ] sun time (Shift: 1 min)".
-        /// </summary>
-        public string DescribeModifierVariant(InputAction coarse, InputAction fine)
-        {
-            KeyChord a = Primary(coarse), b = Primary(fine);
-            if (!a.IsEmpty && !b.IsEmpty && a.Key == b.Key && (b.Modifiers & a.Modifiers) == a.Modifiers && b.Modifiers != a.Modifiers)
-            {
-                return KeyChord.ModifierPrefix(b.Modifiers & ~a.Modifiers).TrimEnd('+');
-            }
-            return Label(fine);
-        }
-
-        /// <summary>
         /// Polish round P-B: an F1 row's key column: the row's fixed text, or its actions' primary keys joined by " · "
         /// (unbound ones left out; a run of five or more consecutive actions reads as a range, "SHIFT+1–9"; the four move
         /// keys run together, "WASD"; the wheel pair reads "WHEEL"). Upper case, as the sheet shows it.
@@ -790,8 +776,7 @@ namespace BimGo.Scene
         {
             var map = new KeyMap();
             var md = new StringBuilder();
-            static bool InControlsGuide(InputAction action) => InputCatalog.ReviewAction(action)
-                && action is not (InputAction.Jump or InputAction.Crouch or InputAction.Fly);
+            static bool InControlsGuide(InputAction action) => InputCatalog.ReviewAction(action);
             foreach (InputContext context in InputCatalog.CONTEXT_ORDER)
             {
                 if (!InputCatalog.All.Any(def => def.Context == context && InControlsGuide(def.Action))) { continue; }

@@ -71,7 +71,7 @@ namespace BimGo.Game.Guns
 
         /// <summary>
         /// True while the gun has taken over the movement keys (WASD, Q/E, Esc): the player is frozen and
-        /// gun switching, jumping, fly, home and level keys are ignored.
+        /// gun switching, home and level keys are ignored.
         /// </summary>
         public virtual bool CapturesInput => false;
 

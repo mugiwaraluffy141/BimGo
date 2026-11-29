@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace BimGo.Format
 {
     /// <summary>
-    /// Shared read / atomic write for the small JSON sidecars of a Revit model (bookmarks, sun, visibility), kept in
+    /// Shared read / atomic write for the small JSON sidecars of a Revit model (bookmarks, visibility), kept in
     /// its BimGo model folder (<see cref="ModelFolders"/>) or, for older snapshots, beside the model. Same JSON
     /// settings as the entries inside a .bimgo. Never throws.
     /// </summary>
@@ -17,7 +17,7 @@ namespace BimGo.Format
         {
             if (string.IsNullOrWhiteSpace(commentsSidecarPath)) { return null; }
 
-            // In a per-model folder the files have fixed names (comments.json → bookmarks.json, sun.json…)
+            // In a per-model folder the files have fixed names (comments.json → bookmarks.json…)
             string modelFolder = ModelFolders.FolderOf(commentsSidecarPath);
             string folderFile = modelFolder == null ? null : ModelFolders.FileForSuffix(suffix);
             if (folderFile != null) { return Path.Combine(modelFolder, folderFile); }
@@ -74,20 +74,5 @@ namespace BimGo.Format
                 return false;
             }
         }
-    }
-
-    /// <summary>
-    /// The sun sidecar beside a Revit model (&lt;model&gt;.bimgo-sun.json, next to the comments sidecar). Never throws.
-    /// </summary>
-    public static class SunFiles
-    {
-        /// <summary>The sun sidecar for a comments sidecar path, or null.</summary>
-        public static string SidecarFor(string commentsSidecarPath) => SidecarJson.BesideComments(commentsSidecarPath, BimGoFormat.SUN_SIDECAR_SUFFIX);
-
-        /// <summary>Reads the sidecar (null if missing or unreadable).</summary>
-        public static SunSettings Read(string path, out string error) => SidecarJson.Read<SunSettings>(path, "Sun settings", out error)?.Clean();
-
-        /// <summary>Writes the sidecar.</summary>
-        public static bool Write(string path, SunSettings settings, out string error) => SidecarJson.Write(path, settings, "Sun settings", out error);
     }
 }

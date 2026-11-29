@@ -91,7 +91,7 @@ namespace BimGo.Format
         /// </summary>
         /// <param name="path">The file.</param>
         /// <param name="settings">
-        /// The viewer's settings (display options, step height...). Files only carry extraction options, so the
+        /// The viewer's settings (display options...). Files only carry extraction options, so the
         /// in-game settings always come from the person opening the file.
         /// </param>
         /// <param name="error">A short reason on failure.</param>
@@ -124,14 +124,9 @@ namespace BimGo.Format
                 ParametersDto parameters = ReadJson<ParametersDto>(zip, BimGoFormat.ENTRY_PARAMETERS, required: false);
                 CommentDocument comments = ReadJson<CommentDocument>(zip, BimGoFormat.ENTRY_COMMENTS, required: false) ?? new CommentDocument();
                 BookmarkDocument bookmarks = (ReadJson<BookmarkDocument>(zip, BimGoFormat.ENTRY_BOOKMARKS, required: false) ?? new BookmarkDocument()).Clean();
-                SunSettings sun = ReadJson<SunSettings>(zip, BimGoFormat.ENTRY_SUN, required: false)?.Clean();
                 VisibilitySettings visibility = ReadJson<VisibilitySettings>(zip, BimGoFormat.ENTRY_VISIBILITY, required: false)?.Clean();
-                LightingDto lighting = ReadJson<LightingDto>(zip, BimGoFormat.ENTRY_LIGHTING, required: false);
-                ReadIesTexts(zip, lighting); // Round X-D1
-                LightProfileDocument lightProfiles = ReadOptionalJson<LightProfileDocument>(zip, BimGoFormat.ENTRY_LIGHT_PROFILES)?.Clean(); // Round X-D1
                 MaterialsDto materials = ReadOptionalJson<MaterialsDto>(zip, BimGoFormat.ENTRY_MATERIALS);
                 GridsDto grids = ReadOptionalJson<GridsDto>(zip, BimGoFormat.ENTRY_GRIDS); // grids round A
-                RoomDataDto roomData = ReadOptionalJson<RoomDataDto>(zip, BimGoFormat.ENTRY_ROOMS); // Round Z-A
                 MeasurementDocument measurements = ReadOptionalJson<MeasurementDocument>(zip, BimGoFormat.ENTRY_MEASUREMENTS)?.Clean(); // Round Y-A
                 progress?.Step(0.1);
                 progress?.ThrowIfCancelled();
@@ -142,14 +137,13 @@ namespace BimGo.Format
                 int[] vertexMap = null;
                 if (hasLegacyTemplates)
                 {
-                    SanitizeLegacyTemplates(elements, legacyTemplates, parameters, lighting, model, ref vertices, ref indices,
+                    SanitizeLegacyTemplates(elements, legacyTemplates, parameters, model, ref vertices, ref indices,
                         out vertexMap);
                 }
 
                 MaterialData materialData = ReadMaterials(zip, materials, oldVertexCount, vertices.Length,
                     hasLegacyTemplates ? vertexMap : null);
-                if (hasLegacyTemplates) { RemapEmissive(lighting, vertexMap); }
-                SceneData scene = BuildScene(path, manifest, model, elements, parameters, vertices, indices, settings ?? new LaunchSettings(), lighting, materialData, grids, roomData);
+                SceneData scene = BuildScene(path, manifest, model, elements, parameters, vertices, indices, settings ?? new LaunchSettings(), materialData, grids);
                 comments.Comments ??= new List<CommentRecord>();
                 comments.Comments.RemoveAll(c => c == null || string.IsNullOrWhiteSpace(c.Text));
                 foreach (CommentRecord comment in comments.Comments)
@@ -173,9 +167,7 @@ namespace BimGo.Format
                     Scene = scene,
                     Comments = comments,
                     Bookmarks = bookmarks,
-                    LightProfiles = lightProfiles,
                     Measurements = measurements,
-                    Sun = sun,
                     Visibility = visibility,
                     CreatedUtc = manifest.CreatedUtc,
                     Kind = manifest.Kind,
@@ -245,13 +237,12 @@ namespace BimGo.Format
         /// Removes old dedicated library-template records and compacts geometry and aligned payloads. The marker is
         /// intentionally transient: no legacy library model is loaded or written.
         /// </summary>
-        private static void SanitizeLegacyTemplates(ElementsDto elements, bool[] legacyTemplates, ParametersDto parameters, LightingDto lighting,
+        private static void SanitizeLegacyTemplates(ElementsDto elements, bool[] legacyTemplates, ParametersDto parameters,
             ModelDto model, ref SceneVertex[] vertices, ref uint[] indices, out int[] vertexMap)
         {
             List<ElementDto> source = elements.Elements;
             SceneVertex[] sourceVertices = vertices;
             uint[] sourceIndices = indices;
-            int[] localElementMap = Enumerable.Repeat(-1, source.Count).ToArray();
             var kept = new List<ElementDto>(source.Count);
             var compactIndices = new List<uint>(sourceIndices.Length);
             var oldToNewVertex = Enumerable.Repeat(-1, sourceVertices.Length).ToArray();
@@ -263,7 +254,6 @@ namespace BimGo.Format
             {
                 ElementDto dto = source[i] ?? new ElementDto();
                 if (i < legacyTemplates.Length && legacyTemplates[i]) { continue; }
-                localElementMap[i] = kept.Count;
                 kept.Add(dto);
                 if (newRows != null) { newRows.Add(i < oldRows.Length ? oldRows[i] : null); }
                 RemapRange(dto, true);
@@ -295,12 +285,6 @@ namespace BimGo.Format
             }
 
             if (newRows != null) { parameters.Rows = newRows.ToArray(); }
-            if (lighting?.Lights != null)
-            {
-                lighting.Lights = lighting.Lights.Where(light => light != null && light.Element >= 0 && light.Element < localElementMap.Length
-                        && localElementMap[light.Element] >= 0)
-                    .Select(light => { light.Element = localElementMap[light.Element]; return light; }).ToList();
-            }
             elements.Elements = kept;
             vertexMap = oldToNewVertex;
             vertices = compactVertices.ToArray();
@@ -314,34 +298,9 @@ namespace BimGo.Format
             }
         }
 
-        private static void RemapEmissive(LightingDto lighting, int[] vertexMap)
-        {
-            if (lighting?.Emissive == null) { return; }
-            var colours = new uint[vertexMap.Length];
-            foreach (long[] run in lighting.Emissive)
-            {
-                if (run == null || run.Length < 3 || run[0] < 0 || run[1] <= 0) { continue; }
-                long end = Math.Min(vertexMap.Length, run[0] + run[1]);
-                for (long old = run[0]; old < end; old++)
-                {
-                    int mapped = vertexMap[old];
-                    if (mapped >= 0) { colours[mapped] = (uint)run[2]; }
-                }
-            }
-            var compact = new List<long[]>();
-            for (int i = 0; i < colours.Length;)
-            {
-                if (colours[i] == 0) { i++; continue; }
-                int start = i++;
-                while (i < colours.Length && colours[i] == colours[start]) { i++; }
-                compact.Add(new long[] { start, i - start, colours[start] });
-            }
-            lighting.Emissive = compact;
-        }
-
         private static SceneData BuildScene(string path, ManifestDto manifest, ModelDto model, ElementsDto elementsDto, ParametersDto parametersDto,
-            SceneVertex[] vertices, uint[] indices, LaunchSettings settings, LightingDto lightingDto, MaterialData materials,
-            GridsDto gridsDto = null, RoomDataDto roomDataDto = null)
+            SceneVertex[] vertices, uint[] indices, LaunchSettings settings, MaterialData materials,
+            GridsDto gridsDto = null)
         {
             IReadOnlyList<CategoryDef> catalog = CategoryCatalog.All;
             int genericIndex = CategoryCatalog.Find(CategoryCatalog.KEY_GENERIC)?.Index ?? 0;
@@ -416,7 +375,6 @@ namespace BimGo.Format
 
             var rooms = new List<RoomInfo>();
             List<RoomDto> roomDtos = model.Rooms ?? new List<RoomDto>();
-            var roomPools = new RoomDataFiles.Pools(roomDataDto); // Round Z-A: rooms.json (rows aligned with model.json's rooms)
             for (int r = 0; r < roomDtos.Count; r++)
             {
                 RoomDto room = roomDtos[r];
@@ -450,8 +408,7 @@ namespace BimGo.Format
                     UniqueId = string.IsNullOrWhiteSpace(room.UniqueId) ? null : room.UniqueId,
                     ElementId = room.Id ?? -1,
                     LevelName = string.IsNullOrWhiteSpace(room.Level) ? null : room.Level,
-                    Area = room.Area is float area && BimGo.NumericCompat.IsFinite(area) && area > 0f ? area : float.NaN,
-                    Parameters = roomPools.Row(r)
+                    Area = room.Area is float area && BimGo.NumericCompat.IsFinite(area) && area > 0f ? area : float.NaN
                 });
             }
 
@@ -494,7 +451,6 @@ namespace BimGo.Format
                 Provenance = manifest.Provenance ?? new ModelProvenance(),
                 Site = model.Site ?? new SiteInfo(),
                 Parameters = BuildParameters(parametersDto, records.Length),
-                Lighting = BuildLighting(lightingDto, vertices.Length, records.Length),
                 Materials = materials ?? MaterialData.Empty,
                 CategoryLoaded = loaded,
                 CategoryElementCounts = counts,
@@ -520,84 +476,6 @@ namespace BimGo.Format
             int start = range[0], count = range[1];
             if (start < 0 || count <= 0 || start > indexCount || (long)start + count > indexCount) { return (0, 0); }
             return (start, count - count % 3);
-        }
-
-        /// <summary>
-        /// The optional lighting entry, validated: runs inside the vertex array, in order and not overlapping; lights on
-        /// real elements with finite values. Anything damaged is dropped (lighting is decoration, never worth a failed load).
-        /// </summary>
-        private static LightingData BuildLighting(LightingDto dto, int vertexCount, int elementCount)
-        {
-            if (dto == null) { return LightingData.Empty; }
-
-            var runs = new List<EmissiveRun>();
-            long next = 0;
-            foreach (long[] run in dto.Emissive ?? new List<long[]>())
-            {
-                if (run == null || run.Length < 3) { continue; }
-                long start = run[0], count = run[1];
-                if (start < next || count <= 0 || start + count > vertexCount || run[2] < 0 || run[2] > uint.MaxValue) { continue; }
-                runs.Add(new EmissiveRun((int)start, (int)count, (uint)run[2]));
-                next = start + count;
-            }
-
-            // Round X-D1: the photometric files (by hash, with their names)
-            var files = new Dictionary<string, LightIesFile>(StringComparer.Ordinal);
-            foreach (LightIesDto ies in dto.Ies ?? new List<LightIesDto>())
-            {
-                if (ies == null || dto.IesTexts == null || !dto.IesTexts.TryGetValue(ies.Hash ?? string.Empty, out string text) || files.ContainsKey(ies.Hash)) { continue; }
-                files[ies.Hash] = new LightIesFile(ies.Hash, string.IsNullOrWhiteSpace(ies.Name) ? ies.Hash + ".ies" : ies.Name, text);
-            }
-
-            var lights = new List<LightSource>();
-            foreach (LightDto light in dto.Lights ?? new List<LightDto>())
-            {
-                if (light == null || light.Element < 0 || light.Element >= elementCount) { continue; }
-                Vector3 p = light.Position;
-                if (!BimGo.NumericCompat.IsFinite(p.X) || !BimGo.NumericCompat.IsFinite(p.Y) || !BimGo.NumericCompat.IsFinite(p.Z)) { continue; }
-                lights.Add(new LightSource
-                {
-                    Element = light.Element,
-                    Position = p,
-                    Lumens = BimGo.NumericCompat.IsFinite(light.Lumens) ? BimGo.NumericCompat.Clamp(light.Lumens, 10f, 100000f) : 1000f,
-                    Kelvin = BimGo.NumericCompat.IsFinite(light.Kelvin) ? BimGo.NumericCompat.Clamp(light.Kelvin, 1000f, 15000f) : 3500f,
-                    Downward = BimGo.NumericCompat.IsFinite(light.Downward) ? BimGo.NumericCompat.Clamp(light.Downward, 0f, 1f) : 0.7f,
-                    Estimated = light.Estimated,
-                    Ies = files.ContainsKey(light.Ies ?? string.Empty) ? light.Ies : null, // Round X-D1
-                    Aim = UnitOr(light.Aim, -Vector3.UnitZ),
-                    Across = UnitOr(light.Across, Vector3.UnitX),
-                    Distribution = LightProfiles.IsGeneratedKey(light.Distribution) ? light.Distribution : null // Round Y-C1
-                });
-            }
-
-            return runs.Count == 0 && lights.Count == 0
-                ? LightingData.Empty
-                : new LightingData { Emissive = runs.ToArray(), Lights = lights.ToArray(), IesFiles = files.Values.ToArray() };
-
-            static Vector3 UnitOr(Vector3? v, Vector3 fallback)
-            {
-                if (v == null) { return fallback; }
-                Vector3 value = v.Value;
-                float length = value.Length();
-                return BimGo.NumericCompat.IsFinite(length) && length > 1e-4f ? value / length : fallback;
-            }
-        }
-
-        /// <summary>
-        /// Round X-D1: the photometric files lighting.json names (<c>ies/&lt;hash&gt;.ies</c>), into <see cref="LightingDto.IesTexts"/>;
-        /// missing, oversized or misnamed ones are left out (their fixtures fall back to the lobe).
-        /// </summary>
-        private static void ReadIesTexts(ZipArchive zip, LightingDto dto)
-        {
-            if (dto?.Ies == null) { return; }
-            dto.IesTexts = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (LightIesDto ies in dto.Ies)
-            {
-                if (ies == null || !LightProfiles.IsSafeHash(ies.Hash) || dto.IesTexts.ContainsKey(ies.Hash)) { continue; }
-                byte[] bytes = ReadBytes(zip, BimGoFormat.IES_FOLDER + ies.Hash + ".ies");
-                if (bytes == null || bytes.Length > LightProfile.MAX_IES_BYTES) { continue; }
-                dto.IesTexts[ies.Hash] = System.Text.Encoding.UTF8.GetString(bytes);
-            }
         }
 
         /// <summary>

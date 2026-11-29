@@ -146,7 +146,6 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="38"/>
                                 <RowDefinition Height="34"/>
-                                <RowDefinition Height="38"/>
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
@@ -162,14 +161,8 @@
                                 <RadioButton x:Name="RadioSkip" GroupName="OverLimit" Content="Skip"/>
                             </StackPanel>
 
-                            <TextBlock Grid.Row="2" Style="{StaticResource FieldLabel}" Text="Max step height (stairs)"/>
-                            <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBox x:Name="TextStep" Style="{StaticResource MonoBox}"/>
-                                <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource Muted}" Text="mm"/>
-                            </StackPanel>
-
-                            <TextBlock Grid.Row="3" Style="{StaticResource FieldLabel}" VerticalAlignment="Top" Margin="0,6,0,0" Text="Helper geometry"/>
-                            <StackPanel Grid.Row="3" Grid.Column="1" Margin="0,6,0,0">
+                            <TextBlock Grid.Row="2" Style="{StaticResource FieldLabel}" VerticalAlignment="Top" Margin="0,6,0,0" Text="Helper geometry"/>
+                            <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,6,0,0">
                                 <CheckBox x:Name="CheckSkipHelpers" Content="Leave out light sources (IES cones) and any subcategory whose name contains:" Click="CheckSkipHelpers_Click"/>
                                 <TextBox x:Name="TextHelperKeywords" Height="28" Margin="22,6,0,0" Padding="6,0" VerticalContentAlignment="Center" BorderBrush="{StaticResource ReviewFieldBorder}"
                                          ToolTip="Comma-separated, case-insensitive parts of subcategory names (e.g. clearance, zone, cone)"/>
@@ -185,8 +178,8 @@
                         <!-- Colour mode (moved from Geometry: Realistic depends on the extraction below) -->
                         <TextBlock Style="{StaticResource SectionHeader}" Text="COLOUR MODE AT LAUNCH"/>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <RadioButton x:Name="RadioWhitecard" GroupName="Colour" Content="Whitecard" Margin="0,0,16,0" Click="DisplayControl_Changed"/>
-                            <RadioButton x:Name="RadioMaterial" GroupName="Colour" Content="Material colours" Margin="0,0,16,0" Click="DisplayControl_Changed"/>
+                            <RadioButton x:Name="RadioWhitecard" GroupName="Colour" Content="Whitecard" Margin="0,0,16,0"/>
+                            <RadioButton x:Name="RadioMaterial" GroupName="Colour" Content="Material colours" Margin="0,0,16,0"/>
                             <RadioButton x:Name="RadioRealistic" GroupName="Colour" Content="Realistic (textures)" Click="RadioRealistic_Click"
                                          ToolTip="Render colours and textures, as Revit's Realistic view. Needs materials and textures extracted (below)."/>
                         </StackPanel>
@@ -216,61 +209,15 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- QOL round: water and glass overrides (also in the walkthrough: pause menu → Appearance) -->
-                        <TextBlock Style="{StaticResource SectionHeader}" Text="WATER &amp; GLASS OVERRIDES"/>
+                        <!-- QOL round: glass override (also in the walkthrough: pause menu → Appearance) -->
+                        <TextBlock Style="{StaticResource SectionHeader}" Text="GLASS OVERRIDE"/>
                         <Border Style="{StaticResource Card}" Margin="0,0,0,18">
                             <StackPanel>
-                                <CheckBox x:Name="CheckWaterAsset" Content="Water from Revit's Water appearance asset"
-                                          ToolTip="Materials with the Water appearance asset get animated ripples and a water sheen."/>
-                                <TextBlock Margin="0,10,0,4" Text="Water keywords (material name contains):"/>
-                                <TextBox x:Name="TextWaterKeywords" Height="28" Padding="6,0" VerticalContentAlignment="Center" BorderBrush="{StaticResource ReviewFieldBorder}"
-                                         ToolTip="Comma-separated, case-insensitive (e.g. water, pond). Empty = keywords off."/>
-                                <CheckBox x:Name="CheckWaterOpaque" Margin="0,6,0,0" Content="Keywords also match opaque materials"
-                                          ToolTip="Off: only see-through materials match, so &quot;Water Heater&quot; stays a heater."/>
-                                <TextBlock Margin="0,12,0,4" Text="Glass keywords (make an opaque material see-through glass):"/>
+                                <TextBlock Margin="0,0,0,4" Text="Glass keywords (make an opaque material see-through glass):"/>
                                 <TextBox x:Name="TextGlassKeywords" Height="28" Padding="6,0" VerticalContentAlignment="Center" BorderBrush="{StaticResource ReviewFieldBorder}"
                                          ToolTip="Comma-separated, case-insensitive (e.g. glazing, pane). Empty = glass is found by transparency and glass appearances only. Materials named mirror stay mirrors."/>
-                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                    <TextBlock VerticalAlignment="Center" Margin="0,0,10,0" Text="Water colour"/>
-                                    <ComboBox x:Name="ComboWaterColour" Width="110" Height="28" VerticalContentAlignment="Center" SelectionChanged="ComboWaterColour_SelectionChanged"/>
-                                    <TextBox x:Name="TextWaterColour" Width="90" Height="28" Margin="8,0,0,0" Padding="6,0" VerticalContentAlignment="Center" BorderBrush="{StaticResource ReviewFieldBorder}"
-                                             ToolTip="#RRGGBB, or empty for the material's own (Revit's) colour."/>
-                                    <TextBlock VerticalAlignment="Center" Margin="16,0,10,0" Text="Reflection"/>
-                                    <Slider x:Name="SliderWaterReflection" Width="140" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderWaterReflection_ValueChanged"/>
-                                    <TextBlock x:Name="TextWaterReflection" VerticalAlignment="Center" Margin="8,0,0,0" FontSize="12" Foreground="{StaticResource Muted}" Text="100 %"/>
-                                </StackPanel>
-                                <!-- Water round W: ripple strength and speed (0 = still / paused; a look only) -->
-                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                    <TextBlock VerticalAlignment="Center" Width="80" Text="Ripples"
-                                               ToolTip="How strong the water ripples are. 0 % = still water (the waves are skipped: a small saving on large water)."/>
-                                    <Slider x:Name="SliderWaterRipple" Width="140" Minimum="0" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderLookScale_ValueChanged"/>
-                                    <TextBlock x:Name="TextWaterRipple" Width="70" VerticalAlignment="Center" Margin="8,0,0,0" FontSize="12" Foreground="{StaticResource Muted}" Text="100 %"/>
-                                    <TextBlock VerticalAlignment="Center" Margin="16,0,10,0" Text="Ripple speed"
-                                               ToolTip="How fast the ripples move. 0 % = they stand still (a look only: no speed saving)."/>
-                                    <Slider x:Name="SliderWaterRippleSpeed" Width="140" Minimum="0" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderLookScale_ValueChanged"/>
-                                    <TextBlock x:Name="TextWaterRippleSpeed" Width="70" VerticalAlignment="Center" Margin="8,0,0,0" FontSize="12" Foreground="{StaticResource Muted}" Text="100 %"/>
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock VerticalAlignment="Center" Width="80" Text="Wave size"
-                                               ToolTip="How long the waves are: 25 % = fine chop, 400 % = long, broad swell. Ripple strength stays the same."/>
-                                    <Slider x:Name="SliderWaterWaveScale" Width="140" Minimum="25" Maximum="400" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderLookScale_ValueChanged"/>
-                                    <TextBlock x:Name="TextWaterWaveScale" Width="70" VerticalAlignment="Center" Margin="8,0,0,0" FontSize="12" Foreground="{StaticResource Muted}" Text="100 %"/>
-                                </StackPanel>
-                                <CheckBox x:Name="CheckGrassBlades" Margin="0,14,0,0" Content="Grass blades on grass materials (Realistic mode)"
-                                          ToolTip="Blades are placed around you on upward surfaces whose material name contains a grass keyword. Height and distance: pause menu → Appearance → Grass blades."/>
-                                <StackPanel Orientation="Horizontal" Margin="22,6,0,0">
-                                    <TextBlock VerticalAlignment="Center" Margin="0,0,10,0" Text="Density"/>
-                                    <ComboBox x:Name="ComboGrassDensity" Width="110" Height="28" VerticalContentAlignment="Center"/>
-                                    <TextBlock VerticalAlignment="Center" Margin="16,0,10,0" Text="Sway"
-                                               ToolTip="How far the blades sway in the breeze. 0 % = still (a look only: no speed saving)."/>
-                                    <Slider x:Name="SliderGrassSway" Width="140" Minimum="0" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderLookScale_ValueChanged"/>
-                                    <TextBlock x:Name="TextGrassSway" Width="70" VerticalAlignment="Center" Margin="8,0,0,0" FontSize="12" Foreground="{StaticResource Muted}" Text="100 %"/>
-                                </StackPanel>
-                                <TextBlock Margin="22,8,0,4" Text="Grass keywords (material name contains):"/>
-                                <TextBox x:Name="TextGrassKeywords" Height="28" Margin="22,0,0,0" Padding="6,0" VerticalContentAlignment="Center" BorderBrush="{StaticResource ReviewFieldBorder}"
-                                         ToolTip="Comma-separated, case-insensitive (default: grass, lawn, turf)."/>
                                 <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
-                                           Text="Water and grass can be changed again in the walkthrough (pause menu → Appearance). Glass is baked into the geometry: changes made in the walkthrough take effect at the next Go / Export."/>
+                                           Text="Glass can be changed again in the walkthrough (pause menu → Appearance). It is baked into the geometry: changes made in the walkthrough take effect at the next Go / Export."/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -314,18 +261,6 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="20,16,20,16">
                         <!-- Player & display -->
-                        <TextBlock Style="{StaticResource SectionHeader}" Text="QUALITY PROFILE"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                            <ComboBox x:Name="ComboProfile" Width="160" Height="28" VerticalContentAlignment="Center" SelectionChanged="ComboProfile_SelectionChanged">
-                                <ComboBoxItem Content="Custom"/>
-                                <ComboBoxItem Content="Basic"/>
-                                <ComboBoxItem Content="Medium"/>
-                                <ComboBoxItem Content="Realistic"/>
-                            </ComboBox>
-                            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource Muted}" Text="Same profiles as the pause menu"/>
-                        </StackPanel>
-                        <TextBlock x:Name="TextProfile" Margin="0,4,0,18" FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Text="—"/>
-
                         <TextBlock Style="{StaticResource SectionHeader}" Text="PLAYER &amp; DISPLAY"/>
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -338,13 +273,10 @@
                                 <RowDefinition Height="34"/>
                                 <RowDefinition Height="34"/>
                                 <RowDefinition Height="38"/>
-                                <RowDefinition Height="38"/>
-                                <RowDefinition Height="38"/>
-                                <RowDefinition Height="38"/>
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Style="{StaticResource FieldLabel}" Text="Anti-aliasing"/>
-                            <ComboBox x:Name="ComboMsaa" Grid.Row="0" Grid.Column="1" Width="140" Height="28" HorizontalAlignment="Left" VerticalContentAlignment="Center" SelectionChanged="DisplayCombo_Changed">
+                            <ComboBox x:Name="ComboMsaa" Grid.Row="0" Grid.Column="1" Width="140" Height="28" HorizontalAlignment="Left" VerticalContentAlignment="Center">
                                 <ComboBoxItem Content="Off"/>
                                 <ComboBoxItem Content="MSAA 2x"/>
                                 <ComboBoxItem Content="MSAA 4x"/>
@@ -369,36 +301,8 @@
                                 <CheckBox x:Name="CheckComments" Content="Load comments"/>
                             </StackPanel>
 
-                            <TextBlock Grid.Row="4" Style="{StaticResource FieldLabel}" Text="Shadow quality"/>
+                            <TextBlock Grid.Row="4" Style="{StaticResource FieldLabel}" Text="Units"/>
                             <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <ComboBox x:Name="ComboShadowQuality" Width="140" Height="28" VerticalContentAlignment="Center" SelectionChanged="DisplayCombo_Changed">
-                                    <ComboBoxItem Content="Low"/>
-                                    <ComboBoxItem Content="Medium"/>
-                                    <ComboBoxItem Content="High"/>
-                                </ComboBox>
-                            </StackPanel>
-
-                            <TextBlock Grid.Row="5" Style="{StaticResource FieldLabel}" Text="Artificial lights"/>
-                            <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <ComboBox x:Name="ComboArtificialLights" Width="140" Height="28" VerticalContentAlignment="Center" SelectionChanged="DisplayCombo_Changed">
-                                    <ComboBoxItem Content="Off"/>
-                                    <ComboBoxItem Content="Glow only"/>
-                                    <ComboBoxItem Content="Glow + light"/>
-                                </ComboBox>
-                            </StackPanel>
-
-                            <TextBlock Grid.Row="6" Style="{StaticResource FieldLabel}" Text="Eye heights"/>
-                            <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource Muted}" Text="Standing" Margin="0,0,6,0"/>
-                                <TextBox x:Name="TextEyeStanding" Style="{StaticResource MonoBox}" Width="56"/>
-                                <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource Muted}" Text="Seated" Margin="14,0,6,0"/>
-                                <TextBox x:Name="TextEyeSeated" Style="{StaticResource MonoBox}" Width="56"/>
-                                <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource Muted}" Text="Child" Margin="14,0,6,0"/>
-                                <TextBox x:Name="TextEyeChild" Style="{StaticResource MonoBox}" Width="56"/>
-                            </StackPanel>
-
-                            <TextBlock Grid.Row="7" Style="{StaticResource FieldLabel}" Text="Units"/>
-                            <StackPanel Grid.Row="7" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <ComboBox x:Name="ComboUnits" Width="140" Height="28" VerticalContentAlignment="Center">
                                     <ComboBoxItem Content="Metric"/>
                                     <ComboBoxItem Content="Imperial"/>
@@ -409,7 +313,7 @@
                             </StackPanel>
                         </Grid>
 
-                        <!-- Where a live session keeps comments, bookmarks, sun and hidden elements -->
+                        <!-- Where a live session keeps comments, bookmarks and hidden elements -->
                         <TextBlock Style="{StaticResource SectionHeader}" Margin="0,18,0,8" Text="COMMENTS, BOOKMARKS AND VIEW STATE"/>
                         <CheckBox x:Name="CheckSidecarsBesideModel" Content="Also write them beside the model when its folder is writable"/>
                         <TextBlock x:Name="TextSidecars" Margin="22,4,0,0" FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap"

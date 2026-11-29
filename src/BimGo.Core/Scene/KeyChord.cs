@@ -58,7 +58,7 @@ namespace BimGo.Scene
         /// <summary>The letter key 'A'–'Z'.</summary>
         public static ushort Letter(char c) => (ushort)char.ToUpperInvariant(c);
 
-        /// <summary>True for Shift, Ctrl and Alt (which are also usable as keys on their own: Run, Crouch).</summary>
+        /// <summary>True for Shift, Ctrl and Alt (which are also usable as keys on their own: Run, Fly down).</summary>
         public static bool IsModifier(ushort code) => code is SHIFT or CTRL or ALT;
 
         /// <summary>The modifier flag a modifier key stands for (None for other keys).</summary>

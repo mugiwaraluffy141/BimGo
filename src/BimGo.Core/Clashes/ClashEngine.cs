@@ -94,8 +94,8 @@ namespace BimGo.Clashes
     /// <list type="number">
     /// <item><b>Broad phase:</b> sweep and prune over the items' boxes along the axis the model spreads most
     /// (clearance tests grow each box by half the distance), keeping only pairs that can belong to the test.</item>
-    /// <item><b>Pairs skipped:</b> an element with itself, a host with its hosted inserts (<see cref="ElementRecord.HostId"/>,
-    /// same model).</item>
+    /// <item><b>Pairs skipped:</b> an element with itself, a host with its hosted inserts, and insulation or lining with the pipe or duct
+    /// it wraps (<see cref="ElementRecord.HostId"/>, same model or link).</item>
     /// <item><b>Narrow phase</b> (in parallel): each element's triangles inside the pair's overlap box (large elements
     /// keep a small triangle tree for the run), then a second sweep over those triangles' boxes and exact triangle
     /// tests (<see cref="ClashGeometry"/>).</item>
@@ -315,7 +315,8 @@ namespace BimGo.Clashes
         }
 
         /// <summary>
-        /// Pairs never tested: an element with itself, a host with its own inserts (same model).
+        /// Pairs never tested: an element with itself, a host with its own inserts, and insulation or lining with the
+        /// pipe or duct it wraps (same model or link).
         /// </summary>
         private static bool Skipped(SceneData scene, in ClashItem a, in ClashItem b)
         {

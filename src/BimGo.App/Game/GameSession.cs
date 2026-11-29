@@ -13,7 +13,7 @@ namespace BimGo.Game
 {
     /// <summary>
     /// One walkthrough session: owns the game-thread systems and runs the loop
-    /// (variable-rate rendering, fixed 120 Hz physics). Never touches the Revit API.
+    /// (variable-rate rendering). Never touches the Revit API.
     ///
     /// Split across partial files: this file (setup, loop, update), GameSession.Render.cs (3D passes, HUD, minimap),
     /// GameSession.Menu.cs (pause menu, comment editor), GameSession.SceneState.cs (source pumping and the room
@@ -80,30 +80,14 @@ namespace BimGo.Game
         private readonly bool[] _groupVisible;
         private readonly string[] _levelNamesUpper;
         private readonly bool[] _pickMask;
-        private readonly bool[] _collisionMask;
-        private int _doorCategory = -1;
 
         private bool _whitecard;
         private int _msaa;
         private bool _ambientOcclusion;
 
         // Realistic colour mode (render colours and textures; falls back to material colours when the snapshot has
-        // no materials, but the choice is kept) and reflections (glass, mirrors, shiny surfaces, water)
+        // no materials, but the choice is kept)
         private bool _realistic;
-        private bool _reflections;
-
-        // Reflections: lowest tier that reflects (25 or 50 %), strength multiplier, and the tier debug colours (not saved)
-        private int _reflectThreshold = 50;
-        private float _reflectStrength = 1f;
-
-        // Reflection probes (else the sky), probe resolution (256 = HQ), and the debug colours (0 off, 1 tiers,
-        // 2 probe cells; not saved)
-        private bool _reflectProbes = true;
-        private bool _probeHigh;
-        private int _reflectDebug;
-
-        // Round X-C1: screen-space reflections (0 off, 1 low, 2 medium, 3 high; Realistic mode)
-        private int _ssrQuality = 2;
 
         // Realistic mode: how Revit's tint is drawn, and CC0 proxies for missing images (files made before proxies)
         private TintMode _tintMode;
@@ -116,7 +100,6 @@ namespace BimGo.Game
         private bool _showFps;
         private bool _showPerf; // Round Y-D1
         private int _occlusionMode = 1; // Y-D1 r2: 0 off, 1 auto, 2 on
-        private int _lightQuality = 1;  // Y-D2: 0 low, 1 medium, 2 high
         private bool _depthPrepass = true; // Y-D2
         private bool _showHelp; // off by default: a small "F1: Help" note in the corner
         private bool _showMap = true;
@@ -175,7 +158,6 @@ namespace BimGo.Game
             _groupVisible = new bool[SceneBatches.GroupCount(scene)];
             UpdateGroupVisibility();
             _pickMask = new bool[scene.Elements.Length];
-            _collisionMask = new bool[scene.Elements.Length];
             _userHidden = new bool[scene.Elements.Length];
             _elementIndexById = new Dictionary<long, int>(scene.Elements.Length);
             for (int e = 0; e < scene.Elements.Length; e++)
@@ -187,18 +169,11 @@ namespace BimGo.Game
                 _elementIndexById.TryAdd(record.ElementId, e);
                 if (!string.IsNullOrEmpty(record.UniqueId)) { _elementIndexByUniqueId.TryAdd(record.UniqueId, e); }
             }
-            _doorCategory = CategoryCatalog.Find(CategoryCatalog.KEY_DOORS)?.Index ?? -1;
             _levelNamesUpper = scene.Levels.Select(l => l.Name.ToUpperInvariant()).ToArray();
 
             LaunchSettings settings = scene.Settings;
             _whitecard = settings.Colour == ColourMode.Whitecard;
             _realistic = settings.Colour == ColourMode.Realistic;
-            _reflections = settings.Reflections;
-            _reflectThreshold = settings.ReflectionThreshold <= 37 ? 25 : 50;
-            _reflectStrength = float.IsFinite(settings.ReflectionStrength) ? Math.Clamp(settings.ReflectionStrength, 0.5f, 2f) : 1f;
-            _reflectProbes = settings.ReflectionProbes;
-            _ssrQuality = Math.Clamp(settings.ScreenReflections, 0, 3); // X-C1
-            _probeHigh = settings.ProbeResolution >= 192;
             _tintMode = settings.RevitTint == TintMode.Off ? TintMode.Off : TintMode.Multiply;
             _proxyMissing = settings.ProxyMissingTextures;
             _proxyMaterialColour = settings.ProxyMaterialColour;
@@ -212,14 +187,11 @@ namespace BimGo.Game
             _showFps = settings.ShowFps;
             _showPerf = settings.ShowPerformance; // Round Y-D1
             _occlusionMode = settings.OcclusionMode;
-            _lightQuality = settings.LightQuality; // Y-D2
             _depthPrepass = settings.DepthPrepass;
             InitialiseCoordinates(settings.CoordinateReadout);
             _bcfCoordinates = settings.BcfCoordinates;
             if (LaunchSettings.TryParseColour(settings.SectionCapColour, out uint capRgb)) { SetCapColour(capRgb); }
             _sectionNotice = null;
-            InitialiseLights(settings);
-            ReadEyeSettings(settings);
             _clashInstant = settings.ClashInstantFly;
             _clashThumbsOn = settings.ClashRowPictures;
             ReadAppearanceSettings(settings);
@@ -237,7 +209,7 @@ namespace BimGo.Game
             UiScale = _window.DpiScale;
             _ui = new UiBatch();
             _ui.Initialise(UiScale);
-            // Sorting and the collision tree on a worker thread with a progress bar (Esc cancels back to the home screen)
+            // Sorting and the picking tree on a worker thread with a progress bar (Esc cancels back to the home screen)
             var stopwatch = Stopwatch.StartNew();
             var progress = new Utilities.OperationProgress();
             progress.Begin("Sorting the geometry for drawing", 0.0, 0.45);
@@ -245,7 +217,7 @@ namespace BimGo.Game
             {
                 _batches = new SceneBatches(Scene);
                 progress.ThrowIfCancelled();
-                progress.Begin("Building collision and picking", 0.45, 1.0);
+                progress.Begin("Building picking", 0.45, 1.0);
                 _bvh = new Bvh(Scene);
                 progress.Step(1.0);
                 progress.ThrowIfCancelled();
@@ -255,9 +227,7 @@ namespace BimGo.Game
 
             DrawLoadingFrame("Uploading geometry…");
             _renderer = new SceneRenderer { AutoProxy = _proxyMissing, ProxyMaterialColour = _proxyMaterialColour };
-            ApplyWaterOverride(); // QOL round: the water rule for the material table
             _renderer.Initialise(Scene, _batches);
-            _renderer.Probes.SetOccluders(_bvh, ProbeOccluderMask());
             InitialiseTextures();
             if (_renderer.MaterialWarning != null) { Toast(_renderer.MaterialWarning, 6f); }
             else if (_realistic && !_renderer.HasMaterials)
@@ -265,25 +235,17 @@ namespace BimGo.Game
                 Toast("Realistic needs textures: this snapshot shows material colours. Tick “Extract materials and textures” at Go.", 6f);
             }
             _overlay.Initialise();
-            _roomTintOverlay.Initialise(); // Round Z-A
             _gridOverlay.Initialise(); // grids round A
             _gridNodeOverlay.Initialise(); // grids round B: the intersections
             _target.Ensure(_window.Width, _window.Height, _msaa);
 
             // Systems
-            var controller = new CharacterController(_bvh)
-            {
-                StepHeight = Scene.Settings.MaxStepHeightMm / 1000f,
-                CollisionMask = _collisionMask
-            };
-            _player = new Player(controller);
-            InitialiseEyeHeight();
+            _player = new Player();
             RefreshMasks();
 
             // Ground: just below the lowest level (or the model)
             _groundDefault = (Scene.Levels.Length > 0 ? Scene.Levels[0].Elevation : Scene.Bounds.Min.Z) - GROUND_BELOW_LOWEST_LEVEL;
             _groundZ = _groundDefault;
-            controller.GroundZ = _groundZ;
 
 
             // Comments: inside the file (standalone) or in a sidecar beside the Revit model
@@ -299,10 +261,7 @@ namespace BimGo.Game
             }
             Comments.Changed += UpdateTitle;
             InitialiseCommentMarkers(); // Round Z-B
-            Comments.CurrentEye = () => CurrentStandingEye; // P-C: views keep the eye-height preset
             InitialiseBookmarks();
-            InitialiseLightProfiles(); // Round X-D1: IES / built-in light profiles per fixture type
-            InitialiseSun();
             InitialiseVisibility();
 
             _commentGun = new CommentGun(this);
@@ -386,8 +345,7 @@ namespace BimGo.Game
 
             if (Bookmarks?.Home is Format.BookmarkRecord home)
             {
-                if (home.Flying != _player.Flying) { _player.ToggleFly(); }
-                _player.TeleportTo(home.Local, home.Yaw, Math.Clamp(home.Pitch, -1.5f, 1.5f));
+                _player.TeleportTo(Player.FeetFor(home.Local, home.EyeHeight), home.Yaw, Math.Clamp(home.Pitch, -1.5f, 1.5f));
                 _player.SetHome();
                 _startedAtSavedHome = true;
                 return;
@@ -395,11 +353,7 @@ namespace BimGo.Game
 
             if (Scene.Spawn is SpawnInfo spawn)
             {
-                var feet = spawn.Eye - new Vector3(0f, 0f, CharacterController.STAND_EYE);
-                _player.TeleportTo(feet, spawn.Yaw, spawn.Pitch);
-
-                // Far above everything (e.g. an aerial perspective)? Start flying so nobody falls 100 m.
-                if (feet.Z > Scene.Bounds.Max.Z + 2f) { _player.ToggleFly(); }
+                _player.TeleportTo(spawn.Eye - new Vector3(0f, 0f, Player.EYE_HEIGHT), spawn.Yaw, spawn.Pitch);
             }
             else
             {
@@ -409,7 +363,7 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Tries random points on the lowest level (or the ground plane outside) with headroom.
+        /// Tries random points on the lowest level (or the ground plane outside).
         /// </summary>
         private Vector3 FindRandomSpawn(out float yaw)
         {
@@ -436,11 +390,8 @@ namespace BimGo.Game
                     feet = new Vector3(xy.X, xy.Y, _groundZ);
                 }
 
-                if (!_player.Controller.Overlaps(feet + new Vector3(0f, 0f, 0.01f), CharacterController.STAND_HEIGHT))
-                {
-                    yaw = MathF.Atan2(centre.Y - feet.Y, centre.X - feet.X);
-                    return feet;
-                }
+                yaw = MathF.Atan2(centre.Y - feet.Y, centre.X - feet.X);
+                return feet;
             }
 
             // Fallback: outside the model's south side, facing it
@@ -449,27 +400,10 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Elements that close a room boundary for reflection-probe blending (walls, glazing, columns…): everything
-        /// static except doors (always open to walk through), which shouldn't decide whether two
-        /// rooms connect). Built once per snapshot; probe blending is decided when the probes are placed.
-        /// </summary>
-        private bool[] ProbeOccluderMask()
-        {
-            ElementRecord[] elements = Scene.Elements;
-            var mask = new bool[elements.Length];
-            for (int e = 0; e < elements.Length; e++)
-            {
-                mask[e] = elements[e].CategoryIndex != _doorCategory;
-            }
-            return mask;
-        }
-
-        /// <summary>
-        /// Rebuilds the per-element pick and collision masks from category and link visibility.
+        /// Rebuilds the per-element pick mask from category and link visibility.
         /// </summary>
         private void RefreshMasks()
         {
-            _sceneRevision++;
             _renderer?.ResetOcclusion(); // chunks hidden behind what was just hidden show at once (Y-D1)
             UpdateGroupVisibility();
             ElementRecord[] elements = Scene.Elements;
@@ -477,8 +411,6 @@ namespace BimGo.Game
             {
                 bool visible = _groupVisible[SceneBatches.GroupOf(elements[e])] && !_userHidden[e] && !ProfileHides(e);
                 _pickMask[e] = visible;
-                // Doors render as modelled but are always no-clip, so openings stay walkable
-                _collisionMask[e] = visible && elements[e].CategoryIndex != _doorCategory;
             }
         }
 
@@ -542,8 +474,6 @@ namespace BimGo.Game
                 previous = now;
                 _clock += dt;
                 _frameTime = dt;
-                AdvanceSky(dt); // sky round: clouds drift, the sky look reaches the renderer
-                AdvanceWater(dt); // water round W: the ripples' clock runs at the ripple speed
 
                 if (_window.IsMinimised)
                 {
@@ -623,25 +553,10 @@ namespace BimGo.Game
                 return;
             }
 
-            // The sun panel has the cursor: the player stands still and its keys take over
-            if (_sunPanelOpen && !_paused)
-            {
-                if (input.Pressed(InputAction.Fullscreen)) { _window.ToggleFullscreen(); }
-                UpdateSunPanelKeys(input);
-                return;
-            }
-
             // Grids round A: the grids panel (walking) has the cursor; the player stands still (clash mode keeps its own)
             if (GridsPanelHasKeys && !_paused)
             {
                 UpdateGridsPanelKeys(input);
-                return;
-            }
-
-            // Round Y-C2: the fixture light profile dock has the cursor; the player stands still
-            if (FixtureDockHasKeys && !_paused)
-            {
-                UpdateFixtureDockKeys(input);
                 return;
             }
 
@@ -770,7 +685,6 @@ namespace BimGo.Game
             }
             if (input.Pressed(InputAction.GridsCycle)) { CycleGrids(); }
             if (input.Pressed(InputAction.ColourProfile)) { ToggleProfile(); } // colour round A
-            if (input.Pressed(InputAction.RoomTags)) { ToggleRoomTags(); } // Round Z-A
 
             for (int i = 0; i < _guns.Length; i++)
             {
@@ -834,7 +748,7 @@ namespace BimGo.Game
             PumpSource(dt);
             foreach (Gun gun in _guns) { gun.Tick(dt); }
             if (_paused || _viewerCommandsOpen || IsEditingComment || _markupOpen || _sectionOpen
-                || _sunPanelOpen || _gridsPanelOpen || _fixtureDockOpen || _clashModeOn || OverlayOpen) { return; }
+                || _gridsPanelOpen || _clashModeOn || OverlayOpen) { return; }
 
             if (_unarmed) { return; } // no gun out: nothing aims or fires
             Gun active = _guns[_activeGun];
@@ -939,7 +853,7 @@ namespace BimGo.Game
         private void SetHomeHere()
         {
             _player.SetHome();
-            Bookmarks?.SetHome(_player.Feet, _player.Yaw, _player.Pitch, _player.Flying, CurrentLevelName);
+            Bookmarks?.SetHome(_player.Feet, _player.Yaw, _player.Pitch, CurrentLevelName);
             _homeSetUntil = _clock + 2f;
             Sound.Play(SoundId.Commit);
             Flash(UiTheme.BOOKMARK, 0.2f);
@@ -949,7 +863,7 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Page Up / Down: jump to the next level, landing on the floor below the eye if there is one.
+        /// Page Up / Down: move to the next level (same spot, at that level's elevation).
         /// </summary>
         private void TeleportLevel(int direction)
         {
@@ -964,12 +878,7 @@ namespace BimGo.Game
             }
 
             LevelInfo level = Scene.Levels[target];
-            Vector3 feet = new(_player.Feet.X, _player.Feet.Y, level.Elevation + 0.02f);
-            if (!_player.Flying && Pick(new Vector3(feet.X, feet.Y, level.Elevation + 1.7f), -Vector3.UnitZ, 2.4f, out RayHit hit) && hit.Normal.Z > 0.7f)
-            {
-                feet.Z = hit.Point.Z + 0.02f;
-            }
-            _player.TeleportTo(feet);
+            _player.TeleportTo(new Vector3(_player.Feet.X, _player.Feet.Y, level.Elevation + 0.02f));
             Toast(level.Name);
         }
 
@@ -1028,7 +937,7 @@ namespace BimGo.Game
         }
 
         /// <summary>
-        /// Leaves hide-UI mode (Esc, U, the pause menu, the sun panel).
+        /// Leaves hide-UI mode (Esc, U, the pause menu).
         /// </summary>
         private void ShowUi()
         {
@@ -1050,7 +959,7 @@ namespace BimGo.Game
 
         /// <summary>
         /// Picks against visible static geometry. Geometry the section cut
-        /// removes is passed through (tools ignore it; collision doesn't).
+        /// removes is passed through (tools ignore it).
         /// </summary>
         public bool Pick(Vector3 origin, Vector3 direction, float maxDistance, out RayHit hit) =>
             PickExcluding(origin, direction, maxDistance, out hit);
@@ -1105,22 +1014,12 @@ namespace BimGo.Game
         {
             LaunchSettings settings = LaunchSettings.LoadOrDefault();
             settings.Colour = _whitecard ? ColourMode.Whitecard : _realistic ? ColourMode.Realistic : ColourMode.Material;
-            settings.Reflections = _reflections;
-            settings.ReflectionThreshold = _reflectThreshold;
-            settings.ReflectionStrength = _reflectStrength;
-            settings.ReflectionProbes = _reflectProbes;
-            settings.ScreenReflections = _ssrQuality; // X-C1
-            settings.ProbeResolution = _probeHigh ? 256 : 128;
             settings.RevitTint = _tintMode;
             settings.ProxyMissingTextures = _proxyMissing;
             WriteAppearanceSettings(settings);
             settings.ProxyMaterialColour = _proxyMaterialColour;
             settings.Msaa = _msaa;
             settings.AmbientOcclusion = _ambientOcclusion;
-            settings.ArtificialLights = _lightMode;
-            settings.ArtificialLightIntensity = _lightIntensity;
-            settings.AllLightsLive = _allLightsLive; // X-C1
-            settings.BloomIntensity = _bloomIntensity;
             settings.FieldOfView = _fov;
             settings.MouseSensitivity = _sensitivity;
             settings.ClashInstantFly = _clashInstant;
@@ -1131,13 +1030,10 @@ namespace BimGo.Game
             settings.ShowFps = _showFps;
             settings.ShowPerformance = _showPerf; // Round Y-D1
             settings.OcclusionMode = _occlusionMode;
-            settings.LightQuality = _lightQuality; // Y-D2
             settings.DepthPrepass = _depthPrepass;
             settings.CoordinateReadout = _coordinateReadout;
             settings.BcfCoordinates = _bcfCoordinates;
             settings.SectionCapColour = $"#{_capRgb:X6}";
-            settings.ShadowQuality = _shadowQuality;
-            WriteEyeSettings(settings);
             UnitFormat.Write(settings);
             Hotkeys.Write(settings);
             settings.Save();
@@ -1151,7 +1047,6 @@ namespace BimGo.Game
             EndFrameLimit();
             _window.CloseNativeSearch();
             try { SaveSettings(); } catch { /* logged inside */ }
-            try { FlushSunSidecar(); } catch { /* logged inside */ }
             try { FlushVisibilitySidecar(); } catch { /* logged inside */ }
             _window.SetCaptured(false);
             try { ReleaseThumbnails(); } catch (Exception ex) { Utilities.Log_Utils.Write($"Thumbnail cleanup failed: {ex.Message}"); }
@@ -1159,7 +1054,6 @@ namespace BimGo.Game
             Sound.Dispose();
             _renderer?.Dispose();
             _overlay.Dispose();
-            _roomTintOverlay.Dispose(); // Round Z-A
             _gridOverlay.Dispose();
             _gridNodeOverlay.Dispose();
             _sectionOverlay?.Dispose();
